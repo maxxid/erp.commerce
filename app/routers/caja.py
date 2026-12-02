@@ -1,6 +1,6 @@
 ﻿"""Router de Caja: apertura, cierre por método, cierre total."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -1016,6 +1016,38 @@ def reportes_caja(
 class CajaConfigRequest(BaseModel):
     caja_cierre_automatico: bool = True
     caja_cierre_automatico_hora: int = Field(6, ge=0, le=23, description="Hora (0-23) en zona Argentina para el cambio de día")
+
+
+@router.get("/diferencias", response_model=RespuestaData)
+def diferencias_arqueo(
+    fecha_inicio: Optional[str] = Query(None, description="Fecha inicio local AR (YYYY-MM-DD)"),
+    fecha_fin: Optional[str] = Query(None, description="Fecha fin local AR (YYYY-MM-DD)"),
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_role("admin", "encargado", permiso="ver_caja")),
+):
+    """Diferencias entre lo esperado y lo contado en cada cierre de caja.
+
+    Es el dinero que no quedó registrado como venta: sobrante real de un cajón
+    (venta cobrada sin cargar) o un cruce de medios (la venta existe, con otro
+    medio). Se agrupa por sesión para poder leerlo por día, semana o mes.
+    """
+    desde = None
+    hasta = None
+    if fecha_inicio:
+        try:
+            desde = datetime.strptime(fecha_inicio, "%Y-%m-%d") + timedelta(hours=3)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Fecha inválida. Formato: YYYY-MM-DD")
+    if fecha_fin:
+        try:
+            hasta = (
+                datetime.strptime(fecha_fin, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
+                + timedelta(hours=3)
+            )
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Fecha inválida. Formato: YYYY-MM-DD")
+
+    return RespuestaData(data=caja_service.obtener_diferencias_arqueo(db, desde, hasta))
 
 
 @router.get("/config", response_model=RespuestaData)

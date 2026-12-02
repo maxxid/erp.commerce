@@ -167,6 +167,58 @@ def caja_abierta(db: Session, sucursal_id: int = 1) -> bool:
     return False
 
 
+def efectivo_contado_desde_apertura(
+    db: Session, apertura: MovimientoCaja, sucursal_id: int = 1
+) -> Optional[float]:
+    """Plata que quedó físicamente en el cajón al terminar esa sesión.
+
+    Parte de lo que el operador contó en el arqueo de efectivo (`cierre_parcial`)
+    y le descuenta las extracciones registradas **después** de ese conteo: contar
+    y después llevarse plata deja menos en el cajón, y esa es la base con la que
+    tiene que abrir la jornada siguiente. Si contó después de extraer, el conteo
+    ya lo refleja y no se resta nada.
+
+    ``None`` cuando la sesión se cerró sin arquear el cajón.
+    """
+    if apertura is None:
+        return None
+    conteo = (
+        db.query(MovimientoCaja)
+        .filter(
+            MovimientoCaja.sucursal_id == sucursal_id,
+            MovimientoCaja.tipo == "cierre_parcial",
+            MovimientoCaja.medio_pago == "efectivo",
+            MovimientoCaja.id > apertura.id,
+        )
+        .order_by(MovimientoCaja.id.desc())
+        .first()
+    )
+    if conteo is None:
+        return None
+
+    saldo = conteo.monto or 0.0
+    retiros_posteriores = (
+        db.query(MovimientoCaja)
+        .filter(
+            MovimientoCaja.sucursal_id == sucursal_id,
+            MovimientoCaja.tipo == "egreso",
+            MovimientoCaja.referencia_tipo == "retiro_cierre",
+            MovimientoCaja.medio_pago == "efectivo",
+            MovimientoCaja.id > conteo.id,
+        )
+        .all()
+    )
+    saldo -= sum(m.monto or 0.0 for m in retiros_posteriores)
+    return round(max(saldo, 0.0), 2)
+
+
+def efectivo_contado_sesion_abierta(db: Session, sucursal_id: int = 1) -> Optional[float]:
+    """Efectivo contado de la sesión abierta (None si todavía no se arqueó)."""
+    return efectivo_contado_desde_apertura(
+        db, _apertura_sesion_actual(db, sucursal_id), sucursal_id
+    )
+
+
 def cerrar_sesion_anterior_automaticamente(db: Session, sucursal_id: int = 1, force: bool = False) -> bool:
     """Registra un cierre total automático si la última apertura quedó abierta
     un día anterior (zona Argentina). Devuelve True si se registró el cierre.
@@ -205,11 +257,16 @@ def cerrar_sesion_anterior_automaticamente(db: Session, sucursal_id: int = 1, fo
     desglose = obtener_resumen_por_medio_pago(db, sucursal_id)
     total = desglose.get("saldo_medios_total", desglose.get("saldo_total"))
     desc = f"Cierre automático por cambio de día. Total esperado: ${total:,.2f}"
+    # La base de la apertura siguiente es lo que quedó físicamente en el cajón:
+    # si ya se contó, ese número; si no, el esperado del sistema.
+    efectivo_cajon = efectivo_contado_desde_apertura(db, apertura, sucursal_id)
+    if efectivo_cajon is None:
+        efectivo_cajon = round(desglose.get("saldo_efectivo", 0.0), 2)
     cierre = MovimientoCaja(
         tipo="cierre",
         monto=total,
         monto_esperado=total,
-        saldo_efectivo=round(desglose.get("saldo_efectivo", 0.0), 2),
+        saldo_efectivo=efectivo_cajon,
         descripcion=desc,
         medio_pago=None,
         fue_automatico=True,
@@ -368,17 +425,24 @@ def obtener_ultimo_cierre(db: Session, sucursal_id: int = 1) -> Optional[dict]:
     # Usar directamente el campo booleano fue_automatico (no fallback a descripción)
     fue_automatico = bool(ultimo_cierre.fue_automatico)
 
-    saldo_efectivo = ultimo_cierre.saldo_efectivo
-    if saldo_efectivo is None:
-        # Cierres anteriores a la columna: el efectivo de esa sesión se recalcula
-        # desde su apertura, así la apertura siguiente no sugiere abrir el cajón
-        # con la suma de todas las cuentas digitales.
-        try:
-            _, apertura_sesion = obtener_sesion_por_cierre(db, ultimo_cierre.id)
+    # La apertura siguiente tiene que arrancar con la plata que quedó de verdad
+    # en el cajón: lo que contó el operador en el arqueo de esa sesión. Se mira
+    # el `cierre_parcial` antes que la columna `saldo_efectivo` porque los
+    # cierres anteriores a este arreglo la guardaron con el esperado del
+    # sistema, y ese error se arrastraba a cada apertura.
+    saldo_efectivo = None
+    try:
+        _, apertura_sesion = obtener_sesion_por_cierre(db, ultimo_cierre.id)
+        saldo_efectivo = efectivo_contado_desde_apertura(db, apertura_sesion, sucursal_id)
+        if saldo_efectivo is None:
+            # Se cerró sin arquear el cajón: queda el esperado del sistema.
             saldos_sesion = _saldos_de_sesion(db, apertura_sesion, ultimo_cierre.id)
-            saldo_efectivo = round(saldos_sesion.get("efectivo", {}).get("esperado", 0.0), 2)
-        except ValueError:
-            saldo_efectivo = None
+            saldo_efectivo = round(
+                saldos_sesion.get("efectivo", {}).get("esperado", 0.0), 2
+            )
+    except ValueError:
+        # Sin apertura asociada (datos viejos): se usa lo que dijo el cierre.
+        saldo_efectivo = ultimo_cierre.saldo_efectivo
 
     return {
         "monto": ultimo_cierre.monto or 0.0,
@@ -641,9 +705,12 @@ def _recalcular_cierre(db: Session, cierre: MovimientoCaja, sucursal_id: int = 1
     por_medio = _armar_arqueo(_saldos_de_sesion(db, apertura, cierre.id, sucursal_id))
     total = round(sum(f["esperado"] for f in por_medio), 2)
     efectivo = next((f["esperado"] for f in por_medio if f["medio_pago"] == "efectivo"), 0.0)
+    # El cajón de la apertura siguiente es lo contado: la extracción mueve el
+    # esperado, no la plata que el operador ya tuvo en la mano.
+    contado = efectivo_contado_desde_apertura(db, apertura, sucursal_id)
     cierre.monto = total
     cierre.monto_esperado = total
-    cierre.saldo_efectivo = round(efectivo, 2)
+    cierre.saldo_efectivo = round(contado if contado is not None else efectivo, 2)
     db.commit()
 
 
@@ -857,6 +924,7 @@ def cerrar_metodo_sesion(
         movimiento = MovimientoCaja(
             tipo="cierre_parcial",
             monto=float(monto_real),
+            monto_esperado=esperado,
             medio_pago=medio_pago,
             descripcion=desc,
             referencia_tipo="cierre_total",
@@ -867,12 +935,16 @@ def cerrar_metodo_sesion(
         db.add(movimiento)
     else:
         movimiento.monto = float(monto_real)
+        movimiento.monto_esperado = esperado
         movimiento.descripcion = desc
         movimiento.referencia_tipo = "cierre_total"
         movimiento.referencia_id = cierre.id
         movimiento.usuario_id = usuario_id
     db.commit()
     db.refresh(movimiento)
+    # El arqueo cambia lo que quedó en el cajón: el cierre tiene que reflejarlo
+    # para que la apertura siguiente sugiera el número real y no el viejo.
+    _recalcular_cierre(db, cierre, sucursal_id)
     return movimiento, esperado, diferencia
 
 
@@ -923,6 +995,7 @@ def cerrar_metodo(
     movimiento = MovimientoCaja(
         tipo="cierre_parcial",
         monto=monto_real,
+        monto_esperado=esperado,
         medio_pago=medio_pago,
         descripcion=desc,
         usuario_id=usuario_id,
@@ -957,11 +1030,19 @@ def cerrar_todo(
     if comentario:
         desc += f" — {comentario}"
 
+    # El saldo con el que se abre la jornada siguiente es el efectivo que quedó
+    # contado en el cajón, no el que el sistema esperaba. Si el arqueo de
+    # efectivo no se cargó, no hay número real y se usa el esperado.
+    apertura = _apertura_sesion_actual(db, sucursal_id)
+    efectivo_cajon = efectivo_contado_desde_apertura(db, apertura, sucursal_id)
+    if efectivo_cajon is None:
+        efectivo_cajon = round(desglose.get("saldo_efectivo", 0.0), 2)
+
     movimiento = MovimientoCaja(
         tipo="cierre",
         monto=total,
         monto_esperado=total,
-        saldo_efectivo=round(desglose.get("saldo_efectivo", 0.0), 2),
+        saldo_efectivo=efectivo_cajon,
         descripcion=desc,
         usuario_id=usuario_id,
         sucursal_id=sucursal_id,
@@ -1536,7 +1617,117 @@ def obtener_detalle_medio_sesion(
     }
 
 
-# ---------- Baseline de stock bajo y resumen diario (Telegram) ----------
+# ---------- Diferencias de arqueo ----------
+
+def obtener_diferencias_arqueo(
+    db: Session,
+    desde: Optional[datetime] = None,
+    hasta: Optional[datetime] = None,
+    sucursal_id: int = 1,
+) -> dict:
+    """Diferencias entre lo que el sistema esperaba y lo que se contó.
+
+    Es la ventana por donde se ve el dinero que no quedó registrado: si el cajón
+    tenía $54.500 y el sistema esperaba $50.000, esos $4.500 son una venta que se
+    cobró sin cargar (o un arqueo mal cruzado de medio). El dato no se inventa ni
+    se ajusta: se informa, porque un faltante real no es una venta.
+
+    Se arma por sesión de caja (de su apertura a su cierre) y por medio, así se
+    distingue un sobrante de efectivo real de un cruce entre medios: si el total
+    de la sesión da cero pero las filas no, la venta existe y está en el medio
+    equivocado.
+
+    ``desde``/``hasta`` filtran por fecha de cierre (UTC, naive como la DB).
+    """
+    query = db.query(MovimientoCaja).filter(
+        MovimientoCaja.sucursal_id == sucursal_id,
+        MovimientoCaja.tipo == "cierre",
+        MovimientoCaja.medio_pago == None,
+    )
+    if desde is not None:
+        query = query.filter(MovimientoCaja.created_at >= desde)
+    if hasta is not None:
+        query = query.filter(MovimientoCaja.created_at <= hasta)
+
+    cierres = query.order_by(MovimientoCaja.created_at.asc(), MovimientoCaja.id.asc()).all()
+
+    sesiones: List[dict] = []
+    totales = {
+        "esperado": 0.0, "contado": 0.0, "sobrante": 0.0,
+        "faltante": 0.0, "diferencia": 0.0, "medios_contados": 0,
+    }
+
+    for cierre in cierres:
+        try:
+            _, apertura = obtener_sesion_por_cierre(db, cierre.id, sucursal_id)
+        except ValueError:
+            continue
+
+        por_medio = _armar_arqueo(_saldos_de_sesion(db, apertura, cierre.id, sucursal_id))
+        cerrados = _cierres_parciales_de_sesion(db, apertura, cierre.id, sucursal_id)
+
+        filas: List[dict] = []
+        for fila in por_medio:
+            mov = cerrados.get(fila["medio_pago"])
+            if mov is None:
+                continue
+            contado = round(mov.monto or 0.0, 2)
+            esperado = fila["esperado"]
+            diferencia = round(contado - esperado, 2)
+            filas.append({
+                "medio_pago": fila["medio_pago"],
+                "nombre": fila["nombre"],
+                "es_cuenta_digital": fila["es_cuenta_digital"],
+                "esperado": esperado,
+                "contado": contado,
+                "diferencia": diferencia,
+            })
+            totales["esperado"] += esperado
+            totales["contado"] += contado
+            totales["medios_contados"] += 1
+            if diferencia > 0.01:
+                totales["sobrante"] += diferencia
+            elif diferencia < -0.01:
+                totales["faltante"] += -diferencia
+
+        if not filas:
+            continue
+
+        diferencia_sesion = round(sum(f["diferencia"] for f in filas), 2)
+        totales["diferencia"] += diferencia_sesion
+
+        # `repartida`: los medios no cuadran pero la sesión sí. No se perdió
+        # plata; una venta quedó cargada con otro medio de pago.
+        repartida = abs(diferencia_sesion) <= 0.01 and any(
+            abs(f["diferencia"]) > 0.01 for f in filas
+        )
+        fecha_local = _a_local(cierre.created_at) if cierre.created_at else None
+        sesiones.append({
+            "cierre_id": cierre.id,
+            "apertura_id": apertura.id,
+            "fecha": cierre.created_at.isoformat() if cierre.created_at else None,
+            "fecha_local": fecha_local.strftime("%Y-%m-%d") if fecha_local else None,
+            "fecha_local_str": fecha_local.strftime("%d/%m/%Y %H:%M") if fecha_local else None,
+            "fue_automatico": bool(cierre.fue_automatico),
+            "conciliado": cierre.monto_confirmado is not None,
+            "esperado": round(sum(f["esperado"] for f in filas), 2),
+            "contado": round(sum(f["contado"] for f in filas), 2),
+            "diferencia": diferencia_sesion,
+            "sobrante": round(sum(f["diferencia"] for f in filas if f["diferencia"] > 0.01), 2),
+            "faltante": round(sum(-f["diferencia"] for f in filas if f["diferencia"] < -0.01), 2),
+            "repartida": repartida,
+            "por_medio": filas,
+        })
+
+    sesiones.reverse()
+    totales = {k: round(v, 2) if isinstance(v, float) else v for k, v in totales.items()}
+    totales["sesiones"] = len(sesiones)
+    totales["sesiones_con_diferencia"] = sum(
+        1 for s in sesiones if abs(s["diferencia"]) > 0.01
+    )
+    totales["sesiones_repartidas"] = sum(1 for s in sesiones if s["repartida"])
+    return {"totales": totales, "sesiones": sesiones}
+
 
 def registrar_baseline_stock_bajo(db: Session, sucursal_id: int = 1) -> None:
     """Captura el set de productos ya bajo mínimo al abrir la caja.
