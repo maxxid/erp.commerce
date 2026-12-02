@@ -488,6 +488,8 @@ El store normaliza lo que lee: un `items` que no es array, un `total` no numéri
 | Fecha vencimiento | Input date | Opcional |
 
 > `productos.codigo_barras` es NOT NULL y UNIQUE. POST/PUT de productos traducen un `IntegrityError` a un **409 con mensaje legible** ("Ya existe otro producto con el código …"), y `_generar_codigo_barras()` asigna un `MAN-…` cuando el campo viene vacío, para que nunca queden dos productos en blanco.
+>
+> **`activo` es ternario en la práctica**: `1` = visible, `0` = borrado (soft delete), `NULL` = nunca se le puso estado. El DDL de la columna es `BOOLEAN` nullable **sin default** (un `default=True` de Python no escribe `DEFAULT`), así que el NULL existe. Una fila con `NULL` no aparece en **ninguna** lista (todo filtra `activo == True`) pero **retiene el código** en el UNIQUE: escanearla en el POS no la encuentra y al darla de alta responde "ya existe". `producto_service.normalizar_activo_nulo()` la devuelve al catálogo, se llama en los caminos de alta y en el lookup, y hay barrido al arrancar. `actualizar_producto` nunca escribe NULL en `activo`. Ver `PENDIENTES.md` → "Producto invisible que bloquea el código de barras".
 | Observaciones | Textarea | Opcional |
 | **Botón "Guardar"** | Primary | `saveProduct()` |
 | **Botón "Cancelar"** | Ghost | `closeModal()` |
@@ -773,6 +775,7 @@ Cada medio se concilia por separado: se registra un `cierre_parcial` con `medio_
 - `POST /api/caja/retiro-cierre` — registrar extracción de efectivo (`monto`, `motivo`, `cierre_id` opcional)
 - `DELETE /api/caja/retiro-cierre/{id}` — dar de baja una extracción mal cargada
 - `GET /api/caja/cierre/{cierre_id}/arqueo` — arqueo de una sesión (admin/encargado)
+- `GET /api/caja/diferencias` — diferencias esperado/contado por cierre (`fecha_inicio`/`fecha_fin` opcionales, fecha local AR)
 - `GET /api/caja/medio/{medio_pago}/detalle` — movimientos que componen el esperado de un medio (`cierre_id` opcional: sesión abierta sin él)
 - `POST /api/caja/cierre/{cierre_id}/metodo` — arquear un medio de una sesión ya cerrada (admin/cajero)
 - `PUT /api/caja/cierre/{cierre_id}/confirmar` — conciliar la sesión con el monto real total
@@ -787,8 +790,29 @@ Cada medio se concilia por separado: se registra un `cierre_parcial` con `medio_
 - Sin apertura de la cuenta, el arqueo marca `falta_saldo_inicial` para ese medio.
 
 ### Apertura: Cuánto Sugerir
-- El monto sugerido es el **efectivo** del último cierre (`saldo_efectivo`), no el total: el total del cierre suma las cuentas digitales, que van por su cuenta
-- `MovimientoCaja.saldo_efectivo` guarda el cajón del cierre; los cierres manuales también lo llenan
+- El monto sugerido es el **efectivo que quedó contado en el cajón** del último cierre, no el total ni el esperado: el total suma las cuentas digitales, que van por su cuenta, y el esperado del sistema no es la plata que hubo de verdad
+- `MovimientoCaja.saldo_efectivo` guarda ese número; los cierres manuales, el automático y la conciliación diferida lo llenan igual
+- Si esa jornada se cerró **sin arquear el efectivo**, no hay número real y se usa el esperado del sistema como referencia
+- `obtener_ultimo_cierre()` **prefiere el `cierre_parcial` de efectivo** por sobre la columna `saldo_efectivo`: los cierres anteriores al fix la guardaron con el esperado, y de ahí salían las aperturas que pedían un cajón que no existía
+- Lo contado manda aunque haya extracciones: se descuentan las registradas **después** del conteo, que son plata que ya salió del cajón
+
+### Diferencias de Arqueo
+*(panel colapsable en `/caja`, arriba del Historial de Caja)*
+
+| Elemento | Descripción |
+|----------|-------------|
+| **Rangos** | Hoy / Semana / Mes (filtra por fecha de cierre, hora Argentina) |
+| **Sobrante** | Suma de las diferencias positivas (se contó más de lo esperado) |
+| **Faltante** | Suma de las diferencias negativas (se contó menos) |
+| **Diferencia neta** | Sobrante − faltante de todo el período |
+| **Sesiones con diferencia** | Cuántos cierres no cuadraron, sobre el total |
+| **Fila por sesión** | Fecha, esperado, contado, diferencia y el detalle por medio con diferencia |
+| **Badge "Medios cruzados"** | La sesión cierra en cero pero los medios no: la venta existe, cargada con otro medio |
+
+- **`GET /api/caja/diferencias?fecha_inicio=&fecha_fin=`** (admin, encargado o `ver_caja`) devuelve `totales` + `sesiones`; cada sesión trae `por_medio` con esperado/contado/diferencia.
+- Sale del **arqueo de cada sesión** (`_saldos_de_sesion`), acotado entre su apertura y su cierre, no de parsear la `descripcion`. El esperado de un `cierre_parcial` además se persiste en `monto_esperado` para consultarlo directo.
+- **Es informativo**: no crea movimientos ni ajustes. Un faltante real no se convierte en venta; el sobrante es plata cobrada sin cargar.
+- Un **sobrante de efectivo** con diferencia neta distinta de cero es la señal de una venta cobrada sin registrar (y sin descuento de stock). Una **diferencia repartida** (medios cruzados) no es plata perdida.
 
 ### Auto-cierre por Cambio de Día
 - En `caja_service.caja_abierta()` compara fecha de apertura vs fecha actual
@@ -1006,8 +1030,9 @@ Cada medio se concilia por separado: se registra un `cierre_parcial` con `medio_
 
 | Sección | Elemento | Acción |
 |---------|----------|--------|
-| **Datos** | Select Proveedor | Lista de proveedores |
+| **Datos** | Select Proveedor | Lista de proveedores, con botón **+** al lado para crear uno al vuelo (nombre + celular opcional, `POST /api/proveedores`, queda seleccionado) |
 | **Datos** | Notas | Textarea opcional |
+| **Pago** | **Pagarla con plata de la caja** | Checkbox. Al confirmar, registra un egreso por el total de la compra desde el medio elegido (`pagar_con_caja` + `medio_pago_caja` en el POST): baja el esperado del cajón y aparece en el arqueo como pago a proveedor. Si la caja está cerrada el check queda deshabilitado y la compra se guarda igual, avisando en el mensaje que el pago no se registró |
 | **Items** | Grilla dinámica | Filas agregables automáticamente |
 | **Items** | Precio unitario ↔ Subtotal | Los dos campos son editables. Si se escribe el **unitario**, el subtotal se calcula (cantidad × precio). Si se escribe el **subtotal** (ej. 6 u. → $9.000), el unitario se calcula solo ($1.500) y, si luego cambia la cantidad, se mantiene el subtotal y se recalcula el unitario. El campo activo se marca con borde de color. El unitario conserva todos los decimales para que el total no tenga errores de redondeo |
 | **Borrador** | Autoguardado | Mientras se carga, proveedor/notas/ítems se guardan solos en el navegador (`localStorage` `compras_borrador_v1`, 600 ms de debounce). Botón **Guardar borrador** guarda y cierra; al reabrir "Cargar Mercadería" se restaura con un aviso y botón **Descartar** (con confirmación inline). El botón de la pantalla muestra la etiqueta "Borrador" si hay uno. Se borra al **Guardar y Recibir**. Vive en ese navegador: no se comparte entre dispositivos |
@@ -2017,6 +2042,8 @@ Cajero escribe en buscador de texto → Enter
 
 | Elemento | Comportamiento |
 |----------|----------------|
+| **Sugerencias para imprimir** | Bandeja colapsable arriba de todo (abierta por defecto). Muestra **lo que hoy no tiene la etiqueta al día sin ventana de fechas**: `precio_cambiado` (precio de venta ≠ último impreso) y `sin_etiqueta` (nunca impreso). Un precio cambiado y nunca reimpreso sigue pendiente hasta que se marca impreso. `GET /api/etiquetas/pendientes` |
+| **Imprimir desde la bandeja** | "Imprimir todo" o tildar filas e "Imprimir N": genera el PDF de esos ids y **marca impreso** lo que salió en el PDF, así la fila deja la bandeja. No arrastra los filtros de la pantalla (categoría/sector) para que el PDF y lo marcado coincidan. Si un grupo tiene variantes con precios distintos pide confirmación |
 | **Orden** | Más recientes, más antiguos, nombre, **precio (menor a mayor / mayor a menor)**, categoría, sector. Lo resuelve el backend (`orden`); los sin precio quedan al final |
 | **Agrupar variantes** | Checkbox (activo por defecto, `agrupar`). Los productos con el mismo **grupo de etiqueta** salen en **una sola fila/etiqueta** ("Ades 1 L — 4 variantes") |
 | **Fila de grupo** | Ícono de capas, cantidad de variantes y "Ver variantes" (lista con el precio de cada una). Nombre y descripción de la etiqueta = nombre del grupo (editable). Stock = suma de las variantes que cubre |

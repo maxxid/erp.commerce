@@ -113,6 +113,65 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Cargar Mercadería: proveedor al vuelo, pago desde la caja y bandeja de etiquetas — 29/11/2026
+
+**Tres huecos del flujo diario**, todos en el camino "voy a comprar mercadería → la cargo → la pago → le pongo etiqueta":
+
+**1 · Proveedor que no está registrado.** El select solo listaba los existentes; si era un proveedor nuevo había que abandonar la carga, ir a Proveedores, crearlo y volver. Ahora hay un **botón +** al lado del select con la misma **alta rápida** que ya usa Productos (nombre + celular opcional). El proveedor creado **queda seleccionado** y la carga sigue como estaba. Igual en `ComprasView` (PC) y `ComprasMovilView` (piso).
+
+**2 · El pago con plata de la caja había que cargarlo a mano.** El backend ya tenía `caja_service.registrar_pago_proveedor()` (lo usa el arqueo del cierre), pero Compras no lo llamaba: la plata salía del cajón y el arqueo seguía esperándola, cerrando con una diferencia que nadie podía explicar. Ahora:
+- Checkbox **"Pagarla con plata de la caja"** en el formulario, con el medio de pago (efectivo, débito, cuentas digitales) y el total a la vista.
+- `POST /api/compras` acepta `pagar_con_caja` + `medio_pago_caja`; al confirmar registra el egreso como `pago_proveedor` (con el proveedor en `referencia_id` y el número de compra en la descripción), así baja el esperado del medio y aparece en el arqueo.
+- **La caja cerrada no bloquea la compra**: el check queda deshabilitado y, si igual llega con `pagar_con_caja`, la mercadería se guarda y el mensaje avisa que el pago no se registró. Perder la carga por no poder pagar sería peor.
+- Queda auditado (`pago_proveedor_caja` con `origen: compras`).
+
+**3 · Etiquetas: faltaba la vista de "qué me falta etiquetar".** Había un filtro por fecha, que responde "qué cambió entre el 1 y el 15", pero no respondía "qué tengo pendiente": un precio cambiado hace dos meses y nunca reimpreso no aparecía con el preset de 30 días. Nueva **bandeja "Sugerencias para imprimir"** arriba de Etiquetas:
+- `GET /api/etiquetas/pendientes` → `sin_etiqueta` (nunca impreso) y `precio_cambiado` (venta ≠ último impreso), **sin ventana de fechas**, con la diferencia de precio por fila.
+- Reutiliza `construir_filas_etiquetas`, así las variantes de un grupo salen en una sola fila y una variante ya cubierta no se sugiere sola.
+- **"Imprimir todo"** o tildar filas e "Imprimir N": genera el PDF y **marca impreso** lo que salió, así la fila deja la bandeja. Sin ese paso la sugerencia volvería para siempre.
+- No arrastra los filtros de la pantalla (categoría/sector): si viajaran, el backend armaría menos filas que los ids y se marcaría impreso algo que no salió en el PDF.
+- Si un grupo tiene variantes con precios distintos pide confirmación antes de imprimir (la etiqueta lleva un solo precio).
+
+Tests: `tests/test_compras_pago_y_etiquetas.py` (13). Suite completa: las 3 fallas preexistentes por fechas hardcodeadas (`test_caja_reportes_historial`, `test_planes_licencia`, `test_salud_backup`), el resto en verde.
+
+### Caja: el monto de apertura arrastraba el esperado, y lo cobrado sin cargar no se veía — 29/11/2026
+
+**Los dos reportes**: (1) el día terminaba con $54.500 en el cajón pero la apertura siguiente pedía $50.000; (2) esos $4.500 de ventas cobradas y no registradas no aparecían en ningún lado —ni como plata ni como stock—, así que se perdían como dato.
+
+**Causa raíz (1)**: el cierre total guardaba en `saldo_efectivo` el efectivo **esperado** por el sistema (`desglose.saldo_efectivo`), no el que el operador contó. Como la apertura siguiente toma ese campo como sugerencia de "Conté en el cajón", el error se arrastraba jornada a jornada. El dato real **sí estaba** guardado: en el `cierre_parcial` de efectivo de cada sesión. La inconsistencia se ve en que las cuentas digitales ya usaban lo real (`obtener_saldos_cuentas_sugeridos` lee el `cierre_parcial`); solo el cajón leía el esperado.
+
+**Causa raíz (2)**: la diferencia esperado/contado no se persistía a nivel de sesión. Solo se podía leer parseando el texto libre de `descripcion` en `/reportes` — frágil, y por eso nadie lo miraba.
+
+Lo que se hizo:
+
+- **`efectivo_contado_desde_apertura()`** (`caja_service`): lo que quedó físicamente en el cajón de una sesión, tomado de su `cierre_parcial` de efectivo, descontando las extracciones registradas **después** del conteo (contar y después llevarse plata deja menos). `None` si se cerró sin arquear
+- **`saldo_efectivo` = lo contado** en los tres caminos que lo escriben: `cerrar_todo`, `cerrar_sesion_anterior_automaticamente` y `_recalcular_cierre` (que además ahora corre al arquear una sesión cerrada, no solo al extraer). Sin arqueo de efectivo se mantiene el esperado como fallback
+- **`obtener_ultimo_cierre()` prioriza el `cierre_parcial`** por sobre la columna: así los cierres viejos, ya escritos con el esperado, dejan de arrastrar el error a las aperturas nuevas — **sin necesidad de reparar la base para que el fix sirva**
+- **`monto_esperado` se persiste en los `cierre_parcial`** (la columna ya existía, estaba vacía para ese tipo): las diferencias se leen de datos, no de parsear descripciones
+- **`GET /api/caja/diferencias?fecha_inicio=&fecha_fin=`** + `obtener_diferencias_arqueo()`: por sesión y por medio, esperado/contado/diferencia, y totales (sobrante, faltante, neto, sesiones con diferencia, sesiones repartidas)
+- **Panel "Diferencias de arqueo"** en `/caja` (colapsable, rangos Hoy/Semana/Mes): el sobrante de efectivo como señal de venta cobrada sin cargar, y el badge **"Medios cruzados"** cuando la sesión cierra en cero pero los medios no (la venta existe, mal imputada). Es **informativo**: no inventa ventas ni ajustes
+- **`scripts/reparar_saldo_efectivo_cierres.py`** (dry-run por defecto, `--aplicar`): reescribe el `saldo_efectivo` de los cierres viejos con lo contado de su sesión. Idempotente. No es imprescindible para el fix (la apertura ya prioriza el arqueo), pero deja la columna coherente
+- Lo que **no** se toca: un faltante real no se registra como venta (impactaría stock, IVA y facturación), y el stock de esas ventas no cargadas sigue sin descontarse — es información para corregir a mano, no un dato que el sistema pueda inventar
+
+Tests: `tests/test_caja_saldo_efectivo.py` (14) + `tests/test_caja_diferencias_endpoint.py` (4). Suite de caja completa en verde. Nota: `test_caja_reportes_historial.py::test_una_apertura_posterior_marca_sin_cierre` falla **antes y después** de este cambio (preexistente, ajeno a este fix).
+
+### Producto invisible que bloquea el código de barras (`activo` NULL) — 24/11/2026
+
+**El reporte**: el `7794110097205` no lo encontraba el POS al escanear ni aparecía en el buscador de Productos, pero al darlo de alta respondía **"ya existe"**.
+
+**Causa**: `productos.activo` se creó en el DDL como `BOOLEAN` **nullable y sin default** (`create_all` de una columna con `default=True` de Python no escribe `DEFAULT`). Una fila insertada sin el campo por SQL crudo o un restore viejo quedó con `activo = NULL`, y `PUT /api/productos/{id}` con `{"activo": null}` también la dejaba así. Esa fila cae en un limbo: **todos los listados filtran `activo == True`** (Productos, POS, catálogo central, `/lookup`), así que no se ve en ninguna pantalla — pero el `UNIQUE` de `codigo_barras` la sigue contando, así que el alta choca contra el constraint. Es el mismo síntoma de la Fase H con otra causa (ahí era un borrado real, acá es un estado nulo).
+
+Lo que se hizo:
+
+- **`normalizar_activo_nulo(db, codigo_barras=None)`** (`producto_service`): devuelve al catálogo las filas con `activo` NULL (`NULL` ≠ `False`: el soft delete siempre escribe 0, así que un NULL es "nunca se le puso estado"). Completa además `ia_analizado` si quedó en NULL — sin eso, la fila recién normalizada **rompía el listado entero** con un `ValidationError` de `ProductoOut`, que exige bool
+- **Los tres caminos de alta la normalizan antes de tocar el código**: `_alta_producto` (alta manual y POS), `guardar_desde_lookup` y la carga de mercadería en Compras. El lookup del POS (`POST /api/productos/lookup`) también, así que **escanear el código la devuelve al catálogo** en el acto
+- **El origen cerrado**: `actualizar_producto` ignora `{"activo": null}` (conserva el estado que tenía) en vez de escribir NULL
+- **Barrido idempotente al arrancar** (`_normalizar_productos_sin_estado` en `main.py`): corrige las filas viejas sin intervención manual
+- **`liberar_codigo_de_borrados` sigue mirando sólo `activo == False`**: si tratara el NULL como borrado, le cambiaría el código a un producto que en realidad nunca se borró y crearía un duplicado
+- **`scripts/productos_invisibles.py`** (dry-run por defecto, `--aplicar` para escribir): lista los `activo = NULL` que bloquean el alta y, aparte, los `codigo-barras-borrado-id` de los borrados reales (que **no** son bug), para no confundirlos
+
+Tests: `tests/test_producto_activo_nulo.py` (8). Suite: 3 fallas preexistentes por fechas hardcodeadas (`test_caja_reportes_historial`, `test_planes_licencia`, `test_salud_backup`), el resto en verde.
+
 ### Fix `BaseSelect`: "Todos/Todas" enviaba el texto como filtro — 11/11/2026
 
 - `BaseSelect` emitía `e.target.value`; para opciones con `value: null` Vue borra el atributo y el DOM devuelve el **texto** de la opción, así que en Etiquetas mandaba `sector_id=Todos` / `categoria_id=Todas` y el backend respondía 422 `int_parsing`.

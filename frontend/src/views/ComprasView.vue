@@ -133,22 +133,102 @@
 
       <!-- Proveedor + Notas -->
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <BaseSelect
-          label="Proveedor"
-          required
-          :error="errorProveedor"
-          :model-value="nuevaCompra.proveedor_id"
-          :options="proveedores"
-          option-value="id"
-          option-label="nombre"
-          placeholder="Seleccionar proveedor"
-          @update:modelValue="onProveedorChange"
-        />
+        <div class="flex items-start gap-2">
+          <BaseSelect
+            label="Proveedor"
+            required
+            :error="errorProveedor"
+            :model-value="nuevaCompra.proveedor_id"
+            :options="proveedores"
+            option-value="id"
+            option-label="nombre"
+            placeholder="Seleccionar proveedor"
+            class="flex-1"
+            @update:modelValue="onProveedorChange"
+          />
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            class="shrink-0 mt-6"
+            aria-label="Nuevo proveedor"
+            title="Crear un proveedor que no está en la lista"
+            @click="showProvQuick = !showProvQuick"
+          >
+            <i class="fa-solid fa-plus"></i>
+          </BaseButton>
+        </div>
         <div class="md:col-span-2">
           <BaseInput
             v-model="nuevaCompra.notas"
             label="Notas"
             placeholder="Notas u observaciones (opcional)"
+          />
+        </div>
+      </div>
+
+      <!-- Alta rápida de proveedor: misma que usa Productos -->
+      <div
+        v-if="showProvQuick"
+        class="mt-2 p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl space-y-2"
+      >
+        <p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+          Nuevo proveedor
+        </p>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <BaseInput
+            v-model="newProvNombre"
+            placeholder="Nombre del proveedor"
+            size="sm"
+            class="flex-1"
+            @enter="quickCreateProveedor"
+          />
+          <BaseInput
+            v-model="newProvCelular"
+            placeholder="Celular (opcional)"
+            type="tel"
+            size="sm"
+            class="flex-1"
+            @enter="quickCreateProveedor"
+          />
+        </div>
+        <div class="flex gap-2">
+          <BaseButton variant="primary" size="xs" :loading="creandoProveedor" @click="quickCreateProveedor">
+            Crear y seleccionar
+          </BaseButton>
+          <BaseButton variant="ghost" size="xs" @click="showProvQuick = false">
+            <i class="fa-solid fa-xmark"></i> Cancelar
+          </BaseButton>
+        </div>
+      </div>
+
+      <!-- Pago de la mercadería con plata de la caja -->
+      <div class="mt-3 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2">
+        <label class="flex items-start gap-2 cursor-pointer">
+          <input
+            v-model="nuevaCompra.pagar_con_caja"
+            type="checkbox"
+            class="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            :disabled="!cajaAbierta"
+          />
+          <span class="text-xs">
+            <span class="font-semibold text-slate-700 dark:text-slate-200">Pagarla con plata de la caja</span>
+            <span class="block text-[11px] text-slate-500 dark:text-slate-400">
+              <template v-if="cajaAbierta">
+                Al confirmar se registra el egreso por {{ fc(totalCompra) }} y baja el esperado de la caja.
+              </template>
+              <template v-else>
+                La caja está cerrada: la compra se guarda igual, pero el pago hay que cargarlo desde Caja.
+              </template>
+            </span>
+          </span>
+        </label>
+        <div v-if="nuevaCompra.pagar_con_caja && cajaAbierta" class="flex items-center gap-2 pl-6">
+          <label class="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">Sale de</label>
+          <BaseSelect
+            v-model="nuevaCompra.medio_pago_caja"
+            :options="mediosPagoCaja"
+            size="sm"
+            class="max-w-[220px]"
           />
         </div>
       </div>
@@ -770,6 +850,7 @@ import { ref, reactive, computed, onMounted, nextTick, watch, onUnmounted } from
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
+import { useCajaStore } from '@/stores/caja'
 import api from '@/services/api'
 import { formatCurrency as fc, formatDateShort, formatDateTime } from '@/composables/useUtils'
 import { useBarcodeScanner } from '@/composables/useBarcodeScanner'
@@ -783,6 +864,7 @@ import BaseBadge from '@/components/ui/BaseBadge.vue'
 
 const auth = useAuthStore()
 const toast = useToastStore()
+const cajaStore = useCajaStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -818,8 +900,60 @@ const nuevaCompra = reactive({
   proveedor_id: null,
   notas: '',
   items: [],
+  pagar_con_caja: false,
+  medio_pago_caja: 'efectivo',
 })
 const errorProveedor = ref('')
+
+// Alta rápida de proveedor sin salir de la compra: si el proveedor no está en
+// la lista, obligar a ir a Proveedores a crearlo pierde la carga a medio hacer.
+const showProvQuick = ref(false)
+const newProvNombre = ref('')
+const newProvCelular = ref('')
+const creandoProveedor = ref(false)
+
+const cajaAbierta = computed(() => !!cajaStore.abierta)
+
+const mediosPagoCaja = [
+  { value: 'efectivo', label: 'Efectivo (cajón)' },
+  { value: 'debito', label: 'Débito' },
+  { value: 'credito', label: 'Crédito' },
+  { value: 'transferencia', label: 'Transferencia' },
+  { value: 'smartpoint', label: 'SmartPoint' },
+  { value: 'mercadopago_qr', label: 'QR MercadoPago' },
+  { value: 'mercadopago_pos', label: 'POS MercadoPago' },
+  { value: 'qr_interop', label: 'QR BCRA' },
+]
+
+async function quickCreateProveedor() {
+  const nombre = newProvNombre.value.trim()
+  if (!nombre) {
+    toast.warning('Escribí el nombre del proveedor')
+    return
+  }
+  creandoProveedor.value = true
+  try {
+    const resp = await api.post('/api/proveedores', {
+      nombre,
+      telefono: newProvCelular.value.trim() || undefined,
+    })
+    // El backend devuelve el proveedor creado: se elige solo, que es el motivo
+    // por el que se abrió el formulario.
+    if (resp?.id) {
+      await fetchProveedores()
+      nuevaCompra.proveedor_id = resp.id
+      errorProveedor.value = ''
+    }
+    newProvNombre.value = ''
+    newProvCelular.value = ''
+    showProvQuick.value = false
+    toast.success(`Proveedor "${nombre}" creado`)
+  } catch (e) {
+    toast.error(e?.data?.detail || e?.message || 'No se pudo crear el proveedor')
+  } finally {
+    creandoProveedor.value = false
+  }
+}
 
 const BORRADOR_KEY = 'compras_borrador_v1'
 const borradorInfo = ref(false)
@@ -879,6 +1013,7 @@ function descartarBorrador() {
   nuevaCompra.proveedor_id = null
   nuevaCompra.notas = ''
   nuevaCompra.items = []
+  nuevaCompra.pagar_con_caja = false
   toast.info('Borrador descartado')
 }
 
@@ -1102,6 +1237,8 @@ function ciclarOrden() {
 onMounted(async () => {
   borradorInfo.value = !!leerBorrador()
   await Promise.all([fetchCompras(), fetchProveedores(), fetchProductosCatalogo(), fetchCategorias(), fetchSectores()])
+  // Saber si la caja está abierta antes de ofrecer pagar la mercadería con ella.
+  await cajaStore.fetchEstado()
   const detalleId = route.query.detalle
   if (detalleId) {
     const compra = compras.value.find(c => c.id === Number(detalleId))
@@ -1504,6 +1641,8 @@ async function guardarCompra() {
       proveedor_id: nuevaCompra.proveedor_id,
       notas: nuevaCompra.notas,
       recibir_directo: true,
+      pagar_con_caja: !!nuevaCompra.pagar_con_caja && cajaAbierta.value,
+      medio_pago_caja: nuevaCompra.medio_pago_caja || 'efectivo',
       items: nuevaCompra.items.map(i => ({
         producto: i.producto,
         codigo_barras: i.codigo_barras || '',
@@ -1526,6 +1665,8 @@ async function guardarCompra() {
     showModalCompra.value = false
     await fetchCompras()
     await fetchProductosCatalogo()
+    // Si se pagó con la caja, el saldo cambió: refrescarlo sin recargar.
+    if (payload.pagar_con_caja) await cajaStore.fetchEstado()
   } catch (e) {
     toast.error(e.message || 'Error al guardar compra')
   } finally {

@@ -18,7 +18,8 @@ from app.schemas.etiquetas import (
 from app.schemas.common import RespuestaLista, RespuestaData
 from app.services.etiquetas_service import (
     construir_filas_etiquetas, verificar_stock_cero,
-    obtener_historial, guardar_historial, marcar_como_impreso
+    obtener_historial, guardar_historial, marcar_como_impreso,
+    obtener_pendientes_etiquetado,
 )
 from app.services.etiquetas_pdf import generar_etiquetas_pdf
 from app.services import auditoria_service
@@ -71,6 +72,19 @@ def listar_para_etiquetar(
         data=data, total=total, page=page, page_size=page_size,
         message=f"{total} producto(s) para etiquetar"
     )
+
+
+@router.get("/pendientes", response_model=RespuestaData)
+def pendientes_de_etiquetado(
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(get_current_user),
+):
+    """Bandeja de lo que falta etiquetar, sin ventana de fechas.
+
+    Un precio que cambió y nunca se reimprimió sigue pendiente aunque haya sido
+    hace meses; y un producto que nunca se etiquetó aparece como `sin_etiqueta`.
+    """
+    return RespuestaData(data=obtener_pendientes_etiquetado(db))
 
 
 @router.post("/precios/generar-pdf")

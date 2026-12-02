@@ -56,6 +56,114 @@
       La caja está cerrada. Abrila para registrar operaciones.
     </div>
 
+    <!-- Diferencias de arqueo: plata que se cobró y no quedó como venta -->
+    <BaseCard padding="none">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
+        <button type="button" class="flex items-center gap-2 hover:opacity-80 transition" @click="togglePanelDiferencias">
+          <i :class="panelDiferencias ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'" class="text-slate-400 text-xs"></i>
+          <h3 class="font-bold text-slate-900 dark:text-white text-sm">
+            <i class="fa-solid fa-scale-unbalanced text-amber-500 mr-1"></i>Diferencias de arqueo
+          </h3>
+          <BaseBadge v-if="diferenciasTotales?.sobrante > 0" variant="warning" size="xs">
+            {{ fc(diferenciasTotales.sobrante) }} de más
+          </BaseBadge>
+        </button>
+        <div class="flex gap-1 flex-wrap">
+          <button
+            v-for="r in rangosDiferencias"
+            :key="r.valor"
+            class="px-3 py-1 text-xs font-semibold rounded-lg transition"
+            :class="rangoDiferencias === r.valor
+              ? 'bg-brand-500 text-white'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
+            @click="cambiarRangoDiferencias(r.valor)"
+          >
+            {{ r.label }}
+          </button>
+        </div>
+      </div>
+
+      <div v-show="panelDiferencias" class="p-5 space-y-4">
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+          Lo que se contó en el arqueo contra lo que el sistema esperaba. Un sobrante es plata que entró al cajón
+          sin venta cargada; una <strong>diferencia repartida</strong> no es plata perdida: la venta existe, pero
+          quedó cargada con otro medio de pago.
+        </p>
+
+        <div v-if="loadingDiferencias" class="py-6 text-center text-slate-400 text-sm">
+          <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Calculando diferencias...
+        </div>
+
+        <template v-else>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="bg-emerald-50 dark:bg-emerald-900/20 rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">Sobrante</div>
+              <div class="font-mono-data font-bold text-lg text-emerald-700 dark:text-emerald-300">{{ fc(diferenciasTotales?.sobrante || 0) }}</div>
+            </div>
+            <div class="bg-rose-50 dark:bg-rose-900/20 rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-rose-600 dark:text-rose-400 font-bold">Faltante</div>
+              <div class="font-mono-data font-bold text-lg text-rose-700 dark:text-rose-300">{{ fc(diferenciasTotales?.faltante || 0) }}</div>
+            </div>
+            <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Diferencia neta</div>
+              <div class="font-mono-data font-bold text-lg text-slate-700 dark:text-slate-200">{{ fc(diferenciasTotales?.diferencia || 0) }}</div>
+            </div>
+            <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Sesiones con diferencia</div>
+              <div class="font-mono-data font-bold text-lg text-slate-700 dark:text-slate-200">
+                {{ diferenciasTotales?.sesiones_con_diferencia || 0 }}<span class="text-xs text-slate-400"> / {{ diferenciasTotales?.sesiones || 0 }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="!diferenciasSesiones.length" class="py-6 text-center text-slate-400 text-sm">
+            <i class="fa-solid fa-circle-check text-emerald-500 mr-1"></i>
+            Ningún cierre en este período tiene diferencias.
+          </div>
+
+          <div v-else class="space-y-2">
+            <div
+              v-for="s in diferenciasSesiones"
+              :key="s.cierre_id"
+              class="rounded-xl border p-3"
+              :class="Math.abs(s.diferencia) < 0.01 && !s.repartida
+                ? 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40'
+                : 'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20'"
+            >
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center gap-2 text-xs">
+                  <span class="font-semibold text-slate-700 dark:text-slate-200">{{ s.fecha_local_str || s.fecha_local }}</span>
+                  <BaseBadge v-if="s.fue_automatico" variant="warning" size="xs">Automático</BaseBadge>
+                  <BaseBadge v-if="s.repartida" variant="info" size="xs">Medios cruzados</BaseBadge>
+                  <BaseBadge v-if="s.conciliado" size="xs">Conciliado</BaseBadge>
+                </div>
+                <div class="flex items-center gap-3 text-xs font-mono-data">
+                  <span class="text-slate-500">esperado {{ fc(s.esperado) }}</span>
+                  <span class="text-slate-500">contado {{ fc(s.contado) }}</span>
+                  <span
+                    class="font-bold"
+                    :class="Math.abs(s.diferencia) < 0.01 ? 'text-slate-500' : (s.diferencia > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')"
+                  >
+                    {{ s.diferencia > 0 ? '+' : '' }}{{ fc(s.diferencia) }}
+                  </span>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2 mt-2">
+                <span
+                  v-for="m in s.por_medio.filter(f => Math.abs(f.diferencia) > 0.01)"
+                  :key="m.medio_pago"
+                  class="px-2 py-0.5 text-[11px] rounded font-mono-data"
+                  :class="m.diferencia > 0 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'"
+                >
+                  {{ m.nombre }}: {{ m.diferencia > 0 ? '+' : '' }}{{ fc(m.diferencia) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </BaseCard>
+
     <!-- Historial de Sesiones de Caja -->
     <BaseCard padding="none">
       <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
@@ -1141,6 +1249,60 @@ const totalesResumen = computed(() => {
   const real = arr.reduce((s, c) => s + (c.monto_real != null ? Number(c.monto_real) : 0), 0)
   return { esperado, real, diferencia: real - esperado }
 })
+// --- Diferencias de arqueo ---
+// El dinero que se cobró sin que quedara cargado como venta: se mide contra el
+// arqueo (esperado vs contado), que es el único lugar donde aparece.
+const panelDiferencias = ref(JSON.parse(localStorage.getItem('apex-caja-panel-diferencias') ?? 'false'))
+watch(panelDiferencias, v => localStorage.setItem('apex-caja-panel-diferencias', JSON.stringify(v)))
+
+const rangoDiferencias = ref('mes')
+const rangosDiferencias = [
+  { valor: 'hoy', label: 'Hoy' },
+  { valor: 'semana', label: 'Semana' },
+  { valor: 'mes', label: 'Mes' },
+]
+const diferenciasSesiones = ref([])
+const diferenciasTotales = ref(null)
+const loadingDiferencias = ref(false)
+
+function togglePanelDiferencias() {
+  panelDiferencias.value = !panelDiferencias.value
+  if (panelDiferencias.value && !diferenciasTotales.value) fetchDiferencias()
+}
+
+function rangoFechasDiferencias(rango) {
+  const hoy = new Date()
+  let inicio = new Date(hoy)
+  if (rango === 'semana') {
+    const diaSemana = hoy.getDay()
+    inicio.setDate(hoy.getDate() - (diaSemana === 0 ? 6 : diaSemana - 1))
+  } else if (rango === 'mes') {
+    inicio = new Date(hoy.getFullYear(), hoy.getMonth(), 1)
+  }
+  const aFechaLocal = (d) => d.toLocaleDateString('sv')
+  return { inicio: aFechaLocal(inicio), fin: aFechaLocal(hoy) }
+}
+
+async function fetchDiferencias() {
+  loadingDiferencias.value = true
+  try {
+    const { inicio, fin } = rangoFechasDiferencias(rangoDiferencias.value)
+    const params = new URLSearchParams({ fecha_inicio: inicio, fecha_fin: fin })
+    const data = await api.get(`/api/caja/diferencias?${params.toString()}`)
+    diferenciasSesiones.value = data?.sesiones || []
+    diferenciasTotales.value = data?.totales || null
+  } catch (e) {
+    toast.error('Error al calcular las diferencias de arqueo')
+  } finally {
+    loadingDiferencias.value = false
+  }
+}
+
+function cambiarRangoDiferencias(rango) {
+  rangoDiferencias.value = rango
+  fetchDiferencias()
+}
+
 const showCierreModal = ref(false)
 const showAperturaModal = ref(false)
 const cierreComentario = ref('')
@@ -1727,6 +1889,7 @@ onMounted(async () => {
   await fetchResumen()
   await cajaStore.fetchUltimoCierre()
   await fetchReportes()
+  if (panelDiferencias.value) await fetchDiferencias()
 })
 
 async function fetchMovimientos() {
@@ -1771,6 +1934,8 @@ async function syncData() {
   try {
     await fetchMovimientos()
     await fetchResumen()
+    await fetchReportes()
+    if (panelDiferencias.value) await fetchDiferencias()
     toast.success('Datos sincronizados')
   } catch {
     toast.warning('Error al sincronizar')

@@ -635,11 +635,148 @@ function actualizarDescripcion(id, valor) {
   descripcionesEditadas.value = { ...descripcionesEditadas.value, [id]: valor }
 }
 
+// --- Bandeja de sugerencias para imprimir ---
+// El filtro por fecha responde "qué cambió en este rango". La bandeja responde
+// "qué me falta etiquetar", que es otra pregunta y no tiene ventana: un precio
+// cambiado y nunca reimpreso sigue pendiente hasta que se marca impreso.
+const panelPendientes = ref(JSON.parse(localStorage.getItem('apex-etiquetas-panel-pendientes') ?? 'true'))
+const pendientes = ref(null)
+const seleccionPendientes = ref(new Set())
+const imprimiendoPendientes = ref(false)
+watch(panelPendientes, v => localStorage.setItem('apex-etiquetas-panel-pendientes', JSON.stringify(v)))
+
+const gruposPendientes = computed(() => [
+  { clave: 'precio_cambiado', label: 'Precio cambiado', filas: pendientes.value?.precio_cambiado || [] },
+  { clave: 'sin_etiqueta', label: 'Nunca etiquetados', filas: pendientes.value?.sin_etiqueta || [] },
+])
+
+const todosPendientesSeleccionados = computed(() => {
+  const filas = [...(pendientes.value?.sin_etiqueta || []), ...(pendientes.value?.precio_cambiado || [])]
+  return filas.length > 0 && filas.every(f => seleccionPendientes.value.has(f.id))
+})
+
+async function cargarPendientes() {
+  try {
+    const data = await api.get('/api/etiquetas/pendientes')
+    pendientes.value = data || null
+    // Lo que dejó de estar pendiente no puede quedar tildado.
+    const vigentes = new Set([...(data?.sin_etiqueta || []), ...(data?.precio_cambiado || [])].map(f => f.id))
+    seleccionPendientes.value = new Set([...seleccionPendientes.value].filter(id => vigentes.has(id)))
+  } catch {
+    pendientes.value = null
+  }
+}
+
+function togglePendiente(id) {
+  const nueva = new Set(seleccionPendientes.value)
+  if (nueva.has(id)) nueva.delete(id)
+  else nueva.add(id)
+  seleccionPendientes.value = nueva
+}
+
+function toggleTodosPendientes() {
+  if (todosPendientesSeleccionados.value) {
+    seleccionPendientes.value = new Set()
+    return
+  }
+  const filas = [...(pendientes.value?.sin_etiqueta || []), ...(pendientes.value?.precio_cambiado || [])]
+  seleccionPendientes.value = new Set(filas.map(f => f.id))
+}
+
+function idsPendientes(filas) {
+  const ids = new Set()
+  for (const f of filas) {
+    for (const id of (f.ids?.length ? f.ids : [f.id])) ids.add(id)
+  }
+  return [...ids]
+}
+
+// Imprime la bandeja. Sin selección imprime todo lo pendiente; con selección,
+// solo lo tildado. El backend pide los `desde`/`hasta` de su filtro, así que se
+// manda la ventana completa (los pendientes no dependen de la fecha) y se acota
+// por `productos_ids`, que es lo que realmente elige.
+async function imprimirPendientes(soloSeleccionados = false) {
+  const filas = [...(pendientes.value?.sin_etiqueta || []), ...(pendientes.value?.precio_cambiado || [])]
+  const elegidas = soloSeleccionados
+    ? filas.filter(f => seleccionPendientes.value.has(f.id))
+    : filas
+  const ids = idsPendientes(elegidas)
+  if (!ids.length) {
+    toast.warning('No hay etiquetas para imprimir')
+    return
+  }
+
+  // Una etiqueta de grupo lleva un solo precio. Si una variante tiene otro, la
+  // etiqueta que se pega en góndola mentiría para esa variante: se avisa antes
+  // de imprimir en vez de forzarlo en silencio.
+  const conPreciosDistintos = elegidas.filter(f => f.precios_distintos)
+  if (conPreciosDistintos.length && !confirm(
+    `${conPreciosDistintos.length} grupo(s) tienen variantes con precios distintos:\n` +
+    conPreciosDistintos.map(f => `  - ${f.nombre}`).join('\n') +
+    '\n\nSe imprime el precio más común. ¿Continuar?'
+  )) return
+
+  imprimiendoPendientes.value = true
+  try {
+    // Los filtros de la pantalla (categoría, sector, fechas) NO se mandan: acá
+    // lo que elige es la selección de la bandeja. Si viajara un filtro activo,
+    // el backend armaría menos filas que los ids y se marcaría como impreso
+    // algo que no salió en el PDF.
+    const payload = {
+      filtros: {
+        ...filtros,
+        desde: '2000-01-01',
+        hasta: '2999-12-31',
+        categoria_id: null,
+        sector_id: null,
+      },
+      tamano: tamano.value,
+      borderless: borderless.value,
+      descripciones_editadas: descripcionesEditadas.value,
+      productos_ids: ids,
+      forzar: true,
+      modelo: modelo.value,
+    }
+    const response = await api.request('POST', '/api/etiquetas/precios/generar-pdf', payload, null, { responseType: 'blob' })
+    if (!(response instanceof Blob)) throw new Error('Respuesta inesperada del servidor')
+
+    const url = window.URL.createObjectURL(response)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `etiquetas-pendientes-${new Date().toISOString().slice(0, 10)}.pdf`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(url)
+
+    // Se marca impreso lo que salió en el PDF: eso es lo que saca la fila de
+    // la bandeja. Si no se marcara, la sugerencia volvería a aparecer para
+    // siempre y la lista dejaría de servir.
+    try {
+      await api.post('/api/etiquetas/marcar-impreso', {
+        productos_ids: ids,
+        tamano: tamano.value,
+        borderless: borderless.value,
+      })
+    } catch {
+      toast.warning('El PDF se generó, pero no se pudieron marcar como impresas')
+    }
+
+    toast.success(`${ids.length} etiqueta(s) generadas`)
+    await Promise.all([cargarPendientes(), cargarHistorial(), cargarPreview(true)])
+  } catch (e) {
+    toast.error(e?.data?.detail || 'Error al generar el PDF')
+  } finally {
+    imprimiendoPendientes.value = false
+  }
+}
+
 onMounted(async () => {
   await cargarCategorias()
   await cargarSectores()
   await cargarGrupos()
   await cargarHistorial()
+  await cargarPendientes()
   await cargarPreview(true)
 })
 </script>
@@ -666,6 +803,120 @@ onMounted(async () => {
         <span v-if="historial.length" class="text-[10px] font-bold bg-brand-100 dark:bg-brand-900/40 text-brand-600 dark:text-brand-400 px-1.5 py-0.5 rounded-full">{{ historial.length }}</span>
       </button>
     </div>
+
+    <!-- Bandeja de pendientes: lo que falta etiquetar, sin ventana de fechas -->
+    <BaseCard v-if="pendientes?.totales" padding="none" class="overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
+        <button type="button" class="flex items-center gap-2 hover:opacity-80 transition" @click="panelPendientes = !panelPendientes">
+          <i :class="panelPendientes ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'" class="text-slate-400 text-xs"></i>
+          <h3 class="font-bold text-slate-900 dark:text-white text-sm">
+            <i class="fa-solid fa-inbox text-amber-500 mr-1"></i>Sugerencias para imprimir
+          </h3>
+          <BaseBadge v-if="pendientes.totales.total" variant="warning" size="xs">
+            {{ pendientes.totales.total }}
+          </BaseBadge>
+        </button>
+        <div class="flex items-center gap-2">
+          <BaseButton
+            v-if="pendientes.totales.total"
+            variant="primary"
+            size="xs"
+            :loading="imprimiendoPendientes"
+            @click="imprimirPendientes"
+          >
+            <i class="fa-solid fa-print"></i>
+            Imprimir todo ({{ pendientes.totales.total }})
+          </BaseButton>
+          <BaseButton variant="ghost" size="xs" @click="cargarPendientes">
+            <i class="fa-solid fa-arrows-rotate"></i>
+          </BaseButton>
+        </div>
+      </div>
+
+      <div v-show="panelPendientes" class="p-4 space-y-3">
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+          Todo lo que hoy no tiene la etiqueta al día, sin importar cuándo cambió: un precio nuevo que nunca se
+          reimprimió sigue pendiente hasta que se marca impreso.
+        </p>
+
+        <div v-if="!pendientes.totales.total" class="py-4 text-center text-sm text-slate-400">
+          <i class="fa-solid fa-circle-check text-emerald-500 mr-1"></i>
+          No hay etiquetas pendientes.
+        </div>
+
+        <template v-else>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-2.5 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Sin etiqueta</div>
+              <div class="font-mono-data font-bold text-lg text-slate-700 dark:text-slate-200">{{ pendientes.totales.sin_etiqueta }}</div>
+            </div>
+            <div class="bg-amber-50 dark:bg-amber-900/20 rounded-xl p-2.5 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-amber-600 dark:text-amber-400 font-bold">Precio cambiado</div>
+              <div class="font-mono-data font-bold text-lg text-amber-700 dark:text-amber-300">{{ pendientes.totales.precio_cambiado }}</div>
+            </div>
+            <div class="bg-brand-50 dark:bg-brand-900/20 rounded-xl p-2.5 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-brand-600 dark:text-brand-400 font-bold">Productos</div>
+              <div class="font-mono-data font-bold text-lg text-brand-700 dark:text-brand-300">{{ pendientes.totales.productos }}</div>
+            </div>
+          </div>
+
+          <div class="space-y-2 max-h-72 overflow-y-auto">
+            <div
+              v-for="grupo in gruposPendientes"
+              :key="grupo.clave"
+            >
+              <p v-if="grupo.filas.length" class="text-[10px] uppercase tracking-wider font-bold mb-1"
+                 :class="grupo.clave === 'sin_etiqueta' ? 'text-slate-400' : 'text-amber-500'">
+                {{ grupo.label }}
+              </p>
+              <div class="space-y-1">
+                <label
+                  v-for="f in grupo.filas"
+                  :key="f.id"
+                  class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer text-xs"
+                >
+                  <input
+                    type="checkbox"
+                    class="w-3.5 h-3.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                    :checked="seleccionPendientes.has(f.id)"
+                    @change="togglePendiente(f.id)"
+                  />
+                  <span class="flex-1 min-w-0 truncate text-slate-700 dark:text-slate-200">
+                    {{ f.nombre }}
+                    <span v-if="f.es_grupo" class="text-[10px] text-slate-400">({{ f.variantes }} variantes)</span>
+                  </span>
+                  <span class="font-mono-data whitespace-nowrap text-slate-600 dark:text-slate-300">{{ fc(f.precio_venta) }}</span>
+                  <span
+                    v-if="f.diferencia != null"
+                    class="font-mono-data whitespace-nowrap text-[11px]"
+                    :class="f.diferencia > 0 ? 'text-rose-500' : 'text-emerald-500'"
+                  >
+                    {{ f.diferencia > 0 ? '+' : '' }}{{ fc(f.diferencia) }}
+                  </span>
+                  <BaseBadge v-else size="xs">Nuevo</BaseBadge>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <BaseButton variant="ghost" size="xs" @click="toggleTodosPendientes">
+              {{ todosPendientesSeleccionados ? 'Quitar selección' : 'Seleccionar todo' }}
+            </BaseButton>
+            <BaseButton
+              variant="primary"
+              size="xs"
+              :disabled="!seleccionPendientes.size"
+              :loading="imprimiendoPendientes"
+              @click="imprimirPendientes(true)"
+            >
+              <i class="fa-solid fa-print"></i>
+              Imprimir {{ seleccionPendientes.size || '' }}
+            </BaseButton>
+          </div>
+        </template>
+      </div>
+    </BaseCard>
 
     <!-- Presets de fecha -->
     <div class="flex items-center gap-2 flex-wrap">

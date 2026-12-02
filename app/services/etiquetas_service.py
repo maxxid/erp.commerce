@@ -286,6 +286,77 @@ def construir_filas_etiquetas(db: Session, filtros: "EtiquetasFiltros") -> List[
     return filas
 
 
+def obtener_pendientes_etiquetado(db: Session) -> dict:
+    """Todo lo que hoy necesita etiqueta, sin depender de un rango de fechas.
+
+    El filtro por fecha responde "qué cambió entre el 1 y el 15". Esta bandeja
+    responde otra pregunta: "qué me falta etiquetar", y por eso **no tiene
+    ventana**: un precio que cambió hace dos meses y nunca se reimprimió sigue
+    pendiente hasta que se marque impreso.
+
+    Salen dos grupos:
+    - `precio_cambiado`: el precio de venta no coincide con el último impreso.
+    - `sin_etiqueta`: nunca se imprimió (producto nuevo o importado sin pasar
+      por Etiquetas).
+
+    Reutiliza `construir_filas_etiquetas`, así una variante cubierta por otra del
+    mismo grupo no se cuenta dos veces ni se sugiere sola.
+    """
+    from datetime import date as _date
+
+    from app.schemas.etiquetas import EtiquetasFiltros
+
+    base = EtiquetasFiltros(
+        desde=_date(2000, 1, 1),
+        hasta=_date(2999, 12, 31),
+        incluir_cambios_precio=True,
+        incluir_nuevos=False,
+        solo_con_stock=False,
+        orden="fecha_desc",
+        agrupar=True,
+    )
+    filas = construir_filas_etiquetas(db, base)
+
+    sin_etiqueta = []
+    precio_cambiado = []
+    for f in filas:
+        grupo = "sin_etiqueta" if f.precio_etiqueta is None else "precio_cambiado"
+        fila = {
+            "id": f.id,
+            "nombre": f.nombre,
+            "marca": f.marca,
+            "codigo_barras": f.codigo_barras,
+            "precio_venta": f.precio_venta,
+            "precio_etiqueta": f.precio_etiqueta,
+            "categoria_nombre": f.categoria_nombre,
+            "sector_nombre": f.sector_nombre,
+            "stock_actual": f.stock_actual,
+            "es_grupo": f.es_grupo,
+            "grupo": f.grupo,
+            "ids": f.ids or ([f.id] if not f.es_grupo else []),
+            "variantes": len(f.variantes or []),
+            "precios_distintos": f.precios_distintos,
+            "diferencia": round(
+                (f.precio_venta or 0) - (f.precio_etiqueta or 0), 2
+            ) if f.precio_etiqueta is not None else None,
+        }
+        (sin_etiqueta if grupo == "sin_etiqueta" else precio_cambiado).append(fila)
+
+    # Lo que más se movió primero: un aumento de precio es lo que urge pegar.
+    precio_cambiado.sort(key=lambda x: abs(x["diferencia"] or 0), reverse=True)
+
+    return {
+        "sin_etiqueta": sin_etiqueta,
+        "precio_cambiado": precio_cambiado,
+        "totales": {
+            "sin_etiqueta": len(sin_etiqueta),
+            "precio_cambiado": len(precio_cambiado),
+            "total": len(sin_etiqueta) + len(precio_cambiado),
+            "productos": sum(len(x["ids"]) or 1 for x in sin_etiqueta + precio_cambiado),
+        },
+    }
+
+
 def verificar_stock_cero(productos: List[Producto]) -> List[Producto]:
     """Devuelve productos con stock cero o negativo."""
     return [p for p in productos if (p.stock_actual or 0) <= 0]

@@ -31,6 +31,40 @@
         </div>
         <div class="flex items-center gap-2">
           <BaseSelect v-model="proveedorId" :options="proveedores" option-value="id" option-label="nombre" placeholder="Proveedor" class="flex-1"></BaseSelect>
+          <button
+            class="shrink-0 w-11 h-11 flex items-center justify-center rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 active:bg-slate-300"
+            aria-label="Nuevo proveedor"
+            title="Crear proveedor"
+            @click="showProvQuick = !showProvQuick"
+          >
+            <i class="fa-solid fa-plus"></i>
+          </button>
+        </div>
+        <div v-if="showProvQuick" class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 p-3 flex flex-col gap-2">
+          <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Nuevo proveedor</span>
+          <input v-model="newProvNombre" type="text" placeholder="Nombre" class="w-full rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-base" />
+          <input v-model="newProvCelular" type="tel" placeholder="Celular (opcional)" class="w-full rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-base" />
+          <div class="flex gap-2">
+            <button class="flex-1 py-2.5 rounded-lg bg-brand-600 text-white text-sm font-medium active:bg-brand-700 disabled:opacity-50" :disabled="creandoProveedor" @click="quickCreateProveedor">
+              {{ creandoProveedor ? 'Creando...' : 'Crear y seleccionar' }}
+            </button>
+            <button class="px-3 py-2.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-sm" @click="showProvQuick = false">Cancelar</button>
+          </div>
+        </div>
+
+        <label v-if="items.length > 0" class="flex items-start gap-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 cursor-pointer">
+          <input v-model="pagarConCaja" type="checkbox" class="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600" :disabled="!cajaAbierta" />
+          <span class="text-xs">
+            <span class="font-semibold text-slate-700 dark:text-slate-200">Pagarla con plata de la caja</span>
+            <span class="block text-[11px] text-slate-500 dark:text-slate-400">
+              <template v-if="cajaAbierta">Se registra el egreso por {{ fc(totalImporte) }}.</template>
+              <template v-else>La caja está cerrada: la compra se guarda igual.</template>
+            </span>
+          </span>
+        </label>
+        <div v-if="pagarConCaja && cajaAbierta" class="flex items-center gap-2">
+          <label class="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">Sale de</label>
+          <BaseSelect v-model="medioPagoCaja" :options="mediosPagoCaja" class="flex-1"></BaseSelect>
         </div>
         <div v-if="items.length > 0" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 flex flex-col gap-3">
           <div class="text-sm font-semibold flex justify-between items-center">
@@ -88,6 +122,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
 import { useProductosStore } from '@/stores/productos'
+import { useCajaStore } from '@/stores/caja'
 import api from '@/services/api'
 import { formatCurrency as fc } from '@/composables/useUtils'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -98,10 +133,55 @@ const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
 const productosStore = useProductosStore()
+const cajaStore = useCajaStore()
 const proveedores = ref([])
 const syncing = ref(false)
 const guardando = ref(false)
 const proveedorId = ref(null)
+const showProvQuick = ref(false)
+const newProvNombre = ref('')
+const newProvCelular = ref('')
+const creandoProveedor = ref(false)
+const pagarConCaja = ref(false)
+const medioPagoCaja = ref('efectivo')
+const cajaAbierta = computed(() => !!cajaStore.abierta)
+const mediosPagoCaja = [
+  { value: 'efectivo', label: 'Efectivo (cajón)' },
+  { value: 'debito', label: 'Débito' },
+  { value: 'credito', label: 'Crédito' },
+  { value: 'transferencia', label: 'Transferencia' },
+  { value: 'smartpoint', label: 'SmartPoint' },
+  { value: 'mercadopago_qr', label: 'QR MercadoPago' },
+  { value: 'mercadopago_pos', label: 'POS MercadoPago' },
+  { value: 'qr_interop', label: 'QR BCRA' },
+]
+
+async function quickCreateProveedor() {
+  const nombre = newProvNombre.value.trim()
+  if (!nombre) {
+    toast.warning('Escribí el nombre del proveedor')
+    return
+  }
+  creandoProveedor.value = true
+  try {
+    const resp = await api.post('/api/proveedores', {
+      nombre,
+      telefono: newProvCelular.value.trim() || undefined,
+    })
+    if (resp?.id) {
+      proveedores.value = [...proveedores.value, resp].sort((a, b) => a.nombre.localeCompare(b.nombre))
+      proveedorId.value = resp.id
+    }
+    newProvNombre.value = ''
+    newProvCelular.value = ''
+    showProvQuick.value = false
+    toast.success(`Proveedor "${nombre}" creado`)
+  } catch (e) {
+    toast.error(e.data?.detail || e.message || 'No se pudo crear el proveedor')
+  } finally {
+    creandoProveedor.value = false
+  }
+}
 const scannerInput = ref('')
 const items = ref([])
 const menuOpen = ref(false)
@@ -146,6 +226,7 @@ async function syncData() {
 }
 onMounted(async () => {
   await syncData()
+  await cajaStore.fetchEstado()
   document.addEventListener('click', handleClickOutside)
 })
 onUnmounted(() => {
@@ -241,6 +322,8 @@ async function guardar() {
     const payload = {
       proveedor_id: proveedorId.value,
       recibir_directo: true,
+      pagar_con_caja: !!pagarConCaja.value && cajaAbierta.value,
+      medio_pago_caja: medioPagoCaja.value || 'efectivo',
       items: items.value.map(i => ({
         producto: i.nombre,
         codigo_barras: i.codigo_barras || '',
@@ -254,7 +337,9 @@ async function guardar() {
     toast.success(resp?.message || 'Mercadería cargada y recibida')
     items.value = []
     scannerInput.value = ''
+    pagarConCaja.value = false
     await productosStore.refreshProductos()
+    if (payload.pagar_con_caja) await cajaStore.fetchEstado()
   } catch (e) {
     toast.error(e.data?.detail || e.message || 'No se pudo guardar la compra')
   } finally {

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from app.database import get_db
 from app.services import compra_service
+from app.services import auditoria_service
 from app.schemas.common import RespuestaData, RespuestaLista
 from app.auth.dependencies import get_current_user, require_role
 from app.models.usuario import Usuario
@@ -48,6 +49,14 @@ class CompraCreate(BaseModel):
     notas: Optional[str] = None
     recibir_directo: bool = False
     items: Optional[List[dict]] = Field(default_factory=list, description="Lista de items: {codigo_barras, producto, cantidad, precio, categoria_id, sector_id, vencimiento}")
+    # Si la mercadería se pagó con plata de la caja del día, el egreso se
+    # registra al confirmar la compra: sin esto había que cargarlo a mano
+    # desde Caja y el arqueo cerraba con una diferencia que no existía.
+    pagar_con_caja: bool = False
+    medio_pago_caja: str = Field(
+        "efectivo",
+        description="De qué caja sale el pago (efectivo, debito, smartpoint, ...)",
+    )
 
 
 class CompraItemAdd(BaseModel):
@@ -109,11 +118,15 @@ def crear(
 
         producto_id = None
         prod = None
-        # Sólo activos: pegar la mercadería a un producto borrado la manda a una
-        # fila que no aparece en ninguna pantalla. Si no hay activo con ese
-        # código se crea uno nuevo, y `crear_producto` le libera el código al
-        # borrado que lo estuviera ocupando.
         if codigo:
+            # Una fila con `activo` NULL retiene el código (UNIQUE) pero no
+            # aparece en ninguna lista: sin normalizarla, el alta de acá choca
+            # contra el UNIQUE y la mercadería no entra.
+            producto_service.normalizar_activo_nulo(db, codigo)
+            # Sólo activos: pegar la mercadería a un producto borrado la manda a
+            # una fila que no aparece en ninguna pantalla. Si no hay activo con
+            # ese código se crea uno nuevo, y `crear_producto` le libera el
+            # código al borrado que lo estuviera ocupando.
             prod = db.query(Producto).filter(
                 Producto.codigo_barras == codigo, Producto.activo == True
             ).first()
@@ -185,13 +198,63 @@ def crear(
             db, c, user.id, cantidades=None, vencimientos=vencimientos
         )
 
+    pago = None
+    if data.pagar_con_caja:
+        pago = _registrar_pago_de_compra(db, c, data, user)
+        if pago is None:
+            msg_pago = " · no se registró el pago: la caja no está abierta"
+        else:
+            msg_pago = f" · pagado ${pago.monto:,.2f} desde {data.medio_pago_caja}"
+    else:
+        msg_pago = ""
+
     msg = f"Compra {c.numero} creada"
     if data.recibir_directo and c.estado == "recibida":
         msg = f"Compra {c.numero} recibida"
     if productos_creados:
         msg += f" · {productos_creados} producto(s) nuevo(s)"
+    msg += msg_pago
 
     return RespuestaData(data=_compra_to_dict(c), message=msg)
+
+
+def _registrar_pago_de_compra(db: Session, c: Compra, data: CompraCreate, user: Usuario):
+    """Registra el egreso de caja por la mercadería cargada.
+
+    La caja tiene que estar abierta: un pago sin sesión no se puede arquear y
+    dejaría el cajón con una diferencia que nadie puede explicar. Si no lo está,
+    la compra se guarda igual y se avisa, en vez de perder la carga.
+    """
+    from app.services import caja_service
+
+    if not caja_service.caja_abierta(db, data.sucursal_id):
+        return None
+    if not c.total or c.total <= 0:
+        return None
+
+    detalle = f"Compra {c.numero}" if c.numero else "Mercadería"
+    if data.notas:
+        detalle += f" — {data.notas[:80]}"
+
+    pago = caja_service.registrar_pago_proveedor(
+        db,
+        float(c.total),
+        user.id,
+        proveedor_id=c.proveedor_id,
+        proveedor_nombre=c.proveedor.nombre if c.proveedor else "",
+        descripcion=detalle,
+        medio_pago=data.medio_pago_caja,
+        sucursal_id=data.sucursal_id,
+    )
+    auditoria_service.registrar(db, user.id, "pago_proveedor_caja", None, None, {
+        "movimiento_id": pago.id,
+        "monto": pago.monto,
+        "proveedor_id": c.proveedor_id,
+        "compra_id": c.id,
+        "medio_pago": data.medio_pago_caja,
+        "origen": "compras",
+    })
+    return pago
 
 
 @router.post("/{compra_id}/items", response_model=RespuestaData)

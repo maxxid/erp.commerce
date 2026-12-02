@@ -3,6 +3,8 @@
 - El usuario ya realiza hard refresh por su cuenta; evitar sugerirlo repetidamente cuando reporta un bug. Confidence: 0.7
 - Comunicarse en español en las interacciones con el usuario. Confidence: 0.9
 - Cuando falte contexto, inspeccionar los archivos relevantes antes de actuar en lugar de asumir. Confidence: 0.85
+- Ante un bug de datos, espera el diagnóstico completo: causa raíz, alcance (qué otros registros están en la misma situación) y cómo corregirlo/reparar los datos existentes, no sólo el arreglo puntual del caso reportado. Confidence: 0.65
+- Si un dato no se pudo registrar (p. ej. ventas cobradas sin cargar, diferencias de arqueo), prefiere que igual quede registrado y visible —aunque sea rotulado como "no registrado"— y agrupado por día/semana/mes, antes que quedar fuera del sistema y perderse. Confidence: 0.7
 - Tratar los archivos base/fundamentales (p. ej. CONTEXTO.md) como de alto riesgo: verificar minuciosamente antes de finalizar cambios para evitar errores. Confidence: 0.8
 - En los listados del bot de Telegram, preferir salidas compactas: colocar info secundaria (como la marca) en la misma línea que el nombre, evitando líneas adicionales. Confidence: 0.85
 - En el /help del bot de Telegram, preferir segmentar/agrupar los comandos por categoría (con encabezados), en lugar de una lista plana mezclada. Confidence: 0.75
@@ -37,4 +39,5 @@
 - En columnas de tablas, preferir columnas compactas dimensionadas al contenido y eliminar columnas redundantes (p. ej. badges que se pueden representar con un icono junto al nombre) para liberar espacio a columnas importantes como Nombre. Confidence: 0.7
 - En grids/tablas, las celdas de texto multilínea deben mantener una altura consistente (min-height equivalente a N líneas) con centrado vertical, tanto con una como con dos líneas. Confidence: 0.65
 - En el grid de productos, el indicador de oferta debe estar siempre visible junto al nombre como icono con dos estados de color: gris si no hay oferta activa y naranja si la hay (no solo cuando hay oferta). Confidence: 0.8
-- La gestión de ofertas de un producto se realiza en un modal con grilla compacta (id + características) y ABM completo (activar/desactivar, duplicar, editar, eliminar, crear); un producto puede tener varias ofertas y las vencidas se pueden duplicar como borrador para reutilizarlas. Confidence: 0.75">
+- La gestión de ofertas de un producto se realiza en un modal con grilla compacta (id + características) y ABM completo (activar/desactivar, duplicar, editar, eliminar, crear); un producto puede tener varias ofertas y las vencidas se pueden duplicar como borrador para reutilizarlas. Confidence: 0.75
+- Prefiere que el sistema resuelva por defecto lo que hoy hace a mano: registrar solo el movimiento de caja al confirmar la operación que lo origina y que lo pendiente (p. ej. etiquetas a imprimir) aparezca como sección de sugerencias automática, en vez de tener que cargar movimientos o armar listas/colas manualmente. Confidence: 0.65">
