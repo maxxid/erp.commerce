@@ -113,6 +113,7 @@ def crear_app() -> FastAPI:
     def on_startup():
         Base.metadata.create_all(bind=engine)
         _migrate_new_columns()
+        _normalizar_productos_sin_estado()
         _backfill_vinculos_proveedor()
         _migrate_lotes_iniciales()
         _seed_denominaciones()
@@ -125,6 +126,36 @@ def crear_app() -> FastAPI:
         _start_telegram_alertas_scheduler()
 
     return app
+
+
+def _normalizar_productos_sin_estado():
+    """Devuelve al catálogo los productos que quedaron con `activo` en NULL.
+
+    El DDL de `productos.activo` es `BOOLEAN` nullable y sin default, así que
+    una fila insertada sin el campo (SQL crudo, un restore viejo, un
+    `{"activo": null}` en un PUT) queda en un limbo: no aparece en Productos, ni
+    en el POS, ni en el catálogo central, porque todos filtran `activo == True`.
+    Pero el UNIQUE de `codigo_barras` la sigue contando, así que al escanear ese
+    código el POS no lo encuentra y al darlo de alta responde "ya existe".
+
+    NULL no es un borrado (la app escribe 0 para eso): es "nunca se le puso
+    estado". Se normaliza a activo para que vuelva a las pantallas y se pueda
+    editar o borrar de verdad. Idempotente: en el arranque normal no toca nada.
+    """
+    from app.database import SessionLocal
+    from app.services import producto_service
+
+    db = SessionLocal()
+    try:
+        afectadas = producto_service.normalizar_activo_nulo(db)
+        db.commit()
+        if afectadas:
+            print(f"[Productos] {afectadas} producto(s) con 'activo' NULL normalizados a activos")
+    except Exception as e:
+        db.rollback()
+        print(f"[Productos] Error al normalizar productos sin estado: {e}")
+    finally:
+        db.close()
 
 
 def _seed_database():

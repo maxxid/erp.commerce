@@ -680,6 +680,17 @@ def _alta_producto(
         payload["fuente"] = "manual"
     codigo = payload.get("codigo_barras")
 
+    # Una fila con `activo` en NULL no la devuelve `obtener_por_barcode` (filtra
+    # activos) pero igual retiene el código en el UNIQUE. Si no se normaliza
+    # acá, el alta explota en un 409 "ya existe" sobre un producto que no está
+    # en ninguna pantalla y que el usuario no puede ni encontrar ni borrar.
+    #
+    # Va con commit: si el alta termina en el 400 de "ya existe" (o en cualquier
+    # otro error), el rollback del request se llevaría puesta la normalización y
+    # el mensaje se repetiría en cada intento, para siempre.
+    if codigo and producto_service.normalizar_activo_nulo(db, codigo):
+        db.commit()
+
     existente = producto_service.obtener_por_barcode(db, codigo)
     if existente:
         raise HTTPException(
@@ -810,6 +821,12 @@ def lookup(
     (catalogo_completo.json), y finalmente en fuentes externas.
     """
     barcode = data.barcode.strip()
+
+    # Una fila con `activo` NULL no la devuelve `obtener_por_barcode` (filtra
+    # activos) y el POS no la encontraría al escanear, aunque el código exista
+    # hace tiempo. Se la devuelve al catálogo antes de buscar.
+    producto_service.normalizar_activo_nulo(db, barcode)
+    db.commit()
 
     # Sólo los activos: si el código lo tenía un borrado, el formulario se
     # completaba con un producto que no aparece en ninguna lista del sistema y

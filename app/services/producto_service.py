@@ -105,6 +105,12 @@ def liberar_codigo_de_borrados(db: Session, codigo_barras: str) -> Optional[Prod
 
     Acá el borrado pierde el código (queda `codigo-borrado-id`: único y deja el
     rastro de cuál tenía) y el producto nuevo se queda con el real.
+
+    La condición es `activo == False` (el borrado real) y no `isnot(True)`:
+    una fila con `activo` en NULL no está borrada, sólo se quedó sin estado, y
+    los caminos de alta la normalizan antes (ver `normalizar_activo_nulo`). Si
+    se la tratara como borrada, se le cambiaría el código y el producto real
+    seguiría invisible mientras se crea un duplicado.
     """
     viejo = (
         db.query(Producto)
@@ -117,6 +123,49 @@ def liberar_codigo_de_borrados(db: Session, codigo_barras: str) -> Optional[Prod
     viejo.codigo_barras = codigo_barras[:50 - len(sufijo)] + sufijo
     db.flush()
     return viejo
+
+
+def normalizar_activo_nulo(db: Session, codigo_barras: Optional[str] = None) -> int:
+    """Pone en `activo = True` las filas que quedaron sin estado.
+
+    El DDL de `productos` se creó con `activo BOOLEAN` **nullable y sin
+    default** (`create_all` de una columna con `default=True` de Python no
+    escribe DEFAULT en el DDL). Una fila insertada por SQL crudo, un restore o
+    el arranque viejo quedó con `activo = NULL`, y eso la deja en un limbo:
+    todos los listados filtran `activo == True` (no aparece en Productos, ni en
+    el POS, ni en el buscador) pero el UNIQUE de `codigo_barras` la sigue
+    contando, así que al darlo de alta el sistema responde "ya existe".
+
+    NULL no es lo mismo que `activo = False`: el soft delete de la app siempre
+    escribe 0, así que un NULL es "nunca se le puso estado", no "se borró". Se
+    normaliza a activo para que vuelva a las pantallas y se pueda editar o
+    borrar de verdad.
+
+    Con `codigo_barras` normaliza sólo esa fila (lo que necesita el alta, sin
+    recorrer la tabla); sin él, todas (barrido del arranque).
+
+    No hace commit: el UPDATE se ejecuta en la transacción del caller, que ya
+    commitea al final (y en Compras eso importa, porque el alta del producto
+    corre dentro de la misma transacción que la compra).
+
+    También completa `ia_analizado` si quedó en NULL: es una columna con la
+    misma historia (nullable, sin default) y `ProductoOut` la exige bool. Sin
+    esto, la fila que se acaba de devolver al catálogo rompería el listado
+    entero con un error de validación.
+    """
+    query = db.query(Producto).filter(Producto.activo.is_(None))
+    if codigo_barras is not None:
+        query = query.filter(Producto.codigo_barras == codigo_barras)
+    return int(
+        query.update(
+            {
+                Producto.activo: True,
+                Producto.ia_analizado: func.coalesce(Producto.ia_analizado, False),
+            },
+            synchronize_session="fetch",
+        )
+        or 0
+    )
 
 
 def _generar_codigo_barras(db: Session) -> str:
@@ -212,7 +261,11 @@ def actualizar_producto(db: Session, producto: Producto, data: dict) -> Producto
     if "codigo_barras" in data and not str(data["codigo_barras"] or "").strip():
         producto.codigo_barras = _generar_codigo_barras(db)
 
-    if "activo" in data:
+    # `activo` nunca se escribe en NULL: el DDL de la columna no tiene DEFAULT,
+    # así que un `{"activo": null}` la dejaba en el limbo invisible (no aparece
+    # en ninguna lista pero retiene el código de barras). Se ignora ese None y
+    # el producto conserva el estado que ya tenía.
+    if data.get("activo") is not None:
         producto.activo = data["activo"]
 
     # Fuera del loop: `sector_id` sí acepta null (quitar el sector), mientras
@@ -238,6 +291,11 @@ def guardar_desde_lookup(db: Session, data: dict) -> Producto:
 
     cantidad = float(data.get("cantidad") or 0)
     normalizar_producto_campos(data)
+
+    # Igual que en crear_producto: una fila con `activo` NULL no se ve en
+    # ninguna lista pero retiene el código, así que el lookup creaba un
+    # duplicado y dejaba la original invisible para siempre.
+    normalizar_activo_nulo(db, data["codigo_barras"])
 
     existente = obtener_por_barcode(db, data["codigo_barras"])
     if existente:
