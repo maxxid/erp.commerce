@@ -11,6 +11,7 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseToggle from '@/components/ui/BaseToggle.vue'
 import LaboratorioQr from '@/components/ajustes/LaboratorioQr.vue'
+import AyudaMercadoPago from '@/components/ajustes/AyudaMercadoPago.vue'
 
 const toast = useToastStore()
 
@@ -455,13 +456,10 @@ const TIPOS_DENOM = [
 // MercadoPago store/POS creation
 const creandoStore = ref(false)
 const creandoCaja = ref(false)
-const storeCreado = ref(false)
-const cajaCreada = ref(false)
 const mpDiagnostico = ref(null)
 const mpDiagnosticando = ref(false)
-const mpStoreId = ref('')
-const mpCajaId = ref('')
-const qrFijoUrl = ref('')
+const mpAyuda = ref(false)
+const mpAyudaVista = ref('alta')
 const storeForm = ref({
   nombre: '',
   external_id: 'SUC001',
@@ -475,8 +473,7 @@ const storeForm = ref({
 })
 const cajaForm = ref({
   nombre: '',
-  external_id: 'CAJA001',
-  external_store_id: ''
+  external_id: 'CAJA001'
 })
 
 const config = ref({
@@ -498,7 +495,6 @@ const config = ref({
   empresa_fecha_inicio: '',
   mercadopago_enabled: 'false',
   mercadopago_access_token: '',
-  mercadopago_user_id: '',
   mercadopago_store_id: '',
   mercadopago_external_store_id: '',
   mercadopago_external_pos_id: '',
@@ -639,7 +635,7 @@ const descs = {
   factura_auto_mercadopago_pos: 'Emitir factura electrónica automáticamente al cobrar con MercadoPago POS',
 }
 
-const MP_KEYS = ['mercadopago_enabled', 'mercadopago_access_token', 'mercadopago_user_id', 'mercadopago_store_id', 'mercadopago_external_store_id', 'mercadopago_external_pos_id', 'mercadopago_pos_id_qr', 'mercadopago_pos_id_smart', 'mercadopago_mode', 'mercadopago_qr_fijo_url', 'mercadopago_qr_fijo_modo', 'mercadopago_webhook_secret']
+const MP_KEYS = ['mercadopago_enabled', 'mercadopago_access_token', 'mercadopago_store_id', 'mercadopago_external_store_id', 'mercadopago_external_pos_id', 'mercadopago_pos_id_qr', 'mercadopago_pos_id_smart', 'mercadopago_mode', 'mercadopago_qr_fijo_url', 'mercadopago_qr_fijo_modo', 'mercadopago_webhook_secret']
 
 const QR_INTEROP_KEYS = ['qr_interop_cuit', 'qr_interop_cuenta', 'qr_interop_nombre', 'qr_interop_ciudad', 'qr_interop_mcc']
 
@@ -662,10 +658,13 @@ async function saveConfig(keys = null) {
       }
     }
     toast.success('Configuración guardada')
+    return true
   } catch {
     toast.error('Error al guardar configuración')
+    return false
+  } finally {
+    saving.value = false
   }
-  saving.value = false
 }
 
 const probando = ref(false)
@@ -797,7 +796,18 @@ async function restaurarDefaultsDenominaciones() {
   guardandoDenoms.value = false
 }
 
+function abrirAyudaMp(vista) {
+  mpAyudaVista.value = vista
+  mpAyuda.value = true
+}
+
+// El Access Token termina con el número de la cuenta dueña.
+const mpCuentaToken = computed(() => config.value.mercadopago_access_token.trim().match(/-(\d+)$/)?.[1] || '')
+
+// Se revisa lo guardado: sin guardar antes, contesta por el token anterior.
 async function diagnosticarMp() {
+  mpDiagnostico.value = null
+  if (!await saveConfig(MP_KEYS)) return
   mpDiagnosticando.value = true
   try {
     mpDiagnostico.value = await api.get('/api/pagos/mercadopago/diagnostico')
@@ -821,22 +831,19 @@ async function crearSucursalMp() {
   try {
     const resp = await api.post('/api/pagos/mercadopago/crear-sucursal', storeForm.value)
     if (resp && resp.success) {
-      mpStoreId.value = resp.store_id
-      storeCreado.value = true
-      cajaForm.value.external_store_id = storeForm.value.external_id
       config.value.mercadopago_store_id = String(resp.store_id)
       config.value.mercadopago_external_store_id = storeForm.value.external_id
       await saveConfig(['mercadopago_store_id', 'mercadopago_external_store_id'])
       toast.success(`Sucursal creada! ID: ${resp.store_id}`)
     }
   } catch (e) {
-    toast.error(e.response?.data?.detail || 'Error al crear sucursal')
+    toast.error(e.message || 'Error al crear sucursal')
   }
   creandoStore.value = false
 }
 
 async function crearCajaMp() {
-  if (!mpStoreId.value) {
+  if (!config.value.mercadopago_store_id) {
     toast.warning('Primero tenés que crear una sucursal')
     return
   }
@@ -853,22 +860,19 @@ async function crearCajaMp() {
     const resp = await api.post('/api/pagos/mercadopago/crear-caja', {
       nombre: cajaForm.value.nombre,
       external_id: cajaForm.value.external_id,
-      external_store_id: storeForm.value.external_id,
+      external_store_id: config.value.mercadopago_external_store_id,
       fixed_amount: true,
       category: 621102
     })
     if (resp && resp.success) {
-      mpCajaId.value = resp.pos_id
-      qrFijoUrl.value = resp.qr_image_url || ''
       config.value.mercadopago_pos_id_qr = String(resp.pos_id)
       config.value.mercadopago_external_pos_id = cajaForm.value.external_id
       config.value.mercadopago_qr_fijo_url = resp.qr_image_url || ''
-      cajaCreada.value = true
       await saveConfig(['mercadopago_pos_id_qr', 'mercadopago_external_pos_id', 'mercadopago_qr_fijo_url'])
       toast.success(`Caja creada! POS ID: ${resp.pos_id}`)
     }
   } catch (e) {
-    toast.error(e.response?.data?.detail || 'Error al crear caja')
+    toast.error(e.message || 'Error al crear caja')
   }
   creandoCaja.value = false
 }
@@ -1518,7 +1522,11 @@ onMounted(async () => {
             <i class="fa-solid fa-circle-info mr-1"></i>
             Configurá tu Access Token y luego usá los botones de abajo para crear automáticamente la sucursal, caja y QR fijo de MercadoPago.
           </p>
+          <BaseButton variant="secondary" class="mt-3" @click="abrirAyudaMp('alta')">
+            <i class="fa-solid fa-circle-question"></i> Ayuda: alta y errores
+          </BaseButton>
         </div>
+        <AyudaMercadoPago v-model="mpAyuda" v-model:vista="mpAyudaVista" />
 
         <BaseSelect
           v-model="config.mercadopago_enabled"
@@ -1542,7 +1550,21 @@ onMounted(async () => {
           option-label="label"
         />
 
-        <BaseInput v-model="config.mercadopago_access_token" label="Access Token" type="password" placeholder="APP_USR-..." hint="Lo encontrás en: MercadoPago Dev → Tus integraciones → Credenciales" />
+        <BaseInput v-model="config.mercadopago_access_token" label="Access Token" type="password" placeholder="APP_USR-..." hint="Lo encontrás en: MercadoPago Dev → Tus integraciones → Credenciales de producción" />
+        <p v-if="mpCuentaToken" class="text-xs text-slate-600 dark:text-slate-300">
+          Este token es de la cuenta <strong>{{ mpCuentaToken }}</strong>.
+        </p>
+
+        <div v-if="config.mercadopago_store_id || config.mercadopago_external_pos_id" class="border border-slate-200 dark:border-slate-700 rounded-lg p-3 text-sm text-slate-600 dark:text-slate-300">
+          <p class="font-semibold text-slate-900 dark:text-white mb-1">Sucursal y caja en uso</p>
+          <p>Sucursal: <strong>{{ config.mercadopago_external_store_id || 'sin crear' }}</strong><span v-if="config.mercadopago_store_id"> (ID {{ config.mercadopago_store_id }})</span></p>
+          <p>Caja: <strong>{{ config.mercadopago_external_pos_id || 'sin crear' }}</strong><span v-if="config.mercadopago_pos_id_qr"> (ID {{ config.mercadopago_pos_id_qr }})</span></p>
+          <div v-if="config.mercadopago_qr_fijo_url" class="mt-2">
+            <img :src="config.mercadopago_qr_fijo_url" alt="QR fijo de la caja" class="w-32 h-32 bg-white rounded p-1" />
+            <a :href="config.mercadopago_qr_fijo_url" target="_blank" rel="noopener noreferrer" class="inline-block py-1 font-semibold text-brand-600 dark:text-brand-400 hover:underline">Abrir el QR para imprimir</a>
+          </div>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Si cambiaste de cuenta, creá de nuevo las dos.</p>
+        </div>
 
         <hr class="border-slate-200 dark:border-slate-700" />
 
@@ -1600,38 +1622,25 @@ onMounted(async () => {
               />
               <BaseInput v-model="storeForm.reference" label="Referencia" placeholder="Cerca de..." />
             </div>
-            <BaseButton variant="primary" :loading="creandoStore" :disabled="storeCreado" @click="crearSucursalMp">
-              <i class="fa-solid fa-plus mr-1"></i> {{ storeCreado ? 'Sucursal Creada' : 'Crear Sucursal' }}
+            <BaseButton variant="primary" :loading="creandoStore" @click="crearSucursalMp">
+              <i class="fa-solid fa-plus mr-1"></i> Crear Sucursal
             </BaseButton>
-            <div v-if="storeCreado" class="text-xs text-emerald-600 dark:text-emerald-400">
-              <i class="fa-solid fa-check-circle mr-1"></i>Sucursal ID: {{ mpStoreId }}
-            </div>
           </div>
         </details>
 
-        <details class="border border-slate-200 dark:border-slate-700 rounded-lg" :class="{ 'opacity-50': !storeCreado }">
-          <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" :class="{ 'pointer-events-none': !storeCreado }">
+        <details class="border border-slate-200 dark:border-slate-700 rounded-lg" :class="{ 'opacity-50': !config.mercadopago_store_id }">
+          <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" :class="{ 'pointer-events-none': !config.mercadopago_store_id }">
             <i class="fa-solid fa-desktop mr-2"></i>Crear Caja (POS)
           </summary>
           <div class="p-4 space-y-3 border-t border-slate-200 dark:border-slate-700">
             <BaseInput v-model="cajaForm.nombre" label="Nombre de la caja" placeholder="Ej: Caja Principal" />
             <BaseInput v-model="cajaForm.external_id" label="ID Externo" placeholder="Ej: CAJA001" hint="Identificador único para tu sistema" />
-            <div class="bg-slate-100 dark:bg-slate-800 rounded p-2 text-xs text-slate-600 dark:text-slate-400">
-              <i class="fa-solid fa-info-circle mr-1"></i>
-              La caja se asociará a la sucursal: <strong>{{ storeForm.nombre || 'Sin nombre' }}</strong> (ID: {{ mpStoreId || 'Sin crear' }})
-            </div>
-            <BaseButton variant="primary" :loading="creandoCaja" :disabled="cajaCreada || !storeCreado" @click="crearCajaMp">
-              <i class="fa-solid fa-plus mr-1"></i> {{ cajaCreada ? 'Caja Creada' : 'Crear Caja' }}
+            <p class="text-xs text-slate-600 dark:text-slate-400">
+              Se crea en la sucursal <strong>{{ config.mercadopago_external_store_id }}</strong>.
+            </p>
+            <BaseButton variant="primary" :loading="creandoCaja" :disabled="!config.mercadopago_store_id" @click="crearCajaMp">
+              <i class="fa-solid fa-plus mr-1"></i> Crear Caja
             </BaseButton>
-            <div v-if="cajaCreada" class="space-y-2">
-              <div class="text-xs text-emerald-600 dark:text-emerald-400">
-                <i class="fa-solid fa-check-circle mr-1"></i>Caja POS ID: {{ mpCajaId }}
-              </div>
-              <div v-if="qrFijoUrl" class="bg-white dark:bg-slate-900 rounded p-2 inline-block">
-                <p class="text-[10px] text-slate-500 mb-1">QR Fijo:</p>
-                <img :src="qrFijoUrl" alt="QR Fijo" class="w-24 h-24" />
-              </div>
-            </div>
           </div>
         </details>
 
@@ -1643,8 +1652,6 @@ onMounted(async () => {
             <strong>Creado desde MercadoPago:</strong> Completá estos datos si ya tenés la caja creada en el portal de MercadoPago.
           </p>
         </div>
-
-        <BaseInput v-model="config.mercadopago_user_id" label="User ID" placeholder="Ej: 3517052704" hint="Tu ID de usuario en MercadoPago (9 dígitos)" />
 
         <BaseInput v-model="config.mercadopago_external_pos_id" label="External POS ID" placeholder="Ej: CAJA001" hint="El external_id que asignaste a la caja en MercadoPago" />
 
@@ -1667,10 +1674,6 @@ onMounted(async () => {
               <i class="fa-solid fa-triangle-exclamation mr-1"></i>
               <strong>Modo Híbrido:</strong> Al tocar Cobrar, el importe llega al QR de la pantalla y también al QR impreso de esta caja. El cliente paga con cualquiera de los dos. Una caja cobra de a una venta por vez.
             </p>
-          </div>
-          <div v-if="qrFijoUrl" class="bg-white dark:bg-slate-900 rounded p-3 inline-block">
-            <p class="text-[10px] text-slate-500 mb-2">QR Fijo (descargado de MercadoPago):</p>
-            <img :src="qrFijoUrl" alt="QR Fijo" class="w-32 h-32" />
           </div>
           <BaseInput v-model="config.mercadopago_qr_fijo_url" label="QR Fijo (URL)" type="textarea" placeholder="Se completa automáticamente o pegá otra URL" hint="URL de la imagen del QR fijo" />
         </div>
@@ -1702,14 +1705,13 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="flex items-center gap-3 pt-2">
+        <div class="flex flex-wrap items-center gap-3 pt-2">
           <BaseButton variant="primary" :loading="saving" @click="saveConfig(MP_KEYS)">
             <i class="fa-solid fa-floppy-disk"></i> Guardar
           </BaseButton>
           <BaseButton variant="secondary" :loading="mpDiagnosticando" @click="diagnosticarMp">
-            <i class="fa-solid fa-stethoscope"></i> Revisar conexión
+            <i class="fa-solid fa-stethoscope"></i> Guardar y revisar conexión
           </BaseButton>
-          <p class="text-[11px] text-slate-400">Guardá antes de revisar</p>
         </div>
 
         <div v-if="mpDiagnostico" class="border border-slate-200 dark:border-slate-700 rounded-lg p-3 space-y-3" role="status">
@@ -1717,6 +1719,9 @@ onMounted(async () => {
             <i :class="['fa-solid mt-0.5', { ok: 'fa-circle-check text-emerald-600', aviso: 'fa-triangle-exclamation text-amber-500', error: 'fa-circle-xmark text-red-600' }[p.estado]]"></i>
             <p><strong>{{ p.titulo }}:</strong> {{ p.detalle }}</p>
           </div>
+          <BaseButton v-if="mpDiagnostico.puntos.some(p => p.estado === 'error')" variant="secondary" @click="abrirAyudaMp('errores')">
+            <i class="fa-solid fa-circle-question"></i> Cómo resolverlo
+          </BaseButton>
           <div v-if="mpDiagnostico.ordenes.length" class="pt-2 border-t border-slate-200 dark:border-slate-700">
             <p class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Últimos cobros según MercadoPago</p>
             <p v-for="o in mpDiagnostico.ordenes" :key="o.order_id" class="text-xs text-slate-500 dark:text-slate-400">

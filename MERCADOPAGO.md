@@ -17,10 +17,10 @@
 ```
 Access Token:  APP_USR-5955167151715353-070316-d60a8b9ca001869914a4eabac88aff66-3517052704
 App ID:         5955167151715353
-User ID:        3517052704
+User ID:        3517052704   (es el final del token: así se sabe de qué cuenta es)
 ```
 
-**Test Buyer:**
+**Vendedor de prueba** (dueño del token de arriba; no sirve como comprador):
 ```
 Usuario: TESTUSER504932320538588265
 Clave:   qatest7
@@ -33,7 +33,6 @@ Clave:   qatest7
 ```sql
 mercadopago_enabled=true
 mercadopago_access_token=APP_USR-...  (prueba y producción empiezan igual: APP_USR-)
-mercadopago_user_id=3517052704
 mercadopago_store_id=84383614
 mercadopago_external_store_id=SUC0001
 mercadopago_external_pos_id=CAJA001

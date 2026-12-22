@@ -47,6 +47,8 @@ class FalsoMP:
             return Respuesta(200, self.cuenta)
         if ruta == "/v2/pos":
             return Respuesta(200, {"data": [{"external_id": "CAJA001", "status": "active"}]})
+        if ruta.endswith("/stores"):
+            return Respuesta(201, {"id": 55, "external_id": json["external_id"]})
         if (metodo, ruta) == ("POST", "/v1/orders"):
             oid = f"ORD{len(self.ordenes) + 1}"
             self.ordenes[oid] = {**json, "id": oid, "status": "created", "type_response": {"qr_data": f"QR-{oid}"}}
@@ -313,3 +315,11 @@ class TestDiagnostico:
         assert crear(cliente, nueva_venta(db)).json()["cuenta_prueba"] is False
         puntos = cliente.get("/api/pagos/mercadopago/diagnostico").json()["puntos"]
         assert [p["estado"] for p in puntos if p["titulo"] in ("Cuenta real", "Caja")] == ["ok", "ok"]
+
+    def test_la_sucursal_se_crea_en_la_cuenta_del_token(self, cliente, db, falso):
+        """Al cambiar de cuenta quedaba guardado el User ID anterior."""
+        config_service.set_config(db, "mercadopago_user_id", "999")
+        falso.cuenta = {"id": 777, "nickname": "KIOSCOREAL", "tags": ["normal"]}
+        r = cliente.post("/api/pagos/mercadopago/crear-sucursal", json={"nombre": "Centro", "external_id": "SUC002"})
+        assert r.json()["store_id"] == 55
+        assert falso.pedidos[-1][:2] == ("POST", "/users/777/stores")

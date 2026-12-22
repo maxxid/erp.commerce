@@ -34,13 +34,12 @@ class ErrorMercadoPago(ValueError):
 def get_mercadopago_config(db: Session) -> dict:
     return {
         "enabled": config_service.get_config(db, "mercadopago_enabled") == "true",
-        "access_token": config_service.get_config(db, "mercadopago_access_token") or "",
+        "access_token": (config_service.get_config(db, "mercadopago_access_token") or "").strip(),
         "store_id": config_service.get_config(db, "mercadopago_store_id") or "",
         "external_store_id": config_service.get_config(db, "mercadopago_external_store_id") or "",
         "pos_id_qr": config_service.get_config(db, "mercadopago_pos_id_qr") or "",
         "external_pos_id": config_service.get_config(db, "mercadopago_external_pos_id") or "",
         "pos_id_smart": config_service.get_config(db, "mercadopago_pos_id_smart") or "",
-        "user_id": config_service.get_config(db, "mercadopago_user_id") or "",
         "mode": config_service.get_config(db, "mercadopago_mode") or "sandbox",
         "qr_fijo_modo": config_service.get_config(db, "mercadopago_qr_fijo_modo") or "dinamico",
         "webhook_secret": config_service.get_config(db, "mercadopago_webhook_secret") or "",
@@ -353,12 +352,13 @@ def diagnosticar(db: Session) -> dict:
     if cuenta["prueba"]:
         anotar(
             "error", "Cuenta de PRUEBA",
-            f"El Access Token es de {cuenta['nickname']}, un vendedor de prueba. El QR se lee y muestra el importe, "
-            "pero una cuenta real no puede pagarlo. Para cobrar de verdad cargá el Access Token de producción de tu "
-            "cuenta y volvé a crear la sucursal y la caja; para probar, pagá con el comprador de prueba.",
+            f"El Access Token guardado es de {cuenta['nickname']} (cuenta {cuenta['user_id']}), un vendedor de prueba: "
+            "una cuenta real no puede pagarle. Si lo copiaste de Credenciales de producción, estabas dentro del usuario "
+            "de prueba, que también tiene las suyas. Cerrá sesión en MercadoPago, entrá con tu cuenta real y copialo de "
+            "ahí. Después volvé a crear la sucursal y la caja.",
         )
     else:
-        anotar("ok", "Cuenta real", f"{cuenta['nickname']}. Probá pagando desde otra cuenta: MercadoPago no permite pagarse a uno mismo.")
+        anotar("ok", "Cuenta real", f"{cuenta['nickname']} (cuenta {cuenta['user_id']}). Probá pagando desde otra cuenta: MercadoPago no permite pagarse a uno mismo.")
 
     if not config["external_pos_id"]:
         anotar("error", "Caja", "Falta crear la caja o cargar su External POS ID.")
@@ -511,18 +511,7 @@ def crear_sucursal_mp(
     Returns:
         dict con {id, name, external_id, location, etc}
     """
-    import requests
-
-    config = get_mercadopago_config(db)
-
-    if not config["enabled"]:
-        raise ValueError("MercadoPago no está habilitado")
-
-    if not config["access_token"]:
-        raise ValueError("MercadoPago access token no configurado")
-
-    base_url = _get_api_base(config["mode"])
-
+    config = _credenciales(db)
     payload = {
         "name": nombre,
         "external_id": external_id,
@@ -545,33 +534,8 @@ def crear_sucursal_mp(
         },
     }
 
-    headers = {
-        "Authorization": f"Bearer {config['access_token']}",
-        "Content-Type": "application/json",
-    }
-
-    user_id = config.get("user_id") or _get_mp_user_id(db)
-    if not user_id:
-        raise ValueError("No se pudo obtener el user_id de MercadoPago")
-
     logger.info(f"Creando sucursal MP: {nombre}, external_id={external_id}")
-
-    try:
-        response = requests.post(
-            f"{base_url}/users/{user_id}/stores",
-            headers=headers,
-            json=payload,
-            timeout=30,
-        )
-    except requests.RequestException as e:
-        logger.error(f"Error de conexión a MercadoPago: {e}")
-        raise ValueError(f"Error de conexión a MercadoPago: {e}")
-
-    if response.status_code not in (200, 201):
-        logger.error(f"MP API error: {response.status_code} - {response.text}")
-        raise ValueError(f"Error de MercadoPago: {response.status_code} - {response.text[:200]}")
-
-    data = response.json()
+    data = _pedir(config, "POST", f"/users/{_cuenta(config)['user_id']}/stores", payload)
     logger.info(f"Sucursal MP creada: {data}")
 
     return data
@@ -643,38 +607,3 @@ def crear_caja_mp(
     logger.info(f"Caja MP creada: {data}")
 
     return data
-
-
-def _get_mp_user_id(db: Session) -> Optional[str]:
-    """Obtiene el user_id de MercadoPago desde la config o haciendo un request."""
-    user_id = config_service.get_config(db, "mercadopago_user_id")
-    if user_id:
-        return user_id
-
-    import requests
-    config = get_mercadopago_config(db)
-
-    if not config["access_token"]:
-        return None
-
-    base_url = _get_api_base(config["mode"])
-    headers = {
-        "Authorization": f"Bearer {config['access_token']}",
-    }
-
-    try:
-        response = requests.get(
-            f"{base_url}/users/me",
-            headers=headers,
-            timeout=15,
-        )
-        if response.status_code == 200:
-            data = response.json()
-            user_id = str(data.get("id", ""))
-            if user_id:
-                config_service.set_config(db, "mercadopago_user_id", user_id, "User ID de MercadoPago")
-                return user_id
-    except Exception:
-        pass
-
-    return None

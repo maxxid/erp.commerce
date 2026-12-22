@@ -490,8 +490,6 @@ def crear_caja(
     from app.services import config_service
 
     config_mp = mercadopago_service.get_mercadopago_config(db)
-    if not config_mp.get("user_id"):
-        mercadopago_service._get_mp_user_id(db)
 
     try:
         result = mercadopago_service.crear_caja_mp(
