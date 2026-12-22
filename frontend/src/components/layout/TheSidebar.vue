@@ -4,7 +4,9 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCajaStore } from '@/stores/caja'
 import api from '@/services/api'
+import { LINK_META, DEFAULT_BLOCKS, armarMenu } from '@/services/menuLateral'
 import SidebarLink from './SidebarLink.vue'
+import EditorMenu from './EditorMenu.vue'
 import HelpModal from './HelpModal.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 
@@ -21,88 +23,28 @@ const showHelp = ref(false)
 const collapsed = ref(localStorage.getItem('apex-sidebar-collapsed') === 'true')
 const isMobile = ref(false)
 const hovered = ref(false)
-const showCollapsed = computed(() => collapsed.value && !isMobile.value && !hovered.value)
+const showCollapsed = computed(() => collapsed.value && !isMobile.value && !hovered.value && !editando.value)
 const isDark = ref(document.documentElement.classList.contains('dark'))
 const pendientesCount = ref(0)
 const defasadosCount = ref(0)
 
-// Registro de metadatos de cada link del menú (icono, etiqueta, roles, muted).
-// La configuración persistida solo guarda la referencia (path `to`) y el orden;
-// icono/etiqueta/roles se resuelven acá para no duplicar datos.
-const LINK_META = {
-  '/dashboard': { icon: 'fa-chart-pie', label: 'Dashboard' },
-  '/pos': { icon: 'fa-cash-register', label: 'POS de Ventas' },
-  '/pos2': { icon: 'fa-bolt', label: 'POS de Ventas 2' },
-  '/products': { icon: 'fa-boxes-stacked', label: 'Productos' },
-  '/etiquetas-precios': { icon: 'fa-tag', label: 'Etiquetas' },
-  '/caja': { icon: 'fa-vault', label: 'Arqueos y Caja', roles: ['admin', 'cajero'] },
-  '/ventas': { icon: 'fa-receipt', label: 'Ventas' },
-  '/calendario': { icon: 'fa-calendar', label: 'Calendario' },
-  '/compras': { icon: 'fa-truck-ramp-box', label: 'Compras / Stock', roles: ['admin', 'encargado', 'repositor'] },
-  '/precios-online': { icon: 'fa-globe', label: 'Precios Online', roles: ['admin', 'encargado', 'repositor'] },
-  '/proveedores': { icon: 'fa-industry', label: 'Proveedores', roles: ['admin', 'encargado', 'repositor'] },
-  '/clientes': { icon: 'fa-address-book', label: 'Clientes y Ctas. Ctes', roles: ['admin', 'encargado'] },
-  '/backups': { icon: 'fa-cloud-arrow-up', label: 'Respaldos', roles: ['admin', 'encargado'], muted: true },
-  '/facturacion': { icon: 'fa-file-invoice', label: 'Facturación', roles: ['admin', 'encargado'], muted: true },
-  '/usuarios': { icon: 'fa-users-gear', label: 'Usuarios', roles: ['admin'], muted: true },
-  '/reportes': { icon: 'fa-chart-line', label: 'Reportes', roles: ['admin', 'encargado'], muted: true },
-  '/recategorizar': { icon: 'fa-wand-magic-sparkles', label: 'Recategorizar', roles: ['admin', 'encargado'], muted: true },
-  '/licencias': { icon: 'fa-key', label: 'Licencias', roles: ['admin'], muted: true },
-  '/ajustes': { icon: 'fa-sliders', label: 'Ajustes', roles: ['admin'], muted: true },
-  '/auditoria': { icon: 'fa-shield-halved', label: 'Auditoría', roles: ['admin'], muted: true },
-  '/cobrar': { icon: 'fa-mobile-screen', label: 'Cobro Móvil' },
-  '/cargar-mercaderia': { icon: 'fa-box-open', label: 'Cargar Mercadería' },
-  '/control-stock': { icon: 'fa-clipboard-list', label: 'Control Stock' },
-  '/sectores': { icon: 'fa-location-dot', label: 'Sectores', roles: ['admin', 'encargado', 'repositor'] },
-}
-
-const DEFAULT_BLOCKS = [
-  { type: 'link', to: '/dashboard' },
-  { type: 'link', to: '/pos' },
-  { type: 'link', to: '/pos2' },
-  { type: 'link', to: '/products' },
-  { type: 'link', to: '/etiquetas-precios' },
-  { type: 'link', to: '/caja' },
-  { type: 'link', to: '/ventas' },
-  { type: 'link', to: '/calendario' },
-  { type: 'link', to: '/compras' },
-  { type: 'link', to: '/precios-online' },
-  { type: 'link', to: '/proveedores' },
-  { type: 'link', to: '/clientes' },
-  { type: 'separator' },
-  { type: 'subtitle', text: 'Gestión' },
-  { type: 'link', to: '/backups' },
-  { type: 'link', to: '/facturacion' },
-  { type: 'link', to: '/usuarios' },
-  { type: 'link', to: '/reportes' },
-  { type: 'link', to: '/recategorizar' },
-  { type: 'link', to: '/licencias' },
-  { type: 'link', to: '/ajustes' },
-  { type: 'link', to: '/auditoria' },
-  { type: 'separator' },
-  { type: 'subtitle', text: 'Vista Móvil' },
-  { type: 'link', to: '/cobrar' },
-  { type: 'link', to: '/cargar-mercaderia' },
-  { type: 'link', to: '/control-stock' },
-  { type: 'link', to: '/sectores' },
-]
-
-const blocks = ref(null) // null => usar DEFAULT_BLOCKS
-const loaded = ref(false)
+const blocks = ref(DEFAULT_BLOCKS)
+const editando = ref(false)
 
 async function loadSidebarConfig() {
   try {
-    const res = await api.get('/api/config/sidebar')
-    const b = res?.blocks ?? res?.data?.blocks
-    blocks.value = Array.isArray(b) && b.length ? b : null
+    blocks.value = armarMenu(await api.get('/api/config/sidebar'))
   } catch {
-    blocks.value = null
-  } finally {
-    loaded.value = true
+    blocks.value = DEFAULT_BLOCKS
   }
 }
 
-const effectiveBlocks = computed(() => blocks.value || DEFAULT_BLOCKS)
+function onMenuGuardado(nuevos) {
+  blocks.value = nuevos
+  editando.value = false
+}
+
+const esAdmin = computed(() => auth.currentUser?.rol?.toLowerCase() === 'admin')
 
 function allowed(link) {
   if (!link.roles) return true
@@ -168,7 +110,7 @@ async function fetchBadgeCounts() {
 }
 
 function onKeydown(e) {
-  if (e.key === 'Escape' && props.mobileOpen) emit('close-mobile')
+  if (e.key === 'Escape' && props.mobileOpen && !editando.value) emit('close-mobile')
 }
 
 let mediaQuery = null
@@ -212,12 +154,14 @@ function doLogout() {
     class="fixed md:relative inset-y-0 left-0 z-50 md:z-20 w-64 shrink-0 bg-slate-900 text-slate-300 flex flex-col border-r border-slate-800 transition-all duration-200 ease-out-expo"
     :class="[
       mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
-      (collapsed && !isMobile) ? (hovered ? 'md:w-64 md:shadow-2xl md:z-30' : 'md:w-20') : 'md:w-64'
+      (collapsed && !isMobile && !editando) ? (hovered ? 'md:w-64 md:shadow-2xl md:z-30' : 'md:w-20') : 'md:w-64'
     ]"
     @mouseenter="onMouseEnter"
     @mouseleave="onMouseLeave"
   >
-    <div class="flex-1 flex flex-col min-h-0 overflow-y-auto no-scrollbar">
+    <EditorMenu v-if="editando" :blocks="blocks" @guardado="onMenuGuardado" @cancelar="editando = false" />
+
+    <div v-show="!editando" class="flex-1 flex flex-col min-h-0 overflow-y-auto no-scrollbar">
       <div class="p-4 flex items-center gap-3 border-b border-slate-800 h-16">
         <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white shadow-lg shadow-brand-600/20 shrink-0">
           <i class="fa-solid fa-cubes-stacked text-xl"></i>
@@ -227,10 +171,21 @@ function doLogout() {
           <span class="text-[10px] text-slate-500 font-semibold tracking-widest uppercase">Commerce</span>
         </div>
         <button
+          v-if="esAdmin && !showCollapsed"
+          type="button"
+          aria-label="Ordenar menú"
+          title="Ordenar menú"
+          class="ml-auto w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:text-white hover:bg-slate-800 transition-colors shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+          @click="editando = true"
+        >
+          <i class="fa-solid fa-pencil text-xs"></i>
+        </button>
+        <button
           v-if="mobileOpen"
           type="button"
           aria-label="Cerrar menú"
-          class="ml-auto md:hidden w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+          :class="{ 'ml-auto': !esAdmin }"
+          class="md:hidden w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
           @click="emit('close-mobile')"
         >
           <i class="fa-solid fa-xmark"></i>
@@ -238,7 +193,7 @@ function doLogout() {
       </div>
 
       <nav class="p-3 space-y-1">
-        <template v-for="(block, idx) in effectiveBlocks" :key="idx">
+        <template v-for="(block, idx) in blocks" :key="idx">
           <template v-if="block.type === 'separator'">
             <hr class="border-slate-800/70 my-2">
           </template>
@@ -292,7 +247,7 @@ function doLogout() {
       </nav>
     </div>
 
-    <div class="p-3 border-t border-slate-800 space-y-2">
+    <div v-show="!editando" class="p-3 border-t border-slate-800 space-y-2">
       <button
         type="button"
         class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
@@ -328,6 +283,7 @@ function doLogout() {
     </div>
 
     <button
+      v-show="!editando"
       type="button"
       aria-label="Colapsar sidebar"
       class="absolute -right-3 top-20 w-6 h-6 rounded-full bg-slate-800 border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-700 hidden md:flex items-center justify-center shadow-md transition-all duration-200 z-30"

@@ -66,6 +66,7 @@ class SidebarBlock(BaseModel):
 
 class SidebarConfigRequest(BaseModel):
     blocks: list[dict]
+    conocidos: list[str] | None = None  # pantallas que existían al guardar
 
 
 @router.get("/sidebar", response_model=RespuestaData)
@@ -81,13 +82,13 @@ def get_sidebar_config(
     """
     import json
     val = get_config(db, "sidebar_config")
-    blocks = None
-    if val:
-        try:
-            blocks = json.loads(val)
-        except (ValueError, TypeError):
-            blocks = None
-    return RespuestaData(data={"blocks": blocks})
+    try:
+        guardado = json.loads(val) if val else None
+    except (ValueError, TypeError):
+        guardado = None
+    if not isinstance(guardado, dict):  # formato anterior: sólo la lista de bloques
+        guardado = {"blocks": guardado, "conocidos": None}
+    return RespuestaData(data=guardado)
 
 
 @router.put("/sidebar", response_model=RespuestaData)
@@ -111,8 +112,9 @@ def set_sidebar_config(
         else:
             b = {k: v for k, v in b.items() if k in ("type", "to")}
         clean.append(b)
-    set_config(db, "sidebar_config", json.dumps(clean), "Configuración del menú lateral")
-    return RespuestaData(data={"blocks": clean}, message="Menú lateral actualizado")
+    guardado = {"blocks": clean, "conocidos": data.conocidos}
+    set_config(db, "sidebar_config", json.dumps(guardado), "Configuración del menú lateral")
+    return RespuestaData(data=guardado, message="Menú lateral actualizado")
 
 
 class PosConfigRequest(BaseModel):

@@ -86,7 +86,7 @@ No leas el documento completo. Si una tarea toca un módulo, lee solo su secció
 
 | Elemento | Descripción |
 |----------|-------------|
-| **TheSidebar** | Navegación principal colapsable. Muestra usuario, badges de stock crítico, caja status, ofertas activas. Toggle dark mode, botón ayuda, logout. |
+| **TheSidebar** | Navegación principal colapsable. Muestra usuario, badges de stock crítico, caja status, ofertas activas. Toggle dark mode, botón ayuda, logout. El lápiz (solo admin) abre `EditorMenu`: ordenar arrastrando, quitar, agregar, títulos y líneas, para todos los usuarios. Links y orden original en `services/menuLateral.js`; una pantalla nueva se agrega ahí y aparece sola en los menús ya personalizados. |
 | **TheHeader** | Barra superior: breadcrumb, botón búsqueda global (Ctrl+K), toggle simulador/real, indicador de red, indicador de sync, toggle sonidos. |
 | **TheFooter** | Barra inferior: modo API, URL base, logs mínimos. |
 | **ToastContainer** | Notificaciones auto-dismissables con barra de progreso. Tipos: success, error, warning, info. |
