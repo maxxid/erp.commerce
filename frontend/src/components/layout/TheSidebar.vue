@@ -32,6 +32,7 @@ const defasadosCount = ref(0)
 const LINK_META = {
   '/dashboard': { icon: 'fa-chart-pie', label: 'Dashboard' },
   '/pos': { icon: 'fa-cash-register', label: 'POS de Ventas' },
+  '/pos2': { icon: 'fa-bolt', label: 'POS de Ventas 2' },
   '/products': { icon: 'fa-boxes-stacked', label: 'Productos' },
   '/etiquetas-precios': { icon: 'fa-tag', label: 'Etiquetas' },
   '/caja': { icon: 'fa-vault', label: 'Arqueos y Caja', roles: ['admin', 'cajero'] },
@@ -58,6 +59,7 @@ const LINK_META = {
 const DEFAULT_BLOCKS = [
   { type: 'link', to: '/dashboard' },
   { type: 'link', to: '/pos' },
+  { type: 'link', to: '/pos2' },
   { type: 'link', to: '/products' },
   { type: 'link', to: '/etiquetas-precios' },
   { type: 'link', to: '/caja' },

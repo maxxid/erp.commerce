@@ -10,6 +10,7 @@ const routes = [
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { guest: true } },
   { path: '/dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
   { path: '/pos', name: 'pos', component: () => import('@/views/POSView.vue') },
+  { path: '/pos2', name: 'pos2', component: () => import('@/views/POS2View.vue'), meta: { pantallaCompleta: true } },
   { path: '/cobrar', name: 'cobrar', component: () => import('@/views/CobroMovilView.vue'), meta: { bare: true, mobile: true } },
   { path: '/products', name: 'products', component: () => import('@/views/ProductsView.vue') },
   { path: '/etiquetas-precios', name: 'etiquetas-precios', component: () => import('@/views/EtiquetasPreciosView.vue') },

@@ -8,6 +8,7 @@ const router = useRouter()
 const names = {
   dashboard: 'Dashboard',
   pos: 'POS de Ventas',
+  pos2: 'POS de Ventas 2',
   products: 'Productos',
   caja: 'Caja y Arqueos',
   ventas: 'Ventas',

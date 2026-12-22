@@ -217,6 +217,7 @@ const sidebarBlocks = ref([])
 const AVAILABLE_SIDEBAR_LINKS = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/pos', label: 'POS de Ventas' },
+  { to: '/pos2', label: 'POS de Ventas 2' },
   { to: '/products', label: 'Productos' },
   { to: '/etiquetas-precios', label: 'Etiquetas' },
   { to: '/caja', label: 'Arqueos y Caja' },
@@ -244,6 +245,7 @@ function defaultSidebarBlocks() {
   return [
     { type: 'link', to: '/dashboard' },
     { type: 'link', to: '/pos' },
+    { type: 'link', to: '/pos2' },
     { type: 'link', to: '/products' },
     { type: 'link', to: '/etiquetas-precios' },
     { type: 'link', to: '/caja' },

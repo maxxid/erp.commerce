@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
 import { totalDeVenta, useOfflineSales } from '@/composables/useOfflineSales'
 import { useOfflineSync } from '@/composables/useOfflineSync'
 import { useOfflineCaja } from '@/composables/useOfflineCaja'
@@ -146,6 +146,25 @@ function haceCuanto(iso) {
 }
 
 const antiguedadCatalogo = computed(() => haceCuanto(productosStore.datosDe))
+
+// Las vistas a pantalla completa (POS 2) empiezan debajo de la franja.
+const franja = ref(null)
+let observador = null
+function publicarAlto() {
+  document.documentElement.style.setProperty('--alto-aviso', `${franja.value?.offsetHeight || 0}px`)
+}
+watch(franja, el => {
+  observador?.disconnect()
+  observador = null
+  publicarAlto()
+  if (!el || typeof ResizeObserver === 'undefined') return
+  observador = new ResizeObserver(publicarAlto)
+  observador.observe(el)
+}, { flush: 'post' })
+onUnmounted(() => {
+  observador?.disconnect()
+  document.documentElement.style.removeProperty('--alto-aviso')
+})
 </script>
 
 <template>
@@ -157,7 +176,7 @@ const antiguedadCatalogo = computed(() => haceCuanto(productosStore.datosDe))
     leave-from-class="opacity-100 translate-y-0"
     leave-to-class="opacity-0 -translate-y-1"
   >
-    <div v-if="showIndicator" class="fixed top-0 left-0 right-0 z-[200] text-white text-xs text-center py-1.5 px-4 font-medium" :class="indicatorClass">
+    <div v-if="showIndicator" ref="franja" class="fixed top-0 left-0 right-0 z-[200] text-white text-xs text-center py-1.5 px-4 font-medium" :class="indicatorClass">
       <template v-if="isOffline">
         <i class="fa-solid fa-circle-exclamation mr-1.5"></i>
         Modo offline — trabajando con los datos de la última sesión.

@@ -113,6 +113,13 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### POS de ventas 2: usable en el teléfono, con aviso claro al escanear — 22/12/2026
+- Vista nueva `/pos2`, junto al POS original. Detalle funcional en `MAESTRO.md` §4.
+- `useBarcodeScanner` suma la opción `rearmeMs`. Sin ella, las otras pantallas leen igual que antes.
+- **Falta:** probarlo en un teléfono real (cámara, linterna, vibración) y con pagos reales de Mercado Pago y QR BCRA.
+- **Bugs del POS original, sin corregir:** el QR BCRA pierde el descuento; Mercado Pago cobra el subtotal sin descuento; el carrito se vacía antes de confirmar un QR; el mismo código se suma cada ~1 s frente a la cámara; un rechazo del servidor igual muestra ticket.
+- **`ContadorBilletesModal.vue`:** `onKeydown` no está definida desde `511dc48`; tira un error en consola y Esc no la cierra.
+
 ### Cargar Mercadería: proveedor al vuelo, pago desde la caja y bandeja de etiquetas — 29/11/2026
 
 **Tres huecos del flujo diario**, todos en el camino "voy a comprar mercadería → la cargo → la pago → le pongo etiqueta":

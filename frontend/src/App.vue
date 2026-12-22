@@ -31,6 +31,7 @@ const commandPaletteOpen = ref(false)
 const networkActive = ref(false)
 const shortcutsModalOpen = ref(false)
 const menuAbierto = ref(false)
+const transicionPagina = ref({})
 let clockInterval = null
 let networkTimeout = null
 let lastTokenCheck = 0
@@ -46,11 +47,30 @@ const globalShortcuts = [
 
 const calculadoraStore = useCalculadoraStore()
 
+const TRANSICION_COMPLETA = {
+  enterFromClass: 'opacity-0 translate-y-3 scale-[0.995]',
+  enterToClass: 'opacity-100 translate-y-0 scale-100',
+  leaveFromClass: 'opacity-100 translate-y-0 scale-100',
+  leaveToClass: 'opacity-0 -translate-y-2 scale-[0.995]',
+}
+// Un transform en el contenedor desacomoda las vistas a pantalla completa (fixed).
+const TRANSICION_OPACIDAD = {
+  enterFromClass: 'opacity-0',
+  enterToClass: 'opacity-100',
+  leaveFromClass: 'opacity-100',
+  leaveToClass: 'opacity-0',
+}
+watch(router.currentRoute, (actual, anterior) => {
+  transicionPagina.value = actual.meta.pantallaCompleta || anterior?.meta.pantallaCompleta
+    ? TRANSICION_OPACIDAD
+    : TRANSICION_COMPLETA
+}, { immediate: true, flush: 'sync' })
+
 const mostrarCalculadora = computed(() => {
   const alcance = calculadoraStore.alcance
   const ruta = router.currentRoute.value.name
   if (alcance === 'global') return true
-  if (alcance === 'pos-productos') return ['pos', 'products'].includes(ruta)
+  if (alcance === 'pos-productos') return ['pos', 'pos2', 'products'].includes(ruta)
   return false
 })
 
@@ -250,12 +270,9 @@ onUnmounted(() => {
                 <Transition
                   name="page"
                   mode="out-in"
+                  v-bind="transicionPagina"
                   enter-active-class="transition duration-250 ease-out-expo"
-                  enter-from-class="opacity-0 translate-y-3 scale-[0.995]"
-                  enter-to-class="opacity-100 translate-y-0 scale-100"
                   leave-active-class="transition duration-150 ease-in"
-                  leave-from-class="opacity-100 translate-y-0 scale-100"
-                  leave-to-class="opacity-0 -translate-y-2 scale-[0.995]"
                 >
                   <div :key="route.fullPath">
                     <component :is="Component" />

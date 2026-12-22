@@ -413,6 +413,33 @@ El store normaliza lo que lee: un `items` que no es array, un `total` no numéri
 **Origen:** Se abre desde el diálogo "Producto no registrado" al presionar Enter en el buscador de texto sin resultados.
 **Props:** `show`, `barcode` (pre-cargado), `categories`, `nextGenCode`.
 
+### POS 2 (`/pos2`) — versión adaptable web y mobile
+
+Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carrito.js`: se puede empezar una venta en uno y terminarla en el otro.
+
+| Ancho | Distribución |
+|-------|--------------|
+| **< 768 px** | Pantalla completa. Barra inferior fija con cantidad, total, último producto y **Cobrar**. Carrito y cobro son hojas que suben desde abajo. |
+| **768–1023 px** | Pantalla completa, dos columnas: catálogo y carrito + cobro. |
+| **≥ 1024 px** | Dos columnas dentro del layout normal (sidebar y header visibles). |
+
+**Escáner:** con la cámara abierta en el teléfono, el carrito reemplaza al catálogo y se ve crecer. Cada lectura da marco verde, tilde, destello, sonido y vibración, y muestra producto y cantidad con − / +. **Un código cuenta una sola vez mientras sigue a la vista**; para sumar otra unidad se aparta y se vuelve a mostrar (1,5 s) o se toca +. Un código desconocido queda en una tarjeta ámbar para cargarle nombre y precio sin frenar el escaneo.
+
+**Búsqueda:** varias palabras en cualquier orden, sin acentos. Enter agrega si queda un solo resultado. `*Nombre*Precio` agrega un artículo sin código.
+
+**Cobro:**
+- El carrito se vacía **recién cuando el pago quedó confirmado**. Si el servidor rechaza la venta o se cancela el QR, sigue armado.
+- Si se corta la red al confirmar, el reintento primero verifica esa venta: no se cobra dos veces.
+- Cta. corriente exige cliente. Mercado Pago (QR y POS) no admite descuento, porque el backend arma la orden por el subtotal.
+- Después de cobrar, el medio de pago vuelve al primero habilitado.
+- Sin conexión, la venta va a la cola de siempre (`useOfflineSales`).
+
+**Teclado:** el buscador toma el foco solo. Tab → medios de pago, 1–7 o flechas para elegir, Enter → botón Cobrar, Enter → cobra.
+
+**Archivos:** `views/POS2View.vue`, `components/pos2/*`, `composables/pos/*`. La ruta lleva `meta.pantallaCompleta`: la transición de página no usa `transform`, que rompería el `position: fixed`. `OfflineIndicator` publica su alto en `--alto-aviso` y la vista empieza debajo.
+
+**No incluye:** el panel de estadísticas del POS original.
+
 ### API Calls en POS
 - `GET /api/productos` — catálogo completo
 - `GET /api/categorias` — categorías

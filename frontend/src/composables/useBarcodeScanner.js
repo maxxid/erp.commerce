@@ -11,6 +11,7 @@ export function useBarcodeScanner(options = {}) {
     facingMode = 'environment',
     continuous = true,
     cooldownMs = 1500,
+    rearmeMs = 0,
   } = options
 
   const scannerOpen = ref(false)
@@ -25,12 +26,46 @@ export function useBarcodeScanner(options = {}) {
   let zxingControls = null
   let zxingReader = null
 
+  const codigoPresente = ref('')
+  const linternaDisponible = ref(false)
+  const linterna = ref(false)
+  const vistos = new Map()
+  let timerPresencia = null
+
+  // Con `rearmeMs` un código cuenta una sola vez mientras siga frente a la
+  // cámara: se vuelve a aceptar cuando dejó de verse durante ese tiempo.
+  function detectarConRearme(raw) {
+    const ahora = Date.now()
+    const ultimaVez = vistos.get(raw) || 0
+    vistos.set(raw, ahora)
+    clearTimeout(timerPresencia)
+    timerPresencia = setTimeout(() => { codigoPresente.value = '' }, rearmeMs)
+    if (ahora - ultimaVez < rearmeMs) return
+    codigoPresente.value = raw
+    if (onDetect) onDetect(raw)
+  }
+
+  async function alternarLinterna() {
+    const pista = cameraStream.value?.getVideoTracks()[0]
+    if (!pista) return
+    try {
+      await pista.applyConstraints({ advanced: [{ torch: !linterna.value }] })
+      linterna.value = !linterna.value
+    } catch {
+      linternaDisponible.value = false
+    }
+  }
+
   // BarcodeDetector (Shape Detection API) solo está en Chrome Android/ChromeOS.
   // En desktop y en iOS Safari no existe nunca: ahí se usa ZXing (JS puro,
   // importado bajo demanda para no pesar el bundle inicial).
   const supportsBarcodeDetector = () => typeof window !== 'undefined' && 'BarcodeDetector' in window
 
   async function handleDetected(raw) {
+    if (rearmeMs > 0) {
+      if (raw) detectarConRearme(raw)
+      return
+    }
     if (!raw || scanCooldown.value || raw === lastScannedCode.value) return
     lastScannedCode.value = raw
     scanCooldown.value = true
@@ -49,10 +84,14 @@ export function useBarcodeScanner(options = {}) {
 
   async function openScanner() {
     scannerError.value = ''
+    if (!navigator.mediaDevices?.getUserMedia) {
+      scannerError.value = 'La cámara necesita una conexión segura (https). Abrí el sistema con https o usá el buscador.'
+      return false
+    }
     scannerOpen.value = true
     await nextTick()
     try {
-      cameraStream.value = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: facingMode },
           width: { ideal: 1280 },
@@ -60,6 +99,12 @@ export function useBarcodeScanner(options = {}) {
           focusMode: 'continuous',
         },
       })
+      if (!scannerOpen.value) {
+        stream.getTracks().forEach(t => t.stop())
+        return false
+      }
+      cameraStream.value = stream
+      linternaDisponible.value = Boolean(stream.getVideoTracks()[0]?.getCapabilities?.().torch)
       if (videoEl.value) {
         videoEl.value.srcObject = cameraStream.value
         await videoEl.value.play().catch(() => {})
@@ -78,9 +123,15 @@ export function useBarcodeScanner(options = {}) {
           BarcodeFormat.CODE_39, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODABAR,
         ])
         zxingReader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: scanInterval })
-        zxingControls = zxingReader.decodeFromStream(cameraStream.value, videoEl.value, (result) => {
+        if (!scannerOpen.value) return false
+        const controles = await zxingReader.decodeFromStream(cameraStream.value, videoEl.value, (result) => {
           if (result) handleDetected(result.getText().trim())
         })
+        if (!scannerOpen.value) {
+          controles.stop()
+          return false
+        }
+        zxingControls = controles
       }
       return true
     } catch (err) {
@@ -127,6 +178,11 @@ export function useBarcodeScanner(options = {}) {
     scannerOpen.value = false
     scanCooldown.value = false
     lastScannedCode.value = ''
+    clearTimeout(timerPresencia)
+    vistos.clear()
+    codigoPresente.value = ''
+    linterna.value = false
+    linternaDisponible.value = false
   }
 
   onUnmounted(() => {
@@ -140,6 +196,10 @@ export function useBarcodeScanner(options = {}) {
     openScanner,
     closeCamera,
     detectedFlash,
+    codigoPresente,
+    linterna,
+    linternaDisponible,
+    alternarLinterna,
     supportsBarcodeDetector: supportsBarcodeDetector(),
   }
 }

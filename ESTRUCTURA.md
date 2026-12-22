@@ -190,6 +190,7 @@ Una por ruta. Principales: `POSView`, `CajaView`, `ProductsView`, `VentasView`, 
 ### Ventas/POS
 - Backend: `routers/ventas.py` → `services/venta_service.py` → `models/venta.py`, `models/movimiento_stock.py`, `models/movimiento_caja.py`, `models/cliente.py`.
 - Frontend: `views/POSView.vue` → `stores/carrito.js` + `stores/caja.js` + `components/pos/QuickCreateModal.vue`.
+- Frontend POS 2 (`/pos2`): `views/POS2View.vue` → `components/pos2/*` + `composables/pos/*` (mismos stores).
 
 ---
 

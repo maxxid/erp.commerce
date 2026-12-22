@@ -5,6 +5,7 @@ const auth = useAuthStore()
 
 const items = [
   { to: '/pos', icon: 'fa-cash-register', label: 'POS' },
+  { to: '/pos2', icon: 'fa-bolt', label: 'POS 2' },
   { to: '/cobrar', icon: 'fa-mobile-screen', label: 'Cobrar' },
   { to: '/cargar-mercaderia', icon: 'fa-box-open', label: 'Cargar', roles: ['admin', 'encargado', 'repositor'] },
   { to: '/control-stock', icon: 'fa-clipboard-list', label: 'Stock', roles: ['admin', 'encargado', 'repositor'] },
