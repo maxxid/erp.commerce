@@ -1,24 +1,34 @@
-"""Servicio de MercadoPago para cobros con QR y Smart Point.
+"""Servicio de MercadoPago para cobros con QR y terminal Point.
 
-Flujo QR:
-1. crear_orden_qr() - Crea orden y obtiene QR
-2. obtener_estado_orden() - Consulta estado del pago
-3. procesar_webhook() - Procesa notificación de pago
-
-Flujo Smart Point:
-1. crear_orden_pos() - Envía orden al POS físico
-2. esperar_pago_pos() - Polling del estado
-3. procesar_webhook() - Notificación automática
+1. crear_orden_qr() / crear_orden_pos() crean la orden y la guardan en
+   `ordenes_mercadopago`.
+2. El webhook o la pantalla disparan sincronizar_orden(), que consulta a MP y
+   confirma la venta sólo si MP dice que está pagada.
+3. cancelar_orden() la anula en MP para que nadie pague un cobro descartado.
 """
 
 import logging
-import time
+import re
+import threading
+import uuid
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Optional
 from sqlalchemy.orm import Session
-from app.models.configuracion import Configuracion
+from app.models.orden_mp import OrdenMercadoPago
 from app.services import config_service
 
 logger = logging.getLogger(__name__)
+
+_candado_registro = threading.Lock()
+_cuentas: dict = {}
+
+
+class ErrorMercadoPago(ValueError):
+    """MP rechazó el pedido (status) o no respondió (status None)."""
+
+    def __init__(self, mensaje: str, status: int | None = None):
+        super().__init__(mensaje)
+        self.status = status
 
 
 def get_mercadopago_config(db: Session) -> dict:
@@ -41,243 +51,354 @@ def _get_api_base(mode: str) -> str:
     return "https://api.mercadopago.com"
 
 
-def crear_orden_qr(
-    db: Session,
-    venta_id: int,
-    venta_numero: str,
-    monto: float,
-    descripcion: str = "Cobro ERP",
-    modo_qr: str = None,
-) -> dict:
-    """Crea una orden QR en MercadoPago usando la API v1.
+def monto_mp(valor) -> str:
+    """Monto como lo pide MP: string con exactamente dos decimales."""
+    return str(Decimal(str(valor or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
-    Args:
-        modo_qr: 'dinamico', 'estatico', o 'hibrido'. Usa config si no se especifica.
 
-    Returns:
-        dict con {order_id, qr_data, qr_image_url, status}
-    """
-    import requests
-    import uuid
-
+def _credenciales(db: Session) -> dict:
     config = get_mercadopago_config(db)
-
     if not config["enabled"]:
         raise ValueError("MercadoPago no está habilitado")
-
     if not config["access_token"]:
         raise ValueError("MercadoPago access token no configurado")
+    return config
 
-    external_pos_id = config.get("external_pos_id")
-    if not external_pos_id:
-        raise ValueError("No se encontró external_pos_id. Creá una caja primero en Ajustes.")
 
-    modo = modo_qr or "dinamico"
-    modo_map = {"dinamico": "dynamic", "estatico": "static", "hibrido": "hybrid"}
-    modo_mp = modo_map.get(modo, "dynamic")
-
-    base_url = _get_api_base(config["mode"])
-    idempotency_key = str(uuid.uuid4())
+def _pedir(config: dict, metodo: str, ruta: str, cuerpo: dict | None = None, params: dict | None = None) -> dict:
+    """Llama a la API de MP. Lanza ErrorMercadoPago con el motivo que informa MP."""
+    import requests
 
     headers = {
         "Authorization": f"Bearer {config['access_token']}",
         "Content-Type": "application/json",
-        "X-Idempotency-Key": idempotency_key,
     }
-
-    payload = {
-        "type": "qr",
-        "total_amount": str(monto),
-        "description": descripcion[:150],
-        "external_reference": f"venta_{venta_id}",
-        "expiration_time": "PT15M",
-        "config": {
-            "qr": {
-                "external_pos_id": external_pos_id,
-                "mode": modo_mp,
-            }
-        },
-        "transactions": {
-            "payments": [
-                {"amount": str(monto)}
-            ]
-        },
-        "items": [
-            {
-                "title": descripcion[:100],
-                "unit_price": str(monto),
-                "quantity": 1,
-                "unit_measure": "unit",
-            }
-        ],
-    }
-
-    logger.info(f"Creando orden MP QR para venta {venta_numero}, monto={monto}, modo={modo_mp}, external_pos_id={external_pos_id}, qr_fijo_modo_config={config.get('qr_fijo_modo')}")
-
+    if metodo == "POST":
+        headers["X-Idempotency-Key"] = str(uuid.uuid4())
     try:
-        response = requests.post(
-            f"{base_url}/v1/orders",
-            headers=headers,
-            json=payload,
-            timeout=30,
+        resp = requests.request(
+            metodo, f"{_get_api_base(config['mode'])}{ruta}",
+            headers=headers, json=cuerpo, params=params, timeout=15,
         )
     except requests.RequestException as e:
         logger.error(f"Error de conexión a MercadoPago: {e}")
-        raise ValueError(f"Error de conexión a MercadoPago: {e}")
+        raise ErrorMercadoPago("No se pudo conectar con MercadoPago")
 
-    if response.status_code not in (200, 201):
-        logger.error(f"MP API error: {response.status_code} - {response.text}")
-        raise ValueError(f"Error de MercadoPago: {response.status_code} - {response.text[:200]}")
-
-    data = response.json()
-    logger.info(f"Orden MP creada: {data}")
-
-    qr_data = None
-    qr_image_url = None
-    if data.get("type_response"):
-        tr = data["type_response"]
-        if tr.get("qr_data"):
-            qr_data = tr["qr_data"]
-        if tr.get("qr") and tr["qr"].get("image"):
-            qr_image_url = tr["qr"]["image"]
-
-    return {
-        "order_id": data.get("id"),
-        "status": data.get("status"),
-        "qr_data": qr_data,
-        "qr_image_url": qr_image_url,
-        "external_reference": data.get("external_reference"),
-    }
+    if resp.status_code not in (200, 201):
+        logger.error(f"MP API error: {metodo} {ruta} {resp.status_code} - {resp.text}")
+        raise ErrorMercadoPago(f"MercadoPago respondió {resp.status_code}: {_motivo(resp)}", resp.status_code)
+    return resp.json()
 
 
-def crear_orden_pos(
-    db: Session,
-    venta_id: int,
-    venta_numero: str,
-    monto: float,
-    descripcion: str = "Cobro ERP",
-) -> dict:
-    """Envía una orden de pago al Smart Point de MercadoPago.
+def _motivo(resp) -> str:
+    try:
+        data = resp.json()
+        errores = data.get("errors") or []
+        if errores:
+            partes = [errores[0].get("message") or errores[0].get("code") or ""]
+            partes += [str(d) for d in (errores[0].get("details") or [])[:2]]
+            return " ".join(x for x in partes if x)[:250]
+        return str(data.get("message") or data)[:250]
+    except (ValueError, AttributeError):
+        return resp.text[:250]
 
-    El cliente elige el medio de pago directamente en el dispositivo.
-    Usa la API v1 de orders.
-    Returns:
-        dict con {order_id, status}
-    """
-    import requests
-    import uuid
 
-    config = get_mercadopago_config(db)
+def _crear_orden(db: Session, venta, medio_pago: str, descuento: float, armar) -> dict:
+    config = _credenciales(db)
+    descuento = float(descuento or 0)
+    if descuento < 0 or descuento >= (venta.subtotal or 0):
+        raise ValueError("El descuento tiene que ser menor al total de la venta")
+    monto = monto_mp(venta.subtotal - descuento)
 
-    if not config["enabled"]:
-        raise ValueError("MercadoPago no está habilitado")
+    # Un QR anterior de la misma venta no puede quedar pagable: se cobraría dos veces.
+    for previa in _ordenes_abiertas(db, venta.id):
+        if cancelar_orden(db, previa)["cobrada"]:
+            raise ValueError("El cobro anterior de esta venta ya está pagado")
 
-    if not config["access_token"]:
-        raise ValueError("MercadoPago access token no configurado")
-
-    external_pos_id = config.get("external_pos_id")
-    if not external_pos_id:
-        raise ValueError("No se encontró external_pos_id. Creá una caja primero.")
-
-    base_url = _get_api_base(config["mode"])
-    idempotency_key = str(uuid.uuid4())
-
-    headers = {
-        "Authorization": f"Bearer {config['access_token']}",
-        "Content-Type": "application/json",
-        "X-Idempotency-Key": idempotency_key,
-    }
-
-    payload = {
-        "type": "qr",
-        "total_amount": str(monto),
-        "description": descripcion[:150],
-        "external_reference": f"venta_{venta_id}",
+    referencia = f"venta_{venta.id}_{uuid.uuid4().hex[:8]}"
+    cuerpo = {
+        "description": f"Venta {venta.numero}"[:150],
+        "external_reference": referencia,
         "expiration_time": "PT15M",
-        "config": {
-            "qr": {
-                "external_pos_id": external_pos_id,
-                "mode": "dynamic",
-            }
-        },
-        "transactions": {
-            "payments": [
-                {"amount": str(monto)}
-            ]
-        },
-        "items": [
-            {
-                "title": descripcion[:100],
-                "unit_price": str(monto),
+        "transactions": {"payments": [{"amount": monto}]},
+        **armar(config, monto),
+    }
+    data = _pedir(config, "POST", "/v1/orders", cuerpo)
+    if not data.get("id"):
+        raise ErrorMercadoPago("MercadoPago no devolvió la orden de cobro")
+
+    db.add(OrdenMercadoPago(
+        order_id=data["id"], external_reference=referencia, venta_id=venta.id,
+        medio_pago=medio_pago, monto=float(monto), descuento=descuento,
+        estado=data.get("status") or "created", detalle=data.get("status_detail"),
+    ))
+    db.commit()
+    logger.info(f"Orden MP {data['id']} creada para {venta.numero}: {medio_pago} ${monto}")
+    return {
+        "order_id": data["id"],
+        "status": data.get("status"),
+        "qr_data": (data.get("type_response") or {}).get("qr_data"),
+        "monto": float(monto),
+        "cuenta_prueba": es_cuenta_prueba(config),
+    }
+
+
+def crear_orden_qr(db: Session, venta, descuento: float = 0.0) -> dict:
+    """Crea la orden QR. En modo híbrido la recibe también el QR fijo de la caja."""
+    def armar(config, monto):
+        if not config["external_pos_id"]:
+            raise ValueError("No se encontró external_pos_id. Creá una caja primero en Ajustes.")
+        modo = "hybrid" if config["qr_fijo_modo"] == "hibrido" else "dynamic"
+        return {
+            "type": "qr",
+            "total_amount": monto,
+            "config": {"qr": {"external_pos_id": config["external_pos_id"], "mode": modo}},
+            "items": [{
+                "title": f"Venta {venta.numero}",
+                "unit_price": monto,
                 "quantity": 1,
                 "unit_measure": "unit",
-            }
+            }],
+        }
+    return _crear_orden(db, venta, "mercadopago_qr", descuento, armar)
+
+
+def crear_orden_pos(db: Session, venta, descuento: float = 0.0) -> dict:
+    """Envía el cobro a la terminal Point; el cliente elige el medio en el dispositivo."""
+    def armar(config, monto):
+        terminal = config["pos_id_smart"].strip()
+        if "__" not in terminal:
+            raise ValueError(
+                "Falta el ID de la terminal Point en Ajustes. Tiene el formato MODELO__SERIE, "
+                "por ejemplo NEWLAND_N950__N950NCB801293324"
+            )
+        return {"type": "point", "config": {"point": {"terminal_id": terminal}}}
+    return _crear_orden(db, venta, "mercadopago_pos", descuento, armar)
+
+
+def _ordenes_abiertas(db: Session, venta_id: int) -> list:
+    return (
+        db.query(OrdenMercadoPago)
+        .filter(OrdenMercadoPago.venta_id == venta_id, OrdenMercadoPago.estado == "created")
+        .all()
+    )
+
+
+def obtener_estado_orden(db: Session, order_id: str) -> dict:
+    """Consulta la orden en MP."""
+    return _pedir(_credenciales(db), "GET", f"/v1/orders/{order_id}")
+
+
+def sincronizar_orden(db: Session, orden: OrdenMercadoPago) -> dict:
+    """Pregunta a MP cómo está la orden y, si está pagada, registra la venta.
+
+    Es el único camino que confirma una venta por MP: ni el webhook ni la
+    pantalla deciden, sólo avisan que hay que consultar.
+    """
+    if orden.registro is None:
+        data = obtener_estado_orden(db, orden.order_id)
+        _guardar_estado(db, orden, data)
+        if orden.estado == "processed":
+            _registrar_cobro(db, orden, data)
+    return resumen_orden(db, orden)
+
+
+def _guardar_estado(db: Session, orden: OrdenMercadoPago, data: dict) -> None:
+    pagos = (data.get("transactions") or {}).get("payments") or [{}]
+    orden.estado = data.get("status") or orden.estado
+    orden.detalle = (pagos[0].get("status_detail") or data.get("status_detail") or "")[:60] or None
+    db.commit()
+
+
+def _registrar_cobro(db: Session, orden: OrdenMercadoPago, data: dict) -> None:
+    from app.models.venta import Venta
+    from app.services import auditoria_service, venta_service
+
+    # El webhook y la pantalla pueden llegar juntos: sin el candado la venta se
+    # confirmaría dos veces (stock y caja duplicados).
+    with _candado_registro:
+        db.expire_all()
+        if orden.registro is not None:
+            return
+        venta = db.query(Venta).filter(Venta.id == orden.venta_id).first()
+
+        coincide = (
+            data.get("external_reference") == orden.external_reference
+            and monto_mp(data.get("total_amount") or orden.monto) == monto_mp(orden.monto)
+            and venta is not None
+            and monto_mp(venta.subtotal - orden.descuento) == monto_mp(orden.monto)
+        )
+        if not coincide or venta.estado != "pendiente":
+            orden.registro = "conflicto"
+            db.commit()
+            logger.error(f"Pago MP {orden.order_id} acreditado pero la venta {orden.venta_id} no está para cobrar")
+            if venta is not None:
+                auditoria_service.registrar(
+                    db, venta.usuario_id, "mp_pago_en_conflicto", venta.id, venta.numero,
+                    {"order_id": orden.order_id, "monto": orden.monto, "estado_venta": venta.estado},
+                )
+            return
+
+        try:
+            venta_service.confirmar_venta(db, venta, medio_pago=orden.medio_pago, descuento=orden.descuento)
+        except ValueError:
+            # Rechazo previo a tocar nada (ej: caja cerrada): se puede reintentar.
+            db.rollback()
+            raise
+        except Exception:
+            # confirmar_venta guarda por etapas: reintentar podría descontar stock dos veces.
+            db.rollback()
+            orden.registro = "fallo"
+            db.commit()
+            logger.exception(f"Pago MP {orden.order_id} acreditado pero falló el registro de la venta {orden.venta_id}")
+            return
+        orden.registro = "registrada"
+        db.commit()
+        logger.info(f"Venta {venta.numero} confirmada por pago MP {orden.order_id}")
+        auditoria_service.registrar(
+            db, venta.usuario_id, "venta_confirmada", venta.id, venta.numero,
+            {"medio_pago": orden.medio_pago, "total": venta.total, "items": len(venta.items),
+             "descuento": orden.descuento, "order_id": orden.order_id},
+        )
+
+
+def cancelar_orden(db: Session, orden: OrdenMercadoPago) -> dict:
+    """Cancela la orden en MP. Si justo la pagaron, registra la venta."""
+    try:
+        data = _pedir(_credenciales(db), "POST", f"/v1/orders/{orden.order_id}/cancel")
+        _guardar_estado(db, orden, data)
+    except ErrorMercadoPago as e:
+        if e.status is None:
+            raise
+        resumen = sincronizar_orden(db, orden)
+        if orden.estado == "created":
+            raise
+        return resumen
+    return resumen_orden(db, orden)
+
+
+_MENSAJES_ESTADO = {
+    "expired": "El cobro venció sin pagarse. Generá otro.",
+    "canceled": "El cobro fue cancelado.",
+    "refunded": "El pago fue devuelto al cliente.",
+}
+
+
+def resumen_orden(db: Session, orden: OrdenMercadoPago) -> dict:
+    mensaje = _MENSAJES_ESTADO.get(orden.estado, "")
+    if orden.detalle == "in_review":
+        mensaje = "MercadoPago está revisando el pago."
+    if orden.registro == "conflicto":
+        mensaje = "MercadoPago acreditó este pago, pero la venta ya no estaba pendiente. Revisala en Ventas antes de cobrar de nuevo."
+    elif orden.registro == "fallo":
+        mensaje = "MercadoPago acreditó el pago, pero la venta no se pudo registrar completa. No cobres de nuevo y revisala en Ventas."
+    return {
+        "order_id": orden.order_id,
+        "venta_id": orden.venta_id,
+        "estado": orden.estado,
+        "detalle": orden.detalle,
+        "registrada": orden.registro == "registrada",
+        "cobrada": orden.estado == "processed",
+        "mensaje": mensaje,
+    }
+
+
+def ultima_orden(db: Session, venta_id: int) -> Optional[OrdenMercadoPago]:
+    return (
+        db.query(OrdenMercadoPago)
+        .filter(OrdenMercadoPago.venta_id == venta_id)
+        .order_by(OrdenMercadoPago.id.desc())
+        .first()
+    )
+
+
+def _cuenta(config: dict) -> dict:
+    token = config["access_token"]
+    if token not in _cuentas:
+        data = _pedir(config, "GET", "/users/me")
+        nick = str(data.get("nickname") or "")
+        _cuentas.clear()
+        _cuentas[token] = {
+            "user_id": str(data.get("id") or ""),
+            "nickname": nick,
+            "prueba": "test_user" in (data.get("tags") or [])
+            or re.match(r"(TESTUSER|TEST|TETE)\d", nick.upper()) is not None
+            or str(data.get("email") or "").endswith("@testuser.com"),
+        }
+    return _cuentas[token]
+
+
+def es_cuenta_prueba(config: dict) -> bool:
+    try:
+        return _cuenta(config)["prueba"]
+    except ErrorMercadoPago:
+        return False
+
+
+def diagnosticar(db: Session) -> dict:
+    """Revisa la configuración contra MP y dice en criollo qué falta."""
+    config = _credenciales(db)
+    puntos = []
+
+    def anotar(estado, titulo, detalle):
+        puntos.append({"estado": estado, "titulo": titulo, "detalle": detalle})
+
+    try:
+        _cuentas.clear()
+        cuenta = _cuenta(config)
+    except ErrorMercadoPago as e:
+        anotar("error", "Access Token", str(e))
+        return {"puntos": puntos, "ordenes": []}
+
+    if cuenta["prueba"]:
+        anotar(
+            "error", "Cuenta de PRUEBA",
+            f"El Access Token es de {cuenta['nickname']}, un vendedor de prueba. El QR se lee y muestra el importe, "
+            "pero una cuenta real no puede pagarlo. Para cobrar de verdad cargá el Access Token de producción de tu "
+            "cuenta y volvé a crear la sucursal y la caja; para probar, pagá con el comprador de prueba.",
+        )
+    else:
+        anotar("ok", "Cuenta real", f"{cuenta['nickname']}. Probá pagando desde otra cuenta: MercadoPago no permite pagarse a uno mismo.")
+
+    if not config["external_pos_id"]:
+        anotar("error", "Caja", "Falta crear la caja o cargar su External POS ID.")
+    else:
+        try:
+            data = _pedir(config, "GET", "/v2/pos", params={"external_id": config["external_pos_id"]})
+            cajas = [x for x in (data.get("data") or data.get("results") or []) if x.get("external_id") == config["external_pos_id"]]
+            if not cajas:
+                anotar("error", "Caja", f"La caja {config['external_pos_id']} no existe en esta cuenta. Creala de nuevo desde Ajustes.")
+            elif cajas[0].get("status") == "inactive":
+                anotar("error", "Caja", f"La caja {config['external_pos_id']} está inactiva en MercadoPago.")
+            else:
+                anotar("ok", "Caja", f"{config['external_pos_id']} existe en esta cuenta.")
+        except ErrorMercadoPago as e:
+            anotar("aviso", "Caja", f"No se pudo verificar. {e}")
+
+    if config["qr_fijo_modo"] == "hibrido":
+        anotar("ok", "QR fijo", "Recibe el importe de cada venta. Tiene que ser el QR de la caja configurada acá.")
+    else:
+        anotar("aviso", "QR fijo", "En modo Dinámico el QR impreso no recibe la venta y el cliente queda esperando. Para usarlo elegí Híbrido.")
+
+    if config["webhook_secret"]:
+        anotar("ok", "Webhook", "Con clave secreta.")
+    else:
+        anotar("aviso", "Webhook", "Sin clave secreta. Igual es seguro: cada pago se verifica con MercadoPago.")
+
+    ordenes = db.query(OrdenMercadoPago).order_by(OrdenMercadoPago.id.desc()).limit(5).all()
+    for orden in ordenes:
+        if orden.estado == "created":
+            try:
+                sincronizar_orden(db, orden)
+            except ValueError as e:
+                logger.warning(f"Diagnóstico MP: orden {orden.order_id}: {e}")
+    return {
+        "puntos": puntos,
+        "ordenes": [
+            {**resumen_orden(db, o), "venta_numero": o.venta.numero, "monto": o.monto}
+            for o in ordenes
         ],
     }
-
-    logger.info(f"Enviando orden MP POS para venta {venta_numero}, monto={monto}")
-
-    try:
-        response = requests.post(
-            f"{base_url}/v1/orders",
-            headers=headers,
-            json=payload,
-            timeout=30,
-        )
-    except requests.RequestException as e:
-        logger.error(f"Error de conexión a MercadoPago: {e}")
-        raise ValueError(f"Error de conexión a MercadoPago: {e}")
-
-    if response.status_code not in (200, 201):
-        logger.error(f"MP API error: {response.status_code} - {response.text}")
-        raise ValueError(f"Error de MercadoPago: {response.status_code} - {response.text[:200]}")
-
-    data = response.json()
-    logger.info(f"Orden MP POS creada: {data}")
-
-    return {
-        "order_id": data.get("id"),
-        "status": data.get("status"),
-    }
-
-
-def obtener_estado_orden(
-    db: Session,
-    order_id: str,
-) -> dict:
-    """Consulta el estado de una orden de pago.
-
-    Returns:
-        dict con {status, payment_id, amount, etc}
-    """
-    import requests
-
-    config = get_mercadopago_config(db)
-
-    if not config["enabled"]:
-        raise ValueError("MercadoPago no está habilitado")
-
-    base_url = _get_api_base(config["mode"])
-    headers = {
-        "Authorization": f"Bearer {config['access_token']}",
-        "Content-Type": "application/json",
-    }
-
-    try:
-        response = requests.get(
-            f"{base_url}/orders/{order_id}",
-            headers=headers,
-            timeout=15,
-        )
-    except requests.RequestException as e:
-        logger.error(f"Error consultando orden MP: {e}")
-        raise ValueError(f"Error de conexión: {e}")
-
-    if response.status_code != 200:
-        logger.error(f"MP API error: {response.status_code} - {response.text}")
-        raise ValueError(f"Error de MercadoPago: {response.status_code}")
-
-    return response.json()
 
 
 def validar_firma_webhook(
@@ -355,123 +476,22 @@ def validar_firma_webhook(
     ).hexdigest()
 
     if not hmac.compare_digest(computed, hash_value):
-        logger.warning(
-            f"Webhook MP: firma invalida. Computed={computed}, Received={hash_value}, "
-            f"manifest={manifest}"
-        )
+        logger.warning("Webhook MP: firma invalida")
         return False
 
     logger.info("Webhook MP: firma validada correctamente")
     return True
 
 
-def procesar_webhook(db: Session, payload: dict) -> Optional[dict]:
-    """Procesa notificación de pago desde MercadoPago.
-
-    Args:
-        payload: Datos del webhook (action, data.id, etc)
-
-    Returns:
-        dict con info del pago si se procesó correctamente, None si no aplica
-    """
-    action = payload.get("action", "")
-    data = payload.get("data", {})
-    order_id = data.get("id") or payload.get("id")
-    external_ref = data.get("external_reference") or payload.get("external_reference") or payload.get("data_external_reference", "")
-
-    logger.info(f"Webhook MP recibido: action={action}, order_id={order_id}, external_ref={external_ref}")
-
-    if not order_id and not external_ref:
-        logger.warning(f"Webhook MP sin order_id ni external_reference")
+def procesar_webhook(db: Session, order_id: str | None) -> Optional[dict]:
+    """El aviso sólo dispara la consulta a MP; su contenido no se usa para confirmar."""
+    if not order_id:
         return None
-
-    if "order.processed" in action or "order.completed" in action or "payment.created" in action or "order_prepaid" in action or "order.processed" in action:
-        if external_ref and external_ref.startswith("venta_"):
-            parts = external_ref.split("_")
-            if len(parts) >= 2:
-                venta_id = int(parts[1])
-                payment_id = None
-                transactions = data.get("transactions", {})
-                if transactions and transactions.get("payments"):
-                    payment_id = transactions["payments"][0].get("id")
-                status = data.get("status") or "processed"
-                amount = data.get("total_paid_amount") or data.get("total_amount")
-
-                logger.info(f"Webhook MP confirmando venta {venta_id} desde external_ref")
-                return {
-                    "venta_id": venta_id,
-                    "order_id": order_id or external_ref,
-                    "payment_id": payment_id,
-                    "status": status,
-                    "amount": amount,
-                }
-
-        if not external_ref or not external_ref.startswith("venta_"):
-            logger.warning(
-                f"Webhook MP sin external_reference valido (order_id={order_id}), "
-                f"no se puede asociar a una venta. Ignorando (comun en simulaciones de prueba)."
-            )
-            return None
-
-        if order_id:
-            try:
-                orden = obtener_estado_orden(db, str(order_id))
-                status = orden.get("status")
-                external_ref = orden.get("external_reference") or external_ref
-                parts = external_ref.split("_") if external_ref else []
-                if len(parts) >= 2 and parts[0] == "venta":
-                    venta_id = int(parts[1])
-                    payment_id = orden.get("payments", [{}])[0].get("id") if orden.get("payments") else None
-                    return {
-                        "venta_id": venta_id,
-                        "order_id": order_id,
-                        "payment_id": payment_id,
-                        "status": status,
-                        "amount": orden.get("total_amount"),
-                    }
-            except Exception as e:
-                logger.error(f"Error consultando orden en webhook: {e}")
-
-    if "order.canceled" in action or "order.expired" in action:
-        logger.info(f"Webhook MP: orden cancelada/expirada {order_id}")
-
-    return None
-
-
-def confirmar_venta_por_mp(db: Session, venta_id: int, order_id: str, payment_id: str | None = None) -> dict:
-    """Confirma una venta que fue pagada via MercadoPago QR.
-
-    Llama a venta_service.confirmar_venta() con medio_pago='mercadopago_qr'.
-    """
-    from app.services import venta_service
-    from app.models.venta import Venta
-
-    venta = db.query(Venta).filter(Venta.id == venta_id).first()
-    if not venta:
-        raise ValueError(f"Venta {venta_id} no encontrada")
-
-    if venta.estado != "pendiente":
-        logger.warning(f"Venta {venta_id} ya está en estado {venta.estado}, ignorando confirmación MP")
-        return {"ya_procesada": True, "estado": venta.estado}
-
-    venta_externa_ref = f"venta_{venta_id}"
-    logger.info(f"Confirmando venta {venta_id} por pago MP, order_id={order_id}")
-
-    venta = venta_service.confirmar_venta(
-        db,
-        venta,
-        medio_pago="mercadopago_qr",
-        descuento=0.0,
-    )
-
-    return {
-        "ya_procesada": False,
-        "venta_id": venta.id,
-        "venta_numero": venta.numero,
-        "order_id": order_id,
-        "payment_id": payment_id,
-        "estado": venta.estado,
-    }
+    orden = db.query(OrdenMercadoPago).filter(OrdenMercadoPago.order_id == str(order_id)).first()
+    if not orden:
+        logger.info(f"Webhook MP: orden {order_id} no es de este sistema, se ignora")
+        return None
+    return sincronizar_orden(db, orden)
 
 
 def crear_sucursal_mp(

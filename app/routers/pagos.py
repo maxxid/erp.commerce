@@ -1,7 +1,7 @@
 """Router de Pagos: MercadoPago QR."""
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Header, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Header, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
@@ -16,11 +16,13 @@ logger = logging.getLogger(__name__)
 
 class CrearOrdenQRRequest(BaseModel):
     venta_id: int
+    descuento: float = 0.0
     descripcion: Optional[str] = "Cobro ERP"
 
 
 class CrearOrdenPOSRequest(BaseModel):
     venta_id: int
+    descuento: float = 0.0
     descripcion: Optional[str] = "Cobro ERP"
 
 
@@ -49,13 +51,6 @@ class QrAnalizarRequest(BaseModel):
     payload: str
 
 
-class WebhookPayload(BaseModel):
-    action: Optional[str] = None
-    data: Optional[dict] = None
-    order_id: Optional[str] = None
-    id: Optional[str] = None
-
-
 class CrearSucursalRequest(BaseModel):
     nombre: str
     external_id: str
@@ -76,49 +71,32 @@ class CrearCajaRequest(BaseModel):
     category: int = 621102
 
 
+def _venta_a_cobrar(db: Session, venta_id: int):
+    from app.services import venta_service
+
+    venta = venta_service.obtener_venta(db, venta_id)
+    if not venta:
+        raise HTTPException(status_code=404, detail="Venta no encontrada")
+    if venta.estado != "pendiente":
+        raise HTTPException(status_code=400, detail=f"Venta en estado {venta.estado}, no se puede cobrar")
+    if not venta.items:
+        raise HTTPException(status_code=400, detail="Venta sin productos")
+    return venta
+
+
 @router.post("/mercadopago/crear-orden")
 def crear_orden_qr(
     req: CrearOrdenQRRequest,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: Usuario = Depends(require_role("admin", "cajero")),
 ):
-    """Genera una orden QR de MercadoPago para una venta pendiente.
-
-    El QR se puede mostrar al cliente para cobrar.
-    """
-    from app.services import venta_service
-
-    venta = venta_service.obtener_venta(db, req.venta_id)
-    if not venta:
-        raise HTTPException(status_code=404, detail="Venta no encontrada")
-
-    if venta.estado != "pendiente":
-        raise HTTPException(status_code=400, detail=f"Venta en estado {venta.estado}, no se puede cobrar")
-
-    if not venta.items:
-        raise HTTPException(status_code=400, detail="Venta sin productos")
-
+    """Genera la orden QR de MercadoPago para una venta pendiente."""
+    venta = _venta_a_cobrar(db, req.venta_id)
     try:
-        result = mercadopago_service.crear_orden_qr(
-            db,
-            venta_id=venta.id,
-            venta_numero=venta.numero,
-            monto=venta.subtotal,
-            descripcion=req.descripcion or f"Venta {venta.numero}",
-        )
-        return {
-            "success": True,
-            "order_id": result["order_id"],
-            "qr_data": result.get("qr_data"),
-            "qr_image_url": result.get("qr_image_url"),
-            "ticket_url": result.get("ticket_url"),
-            "venta_id": venta.id,
-            "venta_numero": venta.numero,
-            "monto": venta.subtotal,
-        }
+        orden = mercadopago_service.crear_orden_qr(db, venta, req.descuento)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    return {"success": True, **orden, "venta_id": venta.id, "venta_numero": venta.numero}
 
 
 @router.post("/interoperable/crear-orden")
@@ -358,43 +336,73 @@ def laboratorio_qr_interop(
 @router.post("/mercadopago/crear-orden-pos")
 def crear_orden_pos(
     req: CrearOrdenPOSRequest,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: Usuario = Depends(require_role("admin", "cajero")),
 ):
-    """Envía una orden de pago al Smart Point de MercadoPago.
-
-    El cliente elige el medio de pago (QR, débito, crédito, NFC) en el dispositivo.
-    """
-    from app.services import venta_service
-
-    venta = venta_service.obtener_venta(db, req.venta_id)
-    if not venta:
-        raise HTTPException(status_code=404, detail="Venta no encontrada")
-
-    if venta.estado != "pendiente":
-        raise HTTPException(status_code=400, detail=f"Venta en estado {venta.estado}, no se puede cobrar")
-
-    if not venta.items:
-        raise HTTPException(status_code=400, detail="Venta sin productos")
-
+    """Envía el cobro a la terminal Point de MercadoPago."""
+    venta = _venta_a_cobrar(db, req.venta_id)
     try:
-        result = mercadopago_service.crear_orden_pos(
-            db,
-            venta_id=venta.id,
-            venta_numero=venta.numero,
-            monto=venta.subtotal,
-            descripcion=req.descripcion or f"Venta {venta.numero}",
-        )
-        return {
-            "success": True,
-            "order_id": result["order_id"],
-            "status": result.get("status"),
-            "point_of_interaction": result.get("point_of_interaction"),
-            "venta_id": venta.id,
-            "venta_numero": venta.numero,
-            "monto": venta.subtotal,
-        }
+        orden = mercadopago_service.crear_orden_pos(db, venta, req.descuento)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"success": True, **orden, "venta_id": venta.id, "venta_numero": venta.numero}
+
+
+def _orden_de_venta(db: Session, venta_id: int):
+    orden = mercadopago_service.ultima_orden(db, venta_id)
+    if not orden:
+        raise HTTPException(status_code=404, detail="La venta no tiene un cobro de MercadoPago")
+    return orden
+
+
+def _sincronizar(db: Session, orden) -> dict:
+    error = None
+    try:
+        mercadopago_service.sincronizar_orden(db, orden)
+    except ValueError as e:
+        error = e
+    resumen = mercadopago_service.resumen_orden(db, orden)
+    if error and resumen["cobrada"]:
+        resumen["mensaje"] = f"El pago entró, pero falta registrar la venta: {error}"
+    return resumen
+
+
+@router.get("/mercadopago/venta/{venta_id}")
+def estado_cobro(
+    venta_id: int,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_role("admin", "cajero")),
+):
+    """Cómo va el cobro. Consulta a MP y registra la venta si ya se pagó."""
+    return _sincronizar(db, _orden_de_venta(db, venta_id))
+
+
+@router.post("/mercadopago/venta/{venta_id}/cancelar")
+def cancelar_cobro(
+    venta_id: int,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_role("admin", "cajero")),
+):
+    """Cancela el cobro en MP. Si ya estaba pagado, registra la venta."""
+    orden = _orden_de_venta(db, venta_id)
+    if orden.estado != "created":
+        return _sincronizar(db, orden)
+    try:
+        return mercadopago_service.cancelar_orden(db, orden)
+    except ValueError as e:
+        if orden.estado == "processed":
+            return _sincronizar(db, orden)
+        raise HTTPException(status_code=502, detail=f"No se pudo cancelar el cobro: {e}")
+
+
+@router.get("/mercadopago/diagnostico")
+def diagnostico_mp(
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_role("admin")),
+):
+    """Revisa la configuración de MercadoPago contra su API."""
+    try:
+        return mercadopago_service.diagnosticar(db)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -415,78 +423,30 @@ def obtener_orden(
 
 
 @router.post("/mercadopago/webhook")
-async def webhook_mercadopago(
-    payload: WebhookPayload,
-    background_tasks: BackgroundTasks,
+def webhook_mercadopago(
+    payload: dict = Body(default={}),
     db: Session = Depends(get_db),
     x_signature: str = Header(None, alias="X-Signature"),
     x_request_id: str = Header(None, alias="X-Request-Id"),
     data_id: str = Query(None, alias="data.id"),
-    data_external_reference: str = Query(None, alias="data.external_reference"),
 ):
-    """Endpoint para recibir webhooks de MercadoPago.
+    """Aviso de MercadoPago. El pago se verifica contra su API antes de confirmar.
 
-    Si mercadopago_webhook_secret esta configurado en la DB, se valida la firma
-    HMAC-SHA256 del webhook. Si no esta configurado, se acepta sin validar.
+    Si algo falla responde 5xx a propósito: MP reintenta hasta recibir un 200.
     """
-    from app.services import venta_service
-    from app.services import mercadopago_service as mp_svc
-
     if not mercadopago_service.validar_firma_webhook(
-        x_signature=x_signature,
-        x_request_id=x_request_id,
-        data_id=data_id,
-        db=db,
+        x_signature=x_signature, x_request_id=x_request_id, data_id=data_id, db=db,
     ):
-        logger.warning(f"Webhook MP: firma invalida, rechazando request")
         raise HTTPException(status_code=401, detail="Firma de webhook invalida")
 
-    logger.info(f"Webhook MP recibido: payload={payload}, data_id={data_id}, data_external_reference={data_external_reference}")
-
-    webhook_data = payload.model_dump()
-    webhook_data["data_external_reference"] = data_external_reference
-
+    data = payload.get("data")
+    order_id = data_id or (data.get("id") if isinstance(data, dict) else None)
     try:
-        resultado = mercadopago_service.procesar_webhook(db, webhook_data)
-    except Exception as e:
-        logger.error(f"Error procesando webhook: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-    if not resultado:
-        return {"received": True, "processed": False}
-
-    venta_id = resultado["venta_id"]
-    order_id = resultado["order_id"]
-    payment_id = resultado.get("payment_id")
-
-    background_tasks.add_task(
-        confirmar_venta_mp_background,
-        db_url=db.bind.url if hasattr(db.bind, "url") else str(db.bind),
-        venta_id=venta_id,
-        order_id=order_id,
-        payment_id=payment_id,
-    )
-
-    return {"received": True, "processed": True, "venta_id": venta_id}
-
-
-def confirmar_venta_mp_background(db_url: str, venta_id: int, order_id: str, payment_id: str | None):
-    """Background task para confirmar venta tras pago MP."""
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import sessionmaker
-
-    try:
-        engine = create_engine(db_url)
-        SessionLocal = sessionmaker(bind=engine)
-        db = SessionLocal()
-
-        try:
-            mercadopago_service.confirmar_venta_por_mp(db, venta_id, order_id, payment_id)
-            logger.info(f"Venta {venta_id} confirmada por pago MP exitoso")
-        finally:
-            db.close()
-    except Exception as e:
-        logger.error(f"Error confirmando venta {venta_id} en background: {e}")
+        resultado = mercadopago_service.procesar_webhook(db, order_id)
+    except ValueError as e:
+        logger.error(f"Webhook MP: no se pudo procesar la orden {order_id}: {e}")
+        raise HTTPException(status_code=503, detail="No se pudo procesar, reintentar")
+    return {"received": True, "processed": bool(resultado and resultado["registrada"])}
 
 
 @router.post("/mercadopago/crear-sucursal")

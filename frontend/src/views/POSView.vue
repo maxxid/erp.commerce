@@ -1087,7 +1087,7 @@
   </BaseModal>
 
   <!-- MercadoPago QR Modal -->
-  <BaseModal v-model="mpQrModal" title="Cobro con MercadoPago QR" size="md" :close-on-esc="false" :close-on-backdrop="false">
+  <BaseModal :model-value="mpQrModal" title="Cobro con MercadoPago QR" size="md" :close-on-esc="false" :close-on-backdrop="false" @update:model-value="cancelMpQr">
     <div v-if="mpQrLoading" class="text-center py-8">
       <div class="w-16 h-16 rounded-2xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center mx-auto mb-4">
         <i class="fa-solid fa-circle-notch fa-spin text-blue-500 text-2xl"></i>
@@ -1099,7 +1099,7 @@
       <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center mx-auto mb-4">
         <i class="fa-solid fa-circle-xmark text-red-500 text-2xl"></i>
       </div>
-      <p class="text-sm font-semibold text-red-700 dark:text-red-300 mb-2">Error al generar QR</p>
+      <p class="text-sm font-semibold text-red-700 dark:text-red-300 mb-2">No se pudo cobrar con QR</p>
       <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">{{ mpQrError }}</p>
       <BaseButton variant="secondary" @click="mpQrModal = false">Cerrar</BaseButton>
     </div>
@@ -1156,12 +1156,17 @@
         <p class="text-xs text-slate-500 dark:text-slate-400">Esperando pago...</p>
       </div>
 
+      <p v-if="mpQrData.cuenta_prueba" class="mt-3 text-xs font-semibold text-amber-700 dark:text-amber-300">
+        Cuenta de prueba de MercadoPago: un cliente real ve el importe, pero no puede pagar. Cargá el Access Token de producción en Ajustes.
+      </p>
+      <p v-if="mpQrData.mensaje" class="mt-3 text-xs font-semibold text-red-600 dark:text-red-300">{{ mpQrData.mensaje }}</p>
+
       <BaseButton variant="secondary" class="mt-4" @click="cancelMpQr">Cancelar</BaseButton>
     </div>
   </BaseModal>
 
   <!-- MercadoPago POS (Smart Point) Modal -->
-  <BaseModal v-model="mpPosModal" title="Cobro con Smart Point" size="md" :close-on-esc="false" :close-on-backdrop="false">
+  <BaseModal :model-value="mpPosModal" title="Cobro con Smart Point" size="md" :close-on-esc="false" :close-on-backdrop="false" @update:model-value="cancelMpPos">
     <div v-if="mpPosLoading" class="text-center py-8">
       <div class="w-16 h-16 rounded-2xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center mx-auto mb-4">
         <i class="fa-solid fa-circle-notch fa-spin text-blue-500 text-2xl"></i>
@@ -1202,6 +1207,8 @@
         <div class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></div>
         <p class="text-xs text-slate-500 dark:text-slate-400">Esperando pago...</p>
       </div>
+
+      <p v-if="mpPosData.mensaje" class="mt-3 text-xs font-semibold text-red-600 dark:text-red-300">{{ mpPosData.mensaje }}</p>
 
       <BaseButton variant="secondary" class="mt-4" @click="cancelMpPos">Cancelar</BaseButton>
     </div>
@@ -1341,6 +1348,7 @@ import { useToastStore } from '@/stores/toasts'
 import { useProductosStore } from '@/stores/productos'
 import { formatCurrency as fc, formatTimeShort, fechaLocalAR } from '@/composables/useUtils'
 import { MEDIOS_CUENTA } from '@/composables/cajaCuentas'
+import QRCode from 'qrcode'
 import api from '@/services/api'
 import { useCajaStore } from '@/stores/caja'
 import { useCarritoStore } from '@/stores/carrito'
@@ -1890,6 +1898,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (mpPollingInterval.value) clearInterval(mpPollingInterval.value)
+  if (mpPosPollingInterval.value) clearInterval(mpPosPollingInterval.value)
 })
 
 async function fetchPOSStats() {
@@ -2746,8 +2755,9 @@ async function confirmarVenta() {
       if (cart.medio_pago === 'mercadopago_qr') {
         confirmando.value = false
         const montoQr = cart.total
+        const descuentoQr = Number(cart.descuento) || 0
         vaciarCarrito()
-        await iniciarPagoMpQr(ventaId, ventaNumero, montoQr)
+        await iniciarPagoMpQr(ventaId, ventaNumero, montoQr, descuentoQr)
         nextTick(() => barcodeInput.value?.focus())
         return
       }
@@ -2755,8 +2765,9 @@ async function confirmarVenta() {
       if (cart.medio_pago === 'mercadopago_pos') {
         confirmando.value = false
         const montoQr = cart.total
+        const descuentoQr = Number(cart.descuento) || 0
         vaciarCarrito()
-        await iniciarPagoMpPos(ventaId, ventaNumero, montoQr)
+        await iniciarPagoMpPos(ventaId, ventaNumero, montoQr, descuentoQr)
         nextTick(() => barcodeInput.value?.focus())
         return
       }
@@ -3004,12 +3015,31 @@ async function loadSaleForEditing(ventaId) {
 }
 
 // MercadoPago QR functions
-function generarQrImageUrl(qrData, size = 300) {
-  if (!qrData) return null
-  return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(qrData)}`
+async function generarQrImageUrl(qrData) {
+  return qrData ? QRCode.toDataURL(qrData, { width: 480, margin: 1 }) : null
 }
 
-async function iniciarPagoMpQr(ventaId, ventaNumero, monto) {
+// Consulta el cobro en MercadoPago; el servidor confirma la venta si ya se pagó.
+async function consultarCobroMp(ventaId, datos, error) {
+  const orden = await api.get(`/api/pagos/mercadopago/venta/${ventaId}`)
+  if (datos.value) datos.value.mensaje = orden.mensaje || ''
+  if (orden.estado !== 'created' && !orden.cobrada) error.value = orden.mensaje || 'El cobro ya no está vigente.'
+  return orden
+}
+
+async function cancelarCobroMp(ventaId) {
+  try {
+    const orden = await api.post(`/api/pagos/mercadopago/venta/${ventaId}/cancelar`, {})
+    if (!orden.cobrada) return 'cancelada'
+    toast.warning(orden.registrada ? 'El cliente ya había pagado: la venta quedó registrada.' : orden.mensaje)
+    return orden.registrada ? 'pagada' : 'pendiente'
+  } catch (e) {
+    toast.error(e.message || 'No se pudo cancelar el cobro')
+    return 'pendiente'
+  }
+}
+
+async function iniciarPagoMpQr(ventaId, ventaNumero, monto, descuento = 0) {
   mpQrLoading.value = true
   mpQrError.value = ''
   mpQrData.value = null
@@ -3020,15 +3050,16 @@ async function iniciarPagoMpQr(ventaId, ventaNumero, monto) {
   try {
     const resp = await api.post('/api/pagos/mercadopago/crear-orden', {
       venta_id: ventaId,
-      descripcion: `Venta ${ventaNumero}`
+      descuento
     })
     if (resp && resp.success) {
       const qrData = resp.qr_data
       mpQrData.value = {
         order_id: resp.order_id,
         qr_data: qrData,
-        qr_image_url: generarQrImageUrl(qrData),
-        monto: monto,
+        qr_image_url: await generarQrImageUrl(qrData),
+        cuenta_prueba: resp.cuenta_prueba,
+        monto: resp.monto ?? monto,
         venta_numero: ventaNumero
       }
       mpOrderId.value = resp.order_id
@@ -3049,9 +3080,12 @@ function startMpPolling(ventaId, orderId) {
   }
   mpPollingInterval.value = setInterval(async () => {
     try {
-      const resp = await api.get(`/api/ventas/${ventaId}`)
-      const venta = resp?.data || resp
-      if (venta && venta.estado === 'confirmada') {
+      const orden = await consultarCobroMp(ventaId, mpQrData, mpQrError)
+      if (mpQrError.value) {
+        clearInterval(mpPollingInterval.value)
+        mpPollingInterval.value = null
+      }
+      if (orden.registrada && mpPollingInterval.value) {
         clearInterval(mpPollingInterval.value)
         mpPollingInterval.value = null
         mpQrModal.value = false
@@ -3118,7 +3152,15 @@ async function onMpPagoConfirmado(ventaId, orderId) {
   }
 }
 
-function cancelMpQr() {
+async function cancelMpQr() {
+  if (mpQrLoading.value) return
+  if (mpQrError.value) {
+    mpQrModal.value = false
+    return
+  }
+  const ventaId = mpVentaId.value
+  const resultado = await cancelarCobroMp(ventaId)
+  if (resultado === 'pendiente' || mpVentaId.value !== ventaId || !mpQrModal.value) return
   if (mpPollingInterval.value) {
     clearInterval(mpPollingInterval.value)
     mpPollingInterval.value = null
@@ -3127,7 +3169,8 @@ function cancelMpQr() {
   mpQrData.value = null
   mpVentaId.value = null
   mpOrderId.value = null
-  toast.info('Cobro con QR cancelado')
+  if (resultado === 'pagada') fetchRecentTransactions()
+  else toast.info('Cobro con QR cancelado')
 }
 
 // QR interoperable BCRA functions
@@ -3238,7 +3281,7 @@ function cancelQi() {
 }
 
 // Smart Point (POS MP) functions
-async function iniciarPagoMpPos(ventaId, ventaNumero, monto) {
+async function iniciarPagoMpPos(ventaId, ventaNumero, monto, descuento = 0) {
   mpPosLoading.value = true
   mpPosError.value = ''
   mpPosData.value = null
@@ -3249,13 +3292,13 @@ async function iniciarPagoMpPos(ventaId, ventaNumero, monto) {
   try {
     const resp = await api.post('/api/pagos/mercadopago/crear-orden-pos', {
       venta_id: ventaId,
-      descripcion: `Venta ${ventaNumero}`
+      descuento
     })
     if (resp && resp.success) {
       mpPosData.value = {
         order_id: resp.order_id,
         status: resp.status,
-        monto: monto,
+        monto: resp.monto ?? monto,
         venta_numero: ventaNumero
       }
       mpPosOrderId.value = resp.order_id
@@ -3276,9 +3319,12 @@ function startMpPosPolling(ventaId, orderId) {
   }
   mpPosPollingInterval.value = setInterval(async () => {
     try {
-      const resp = await api.get(`/api/ventas/${ventaId}`)
-      const venta = resp?.data || resp
-      if (venta && venta.estado === 'confirmada') {
+      const orden = await consultarCobroMp(ventaId, mpPosData, mpPosError)
+      if (mpPosError.value) {
+        clearInterval(mpPosPollingInterval.value)
+        mpPosPollingInterval.value = null
+      }
+      if (orden.registrada && mpPosPollingInterval.value) {
         clearInterval(mpPosPollingInterval.value)
         mpPosPollingInterval.value = null
         mpPosModal.value = false
@@ -3345,7 +3391,15 @@ async function onMpPosPagoConfirmado(ventaId, orderId) {
   }
 }
 
-function cancelMpPos() {
+async function cancelMpPos() {
+  if (mpPosLoading.value) return
+  if (mpPosError.value) {
+    mpPosModal.value = false
+    return
+  }
+  const ventaId = mpPosVentaId.value
+  const resultado = await cancelarCobroMp(ventaId)
+  if (resultado === 'pendiente' || mpPosVentaId.value !== ventaId || !mpPosModal.value) return
   if (mpPosPollingInterval.value) {
     clearInterval(mpPosPollingInterval.value)
     mpPosPollingInterval.value = null
@@ -3354,7 +3408,8 @@ function cancelMpPos() {
   mpPosData.value = null
   mpPosVentaId.value = null
   mpPosOrderId.value = null
-  toast.info('Cobro con POS cancelado')
+  if (resultado === 'pagada') fetchRecentTransactions()
+  else toast.info('Cobro con POS cancelado')
 }
 </script>
 

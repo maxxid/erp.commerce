@@ -24,6 +24,7 @@ from app.models.licencia import Licencia
 from app.models.oferta import Oferta
 from app.models.factura_electronica import FacturaElectronica
 from app.models.recarga import Recarga
+from app.models.orden_mp import OrdenMercadoPago
 from app.models.notificacion import Notificacion, NotificacionLeida
 
 __all__ = [
@@ -51,6 +52,7 @@ __all__ = [
     "Oferta",
     "FacturaElectronica",
     "Recarga",
+    "OrdenMercadoPago",
     "Notificacion",
     "NotificacionLeida",
 ]

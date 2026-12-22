@@ -388,7 +388,7 @@ async function iniciarQr() {
     mpVentaId = ventaId
     const resp = await api.post('/api/pagos/mercadopago/crear-orden', {
       venta_id: ventaId,
-      descripcion: `Venta ${ventaId}`
+      descuento: Number(cart.descuento) || 0
     })
     if (resp && resp.success) {
       const qrDataUrl = resp.qr_data ? await QRCode.toDataURL(resp.qr_data, { width: 480, margin: 2 }) : ''
@@ -396,9 +396,9 @@ async function iniciarQr() {
         tipo: 'dinamico',
         image_url: qrDataUrl,
         order_id: resp.order_id,
-        monto: cart.total
+        monto: resp.monto ?? cart.total,
+        cuenta_prueba: resp.cuenta_prueba
       }
-      vaciarCarrito()
       startMpPolling(ventaId)
     } else {
       mpError.value = resp?.detail || 'Error al crear la orden de pago'
@@ -407,9 +407,6 @@ async function iniciarQr() {
   } catch (e) {
     mpError.value = e.message || 'Error al crear la orden'
     mpData.value = null
-    if (mpVentaId) {
-      cancelarVentaPendiente(mpVentaId)
-    }
   } finally {
     mpLoading.value = false
   }
@@ -419,36 +416,31 @@ function startMpPolling(ventaId) {
   if (mpPollingTimer.value) clearInterval(mpPollingTimer.value)
   mpPollingTimer.value = setInterval(async () => {
     try {
-      const resp = await api.get(`/api/ventas/${ventaId}`)
-      const venta = resp?.data || resp
-      if (venta && venta.estado === 'confirmada') {
-        clearInterval(mpPollingTimer.value)
-        mpPollingTimer.value = null
-        mpModalOpen.value = false
-        mpData.value = null
-        toast.success(`Pago confirmado. Venta ${venta.numero} completada.`)
-        showTicket.value = true
-        lastTicket.value = { ...venta }
-        setTimeout(() => { showTicket.value = false }, 6000)
-        productosStore.refreshProductos()
-        cajaStore.fetchEstado()
-      }
+      const orden = await api.get(`/api/pagos/mercadopago/venta/${ventaId}`)
+      if (mpPollingTimer.value) await aplicarOrdenMp(ventaId, orden)
     } catch {
       // polling sigue
     }
   }, 3000)
 }
 
-async function cancelarVentaPendiente(ventaId) {
-  try {
-    await api.put(`/api/ventas/${ventaId}/confirmar`, {
-      medio_pago: 'efectivo',
-      efectivo_pagado: 0,
-      descuento: 0
-    })
-    toast.warning('Orden MP cancelada. La venta quedó anotada como efectivo.')
-  } catch {
-    toast.warning('Error conectando. Revisá más tarde en Ventas.')
+async function aplicarOrdenMp(ventaId, orden) {
+  mpError.value = orden.mensaje || ''
+  if (orden.registrada) {
+    clearPolling()
+    mpModalOpen.value = false
+    mpData.value = null
+    vaciarCarrito()
+    const venta = await api.get(`/api/ventas/${ventaId}`)
+    toast.success(`Pago confirmado. Venta ${venta.numero} completada.`)
+    showTicket.value = true
+    lastTicket.value = { ...venta }
+    setTimeout(() => { showTicket.value = false }, 6000)
+    productosStore.refreshProductos()
+    cajaStore.fetchEstado()
+  } else if (orden.estado !== 'created' && !orden.cobrada) {
+    clearPolling()
+    mpData.value = null
   }
 }
 
@@ -459,9 +451,22 @@ function clearPolling() {
   }
 }
 
-function cerrarModalMp() {
-  if (mpData.value?.tipo === 'dinamico' && mpVentaId && mpPollingTimer.value) {
-    toast.info('Saliendo del QR. Vendé de nuevo con la modalidad que prefieras.')
+async function cerrarModalMp() {
+  if (mpLoading.value) return
+  if (mpPollingTimer.value) {
+    let orden
+    try {
+      orden = await api.post(`/api/pagos/mercadopago/venta/${mpVentaId}/cancelar`, {})
+    } catch (e) {
+      mpError.value = `${e.message || 'Sin conexión.'} El cliente todavía puede pagarlo.`
+      return
+    }
+    if (orden.cobrada) {
+      await aplicarOrdenMp(mpVentaId, orden)
+      return
+    }
+    clearPolling()
+    toast.info('Cobro con QR cancelado')
   }
   mpModalOpen.value = false
   mpData.value = null
@@ -978,16 +983,17 @@ function logout() {
     </BaseModal>
 
     <!-- Modal QR MercadoPago -->
-    <BaseModal v-model="mpModalOpen" title="Pago con QR" :close-on-esc="false">
+    <BaseModal :model-value="mpModalOpen" title="Pago con QR" :close-on-esc="false" :close-on-backdrop="false" @update:model-value="cerrarModalMp">
       <div class="flex flex-col items-center gap-3 py-2">
         <div v-if="mpLoading" class="py-8 text-slate-400"><i class="fa-solid fa-circle-notch animate-spin text-3xl"></i></div>
         <template v-if="mpData">
           <img :src="mpData.image_url" alt="QR" class="w-56 h-56 rounded-xl bg-white p-2 object-contain" />
           <div class="text-center text-sm text-slate-600 dark:text-slate-300">{{ mpData.monto ? `Monto: ${fc(mpData.monto)}` : '' }}</div>
           <div class="text-xs text-slate-500 text-center">El cliente escanea este QR y abona. La venta se cierra sola al confirmar el pago.</div>
+          <div v-if="mpData.cuenta_prueba" class="text-xs font-semibold text-amber-700 dark:text-amber-300 text-center">Cuenta de prueba de MercadoPago: un cliente real ve el importe, pero no puede pagar. Cargá el Access Token de producción en Ajustes.</div>
         </template>
         <div v-if="mpError" class="text-red-500 text-sm text-center">{{ mpError }}</div>
-        <BaseButton v-if="mpError" variant="secondary" block @click="mpModalOpen = false">Cerrar</BaseButton>
+        <BaseButton v-if="mpData || mpError" variant="secondary" block @click="cerrarModalMp">{{ mpData ? 'Cancelar cobro' : 'Cerrar' }}</BaseButton>
       </div>
     </BaseModal>
 

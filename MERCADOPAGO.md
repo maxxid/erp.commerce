@@ -2,17 +2,13 @@
 
 > **Instrucción para el Agente:** Referencia de setup, flujo y troubleshooting de MercadoPago QR. Leer solo si la tarea toca pagos MP, webhooks o configuración de sucursal/caja. No leer por defecto.
 
-## Estado Actual (Jul 2026)
+## Estado actual (dic 2026)
 
-**Funcionando:**
-- Creación de orden QR dinámico ✅
-- Webhook recibe notificaciones ✅
-- Confirmación de venta vía webhook ✅
-- Frontend polling para detectar pago ✅
-
-**Pendiente:**
-- Modo híbrido (QR fijo + dinámico)
-- Validación de firma webhook (NO disponible para QR Code según docs)
+- Órdenes QR (dinámica e híbrida) y terminal Point por `v1/orders`, guardadas en `ordenes_mercadopago`.
+- La venta se confirma **sólo** si MP informa la orden como `processed`. El webhook y la pantalla nada más disparan esa consulta.
+- Cancelar en pantalla cancela la orden en MP.
+- Ajustes → MercadoPago → **Revisar conexión** muestra tipo de cuenta, caja, modo QR y últimos cobros.
+- **Falta:** probar con un pago real y con una terminal Point.
 
 ---
 
@@ -36,7 +32,7 @@ Clave:   qatest7
 
 ```sql
 mercadopago_enabled=true
-mercadopago_access_token=APP_USR-...  (sandbox = APP_USR-, prod = APP_PROD-)
+mercadopago_access_token=APP_USR-...  (prueba y producción empiezan igual: APP_USR-)
 mercadopago_user_id=3517052704
 mercadopago_store_id=84383614
 mercadopago_external_store_id=SUC0001
@@ -44,25 +40,17 @@ mercadopago_external_pos_id=CAJA001
 mercadopago_pos_id_qr= (se completa al crear caja)
 mercadopago_mode=sandbox
 mercadopago_qr_fijo_modo=dinamico (o hibrido)
-mercadopago_webhook_secret= (opcional para QR Code)
+mercadopago_webhook_secret= (recomendado)
+mercadopago_pos_id_smart= (terminal Point: MODELO__SERIE)
 ```
 
 ---
 
-## IMPORTANTE: Webhooks para QR Code
+## Webhook
 
-**Según documentación oficial de MercadoPago:**
-
-> "QR Code notifications cannot be verified using the secret signature. Therefore, you should proceed directly to the Simulate receiving notifications step."
-
-**Fuentes:**
-- `https://www.mercadopago.com.ar/developers/es/docs/qr-code/notifications`
-- `https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks`
-
-**Esto significa:**
-- NO se puede validar la firma del webhook para QR Code
-- El webhook llega sin header `X-Signature` o con firma no verificable
-- Hay que procesar el webhook directamente usando `external_reference`
+- Evento a activar en el panel: **Order (Mercado Pago)**. Responde 503 si no pudo registrar el pago, para que MP reintente.
+- La firma `x-signature` se valida si hay `mercadopago_webhook_secret` (la documentación actual de QR la admite). Sin clave también es seguro: el contenido del aviso no se usa.
+- Sin webhook el cobro igual se registra mientras la pantalla de cobro esté abierta.
 
 ---
 
@@ -72,6 +60,10 @@ mercadopago_webhook_secret= (opcional para QR Code)
 |--------|----------|-------------|
 | POST | `/api/pagos/mercadopago/crear-orden` | Crea orden QR |
 | GET | `/api/pagos/mercadopago/orden/{order_id}` | Consulta estado de orden |
+| GET | `/api/pagos/mercadopago/venta/{venta_id}` | Consulta el cobro y registra la venta si se pagó |
+| POST | `/api/pagos/mercadopago/venta/{venta_id}/cancelar` | Cancela el cobro en MP |
+| POST | `/api/pagos/mercadopago/crear-orden-pos` | Envía el cobro a la terminal Point |
+| GET | `/api/pagos/mercadopago/diagnostico` | Revisa la configuración (admin) |
 | POST | `/api/pagos/mercadopago/crear-sucursal` | Crea sucursal en MP |
 | POST | `/api/pagos/mercadopago/crear-caja` | Crea caja/POS en MP |
 | POST | `/api/pagos/mercadopago/webhook` | Recibe webhooks de MP |
@@ -80,60 +72,24 @@ mercadopago_webhook_secret= (opcional para QR Code)
 
 ## Flujo de un pago QR
 
-1. Cajero crea venta en POS
-2. Se llama `/crear-orden` con `external_reference=venta_{id}`
-3. MP devuelve `order_id` y `qr_data`
-4. Se muestra QR en pantalla
-5. Cliente paga con app de MP
-6. MP envía webhook a `/webhook` con:
-   - `action: "order.processed"`
-   - `data.external_reference: "venta_{id}"`
-   - `data.id: order_id`
-7. Backend confirma la venta automáticamente
+1. La pantalla crea la venta y llama a `crear-orden` (`venta_id`, `descuento`).
+2. El backend cancela órdenes abiertas de esa venta y crea otra con referencia única `venta_{id}_{sufijo}` y montos con dos decimales.
+3. En modo híbrido la orden llega también al QR impreso de la caja.
+4. La pantalla consulta `GET /mercadopago/venta/{id}` cada 3 s; el webhook dispara lo mismo.
+5. Si MP dice `processed`, se confirma la venta una sola vez. Con la caja cerrada queda pendiente y se reintenta.
 
----
-
-## Webhook - Datos que llegan
-
-**URL Query Params:**
-- `data.id` - ID de la orden
-- `data.external_reference` - `venta_{id}`
-- `type` - `order` o `payment`
-
-**Body JSON:**
-```json
-{
-  "action": "order.processed",
-  "type": "order",
-  "data": {
-    "external_reference": "venta_101",
-    "id": "ORD01K..."
-  }
-}
-```
+`ordenes_mercadopago.registro`: `registrada`, `conflicto` (la venta ya no estaba pendiente) o `fallo` (se cortó a mitad de registro; no se reintenta para no duplicar stock).
 
 ---
 
 ## Troubleshooting
 
-### Error 404 al consultar orden
-- El `order_id` puede ser de testing y no existir en MP
-- **Solución**: Usar `external_reference` para confirmar directamente
-
-### Webhook llega pero no procesa
-- Verificar que `external_reference` empiece con `venta_`
-- Ver logs: `sudo journalctl -u erp-comercio -n 100 | grep -i webhook`
-
-### Webhook con 404 al consultar orden
-- Si el log muestra `MP API error: 404 - resource not found` cuando llegas webhooks, puede ser porque:
-  - La simulación de MP no incluye `external_reference` válido
-  - El `order_id` de test no existe en la API de MP
-- **Fix aplicado**: Si el webhook no tiene `external_reference` válido, se ignora silenciosamente
-- Esto es normal en simulaciones - los webhooks reales con pago incluyen el `external_reference`
-
-### Polling da 400
-- El order_id puede haber expirado (15 min)
-- Ver logs de error: `sudo journalctl -u erp-comercio -n 50 | grep -i error`
+| Síntoma | Causa | Qué hacer |
+|---|---|---|
+| El QR fijo dice "se está preparando la venta" | Modo Dinámico, o el QR impreso es de otra caja | Modo Híbrido y usar el QR de la caja configurada |
+| El QR muestra importe y venta, pero al pagar da error | Vendedor de prueba con comprador real (o al revés), o se paga con la misma cuenta que cobra | Revisar conexión; Access Token de producción, y volver a crear sucursal y caja con esa cuenta |
+| "El pago entró, pero falta registrar la venta" | Caja cerrada | Abrir la caja: se registra solo |
+| Falta el ID de la terminal Point | `mercadopago_pos_id_smart` sin el formato `MODELO__SERIE` | Copiarlo de la etiqueta de la terminal |
 
 ---
 
@@ -152,10 +108,6 @@ sudo systemctl restart erp-comercio
 # Ver config MP en DB
 sudo sqlite3 /data/erp/erp_comercio.db "SELECT * FROM configuraciones WHERE clave LIKE 'mercadopago%'"
 
-# Test webhook manualmente
-curl -X POST https://erp.imprenta.store/api/pagos/mercadopago/webhook \
-  -H "Content-Type: application/json" \
-  -d '{"action":"order.processed","data":{"external_reference":"venta_101","id":"ORDTEST"}}'
 ```
 
 ---

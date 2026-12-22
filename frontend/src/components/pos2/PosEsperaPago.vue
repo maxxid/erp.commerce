@@ -35,9 +35,13 @@ const fijoEsImagen = computed(() => /^(data:image|https?:)/.test(qrFijo.value))
             ? 'El cliente paga con cualquier billetera. Confirmá cuando veas la plata acreditada.'
             : espera.medio === 'mercadopago_pos' ? 'La orden ya está en el dispositivo. El cliente elige cómo pagar.' : 'El cliente lo escanea con la app de Mercado Pago.' }}
         </p>
+        <p v-if="espera.cuentaPrueba" role="alert" class="px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-sm text-amber-900 dark:text-amber-200">
+          Cuenta de prueba de Mercado Pago: un cliente real ve el importe, pero no puede pagar. Cargá el Access Token de producción en Ajustes.
+        </p>
         <p v-if="!esTransferencia" class="text-sm font-semibold" role="status">
           <span class="inline-block w-2 h-2 mr-2 rounded-full bg-amber-500 animate-pulse"></span>{{ espera.estado === 'confirmando' ? 'Verificando si ya pagó…' : 'Esperando el pago' }}
         </p>
+        <p v-if="qrFijo && espera.medio === 'mercadopago_qr'" class="text-sm text-slate-500 dark:text-slate-400">También puede escanear el QR impreso de la caja.</p>
         <div v-if="qrFijo && espera.medio === 'mercadopago_qr'">
           <button type="button" class="h-11 text-sm font-semibold text-slate-500" @click="verFijo = !verFijo">{{ verFijo ? 'Ocultar' : 'Usar' }} el QR fijo</button>
           <img v-if="verFijo && fijoEsImagen" :src="qrFijo" alt="QR fijo" class="mx-auto w-40 bg-white p-2 rounded-xl">

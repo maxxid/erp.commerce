@@ -457,6 +457,8 @@ const creandoStore = ref(false)
 const creandoCaja = ref(false)
 const storeCreado = ref(false)
 const cajaCreada = ref(false)
+const mpDiagnostico = ref(null)
+const mpDiagnosticando = ref(false)
 const mpStoreId = ref('')
 const mpCajaId = ref('')
 const qrFijoUrl = ref('')
@@ -793,6 +795,17 @@ async function restaurarDefaultsDenominaciones() {
     toast.error('Error al restaurar las denominaciones')
   }
   guardandoDenoms.value = false
+}
+
+async function diagnosticarMp() {
+  mpDiagnosticando.value = true
+  try {
+    mpDiagnostico.value = await api.get('/api/pagos/mercadopago/diagnostico')
+  } catch (e) {
+    mpDiagnostico.value = null
+    toast.error(e.message || 'No se pudo revisar la conexión')
+  }
+  mpDiagnosticando.value = false
 }
 
 async function crearSucursalMp() {
@@ -1652,7 +1665,7 @@ onMounted(async () => {
           <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded p-3">
             <p class="text-xs text-amber-700 dark:text-amber-300">
               <i class="fa-solid fa-triangle-exclamation mr-1"></i>
-              <strong>Modo Híbrido:</strong> El QR fijo se obtiene al crear la caja (arriba). Imprimilo y pegalo en el mostrador. El QR dinámico se muestra en pantalla al cobrar.
+              <strong>Modo Híbrido:</strong> Al tocar Cobrar, el importe llega al QR de la pantalla y también al QR impreso de esta caja. El cliente paga con cualquiera de los dos. Una caja cobra de a una venta por vez.
             </p>
           </div>
           <div v-if="qrFijoUrl" class="bg-white dark:bg-slate-900 rounded p-3 inline-block">
@@ -1662,7 +1675,7 @@ onMounted(async () => {
           <BaseInput v-model="config.mercadopago_qr_fijo_url" label="QR Fijo (URL)" type="textarea" placeholder="Se completa automáticamente o pegá otra URL" hint="URL de la imagen del QR fijo" />
         </div>
 
-        <BaseInput v-model="config.mercadopago_pos_id_smart" label="POS ID (Smart Point)" placeholder="Para cobrar con dispositivo físico" hint="ID del Smart Point en MercadoPago" />
+        <BaseInput v-model="config.mercadopago_pos_id_smart" label="ID de la terminal Point" placeholder="NEWLAND_N950__N950NCB801293324" hint="Modelo + __ + número de serie. La terminal tiene que estar en modo PDV (integrado)" />
 
         <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
           <p class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
@@ -1674,7 +1687,7 @@ onMounted(async () => {
               label="Webhook Secret"
               type="password"
               placeholder="Clave secreta de MP para validar webhooks"
-              hint="Opcional. Encontrás esta clave en el portal de MP Developer > Webhooks"
+              hint="Recomendado. Está en el portal de MP Developer > Webhooks. Si no coincide, los avisos se rechazan"
               class="flex-1"
             />
             <button
@@ -1693,7 +1706,23 @@ onMounted(async () => {
           <BaseButton variant="primary" :loading="saving" @click="saveConfig(MP_KEYS)">
             <i class="fa-solid fa-floppy-disk"></i> Guardar
           </BaseButton>
-          <p class="text-[11px] text-slate-400">Los cambios se aplican inmediatamente</p>
+          <BaseButton variant="secondary" :loading="mpDiagnosticando" @click="diagnosticarMp">
+            <i class="fa-solid fa-stethoscope"></i> Revisar conexión
+          </BaseButton>
+          <p class="text-[11px] text-slate-400">Guardá antes de revisar</p>
+        </div>
+
+        <div v-if="mpDiagnostico" class="border border-slate-200 dark:border-slate-700 rounded-lg p-3 space-y-3" role="status">
+          <div v-for="p in mpDiagnostico.puntos" :key="p.titulo" class="flex gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <i :class="['fa-solid mt-0.5', { ok: 'fa-circle-check text-emerald-600', aviso: 'fa-triangle-exclamation text-amber-500', error: 'fa-circle-xmark text-red-600' }[p.estado]]"></i>
+            <p><strong>{{ p.titulo }}:</strong> {{ p.detalle }}</p>
+          </div>
+          <div v-if="mpDiagnostico.ordenes.length" class="pt-2 border-t border-slate-200 dark:border-slate-700">
+            <p class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Últimos cobros según MercadoPago</p>
+            <p v-for="o in mpDiagnostico.ordenes" :key="o.order_id" class="text-xs text-slate-500 dark:text-slate-400">
+              {{ o.venta_numero }} · ${{ o.monto }} · {{ o.estado }}{{ o.detalle ? ` (${o.detalle})` : '' }} {{ o.mensaje }}
+            </p>
+          </div>
         </div>
       </div>
     </BaseCard>

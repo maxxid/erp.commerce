@@ -43,7 +43,7 @@ export function useCobroVenta({ venta, feedback, asegurarCaja }) {
   const procesando = ref(false)
   const error = ref('')
   const resultado = ref(null)
-  const espera = reactive({ estado: null, medio: '', ventaId: null, numero: '', monto: 0, qr: '', error: '' })
+  const espera = reactive({ estado: null, medio: '', ventaId: null, numero: '', monto: 0, qr: '', error: '', cuentaPrueba: false })
   let carritoEnEspera = null
   let timer = null
 
@@ -101,9 +101,6 @@ export function useCobroVenta({ venta, feedback, asegurarCaja }) {
     if (falta.value > 0) return 'El efectivo recibido no alcanza para cubrir el total.'
     if (parteEfectivo.value >= c.total && admiteMixto.value) return 'Si paga todo en efectivo, elegí Efectivo como medio de pago.'
     if (c.medio_pago === 'cta_corriente' && !c.cliente_id) return 'Elegí el cliente al que se le carga la cuenta corriente.'
-    if (esMercadoPago(c.medio_pago) && aNumero(c.descuento) > 0) {
-      return 'Mercado Pago cobra el total sin descuento. Quitá el descuento o elegí otro medio.'
-    }
     return ''
   }
 
@@ -289,18 +286,19 @@ export function useCobroVenta({ venta, feedback, asegurarCaja }) {
     carritoEnEspera = c
     Object.assign(espera, {
       estado: 'generando', medio, ventaId: registrada.id, numero: registrada.numero,
-      monto: medio === 'qr_interop' ? resto.value : c.total, qr: '', error: '',
+      monto: medio === 'qr_interop' ? resto.value : c.total, qr: '', error: '', cuentaPrueba: false,
     })
     try {
       const resp = await api.post(
         ORDEN_MP[medio] || '/api/pagos/interoperable/crear-orden',
         medio === 'qr_interop'
           ? { venta_id: registrada.id, monto: espera.monto }
-          : { venta_id: registrada.id, descripcion: `Venta ${registrada.numero}` }
+          : { venta_id: registrada.id, descuento: aNumero(c.descuento) }
       )
       if (!resp?.success) throw new Error(resp?.detail || 'No se pudo generar la orden de pago.')
       if (espera.ventaId !== registrada.id) return
       espera.monto = resp.monto ?? espera.monto
+      espera.cuentaPrueba = Boolean(resp.cuenta_prueba)
       if (resp.qr_data) espera.qr = await QRCode.toDataURL(resp.qr_data, { width: 640, margin: 1 })
       espera.estado = 'listo'
       if (esMercadoPago(medio)) programarConsulta()
@@ -314,13 +312,24 @@ export function useCobroVenta({ venta, feedback, asegurarCaja }) {
     clearTimeout(timer)
     timer = null
     carritoEnEspera = null
-    Object.assign(espera, { estado: null, medio: '', ventaId: null, numero: '', monto: 0, qr: '', error: '' })
+    Object.assign(espera, { estado: null, medio: '', ventaId: null, numero: '', monto: 0, qr: '', error: '', cuentaPrueba: false })
   }
 
   async function verificarPago() {
     const id = espera.ventaId
     const c = carritoEnEspera
     if (!id || !c) return false
+    const orden = await api.get(`/api/pagos/mercadopago/venta/${id}`).catch(() => null)
+    return aplicarOrden(orden, id, c)
+  }
+
+  async function aplicarOrden(orden, id, c) {
+    if (!orden || espera.ventaId !== id) return false
+    espera.error = orden.mensaje || ''
+    if (!orden.registrada) {
+      if (orden.estado !== 'created' && !orden.cobrada) espera.estado = 'error'
+      return false
+    }
     const v = await api.get(`/api/ventas/${id}`).catch(() => null)
     if (v?.estado !== 'confirmada' || espera.ventaId !== id) return false
     const { medio } = espera
@@ -359,8 +368,23 @@ export function useCobroVenta({ venta, feedback, asegurarCaja }) {
     const conMercadoPago = esMercadoPago(espera.medio)
     if (conMercadoPago && espera.estado === 'listo') {
       clearTimeout(timer)
+      const id = espera.ventaId
       espera.estado = 'confirmando'
-      if (await verificarPago()) return
+      let orden
+      try {
+        orden = await api.post(`/api/pagos/mercadopago/venta/${id}/cancelar`, {})
+      } catch (e) {
+        espera.estado = 'listo'
+        espera.error = `${e.message || 'Sin conexión.'} El cliente todavía puede pagarlo.`
+        programarConsulta()
+        return
+      }
+      if (await aplicarOrden(orden, id, c)) return
+      if (orden.cobrada) {
+        espera.estado = 'listo'
+        programarConsulta()
+        return
+      }
     }
     if (conMercadoPago && c?._venta_en_curso) c._venta_en_curso.conOrden = true
     limpiarEspera()

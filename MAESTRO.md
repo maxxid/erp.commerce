@@ -430,7 +430,7 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 **Cobro:**
 - El carrito se vacía **recién cuando el pago quedó confirmado**. Si el servidor rechaza la venta o se cancela el QR, sigue armado.
 - Si se corta la red al confirmar, el reintento primero verifica esa venta: no se cobra dos veces.
-- Cta. corriente exige cliente. Mercado Pago (QR y POS) no admite descuento, porque el backend arma la orden por el subtotal.
+- Cta. corriente exige cliente. Mercado Pago (QR y POS) cobra el total con el descuento aplicado; la venta se confirma sólo cuando MP informa la orden pagada (ver `MERCADOPAGO.md`).
 - Después de cobrar, el medio de pago vuelve al primero habilitado.
 - Sin conexión, la venta va a la cola de siempre (`useOfflineSales`).
 
