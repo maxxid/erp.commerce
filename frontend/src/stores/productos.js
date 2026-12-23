@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api from '@/services/api'
-import { claveAmbiente } from '@/services/ambiente'
 
 // El catálogo entero guardado en el navegador, para poder seguir vendiendo si
 // se corta la internet. Es un solo JSON con la fecha y la versión con que se
@@ -12,7 +11,7 @@ import { claveAmbiente } from '@/services/ambiente'
 // ventas pendientes). Hoy el catálogo pesa ~0,41 MB con 567 productos y el
 // límite es ~5 MB compartido: si algún día deja de caber, la escritura falla y
 // acá se avisa en vez de perder datos en silencio.
-const CLAVE_CATALOGO = claveAmbiente('apex-catalogo-local')
+const CLAVE_CATALOGO = 'apex-catalogo-local'
 
 function leerSnapshot() {
   try { return JSON.parse(localStorage.getItem(CLAVE_CATALOGO)) || null } catch { return null }

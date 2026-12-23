@@ -852,7 +852,6 @@ import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
 import { useCajaStore } from '@/stores/caja'
 import api from '@/services/api'
-import { claveAmbiente } from '@/services/ambiente'
 import { formatCurrency as fc, formatDateShort, formatDateTime } from '@/composables/useUtils'
 import { useBarcodeScanner } from '@/composables/useBarcodeScanner'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -956,7 +955,7 @@ async function quickCreateProveedor() {
   }
 }
 
-const BORRADOR_KEY = claveAmbiente('compras_borrador_v1')
+const BORRADOR_KEY = 'compras_borrador_v1'
 const borradorInfo = ref(false)
 const borradorRestaurado = ref(false)
 const borradorHora = ref('')

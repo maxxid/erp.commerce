@@ -1,6 +1,5 @@
 import { ref } from 'vue'
 import api, { esErrorDeRed } from '@/services/api'
-import { claveAmbiente } from '@/services/ambiente'
 import { useCajaStore } from '@/stores/caja'
 
 // Apertura y cierre hechos sin conexión, para subirlos cuando vuelva la red.
@@ -13,7 +12,7 @@ import { useCajaStore } from '@/stores/caja'
 // Los movimientos sueltos (ingreso, egreso, extracción, pago a proveedor) no se
 // encolan: no hay forma de saber si ya se registraron, y duplicar plata es peor
 // que mostrar el error. Esos siguen avisando en rojo como hasta ahora.
-const CLAVE = claveAmbiente('apex-offline-caja')
+const CLAVE = 'apex-offline-caja'
 const OPERACIONES = ['/api/caja/apertura', '/api/caja/cierre-metodo', '/api/caja/cierre-total']
 
 const cola = ref([])

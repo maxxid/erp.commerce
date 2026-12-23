@@ -18,7 +18,6 @@ from typing import Optional
 from sqlalchemy.orm import Session as DbSession
 import urllib.request, urllib.error
 
-from app.ambientes import es_testing
 from app.models.factura_electronica import FacturaElectronica
 from app.models.venta import Venta
 from app.models.cliente import Cliente
@@ -469,9 +468,6 @@ def _emitir_factura_zeep(db: DbSession, fe: FacturaElectronica, venta: Venta, ti
 
 def emitir_factura(db: DbSession, venta: Venta, afip_cuit: str = None) -> FacturaElectronica:
     """Emite Factura Electrónica ante AFIP para una venta confirmada."""
-    # Las credenciales de AFIP pueden venir del entorno: borrarlas de la copia no alcanza.
-    if es_testing(db):
-        raise ValueError("En testing no se emiten facturas electrónicas")
     cliente = db.query(Cliente).filter(Cliente.id == venta.cliente_id).first() if venta.cliente_id else None
     cfg = _get_afip_config(db)
 

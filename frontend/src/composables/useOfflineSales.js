@@ -1,8 +1,7 @@
 import { ref } from 'vue'
 import api from '@/services/api'
-import { claveAmbiente } from '@/services/ambiente'
 
-const OFFLINE_SALES_KEY = claveAmbiente('apex-offline-sales')
+const OFFLINE_SALES_KEY = 'apex-offline-sales'
 const pendingSales = ref([])
 let cargado = false
 

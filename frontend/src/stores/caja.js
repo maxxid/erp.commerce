@@ -1,14 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api, { esErrorDeRed } from '@/services/api'
-import { claveAmbiente } from '@/services/ambiente'
 import { useCarritoStore } from '@/stores/carrito'
 
 // El estado de la caja tal como lo vio la última vez que pudo preguntarle al
 // servidor. Sin esto, refrescar la página sin internet dejaba "CAJA CERRADA"
 // y el POS no dejaba cobrar aunque la caja estuviera abierta en el negocio:
 // era la pieza que hacía imposible el día sin conexión.
-const CLAVE_ESTADO = claveAmbiente('apex-caja-estado')
+const CLAVE_ESTADO = 'apex-caja-estado'
 
 function leerEstado() {
   try { return JSON.parse(localStorage.getItem(CLAVE_ESTADO)) || null } catch { return null }

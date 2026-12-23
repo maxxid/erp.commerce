@@ -397,7 +397,7 @@ class TestElNavegadorLoGuarda:
     def test_se_guarda_con_una_clave_de_la_app(self):
         texto = self._store()
 
-        assert "const CLAVE_CATALOGO = claveAmbiente('apex-catalogo-local')" in texto
+        assert "const CLAVE_CATALOGO = 'apex-catalogo-local'" in texto
         assert "localStorage.setItem(CLAVE_CATALOGO" in texto
 
     def test_no_explota_si_el_navegador_no_deja_guardar(self):

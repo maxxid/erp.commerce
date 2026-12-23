@@ -1,7 +1,4 @@
-import { claveAmbiente, esTesting } from '@/services/ambiente'
-
 const API_BASE = ''
-const CLAVE_TOKEN = claveAmbiente('apex_token')
 
 // Sin timeout un fetch quedaba colgado para siempre (p. ej. al despertar
 // de sleep con la red caída) y la vista se quedaba en loading eterno.
@@ -16,20 +13,20 @@ function notifySessionExpired() {
 }
 
 function getToken() {
-  return localStorage.getItem(CLAVE_TOKEN)
+  return localStorage.getItem('apex_token')
 }
 
 function setToken(token) {
   sessionExpiredDispatched = false
-  localStorage.setItem(CLAVE_TOKEN, token)
+  localStorage.setItem('apex_token', token)
 }
 
 function clearToken() {
-  localStorage.removeItem(CLAVE_TOKEN)
+  localStorage.removeItem('apex_token')
 }
 
 function touchSync() {
-  try { localStorage.setItem(claveAmbiente('apex-last-sync'), String(Date.now())) } catch {}
+  try { localStorage.setItem('apex-last-sync', String(Date.now())) } catch {}
 }
 
 // Error de red (sin conexión o el servidor no contesta). Va con status 0 para
@@ -83,8 +80,6 @@ async function request(method, path, body = null, params = null, fetchOptions = 
   const headers = { 'Content-Type': 'application/json' }
   const token = getToken()
   if (token) headers['Authorization'] = `Bearer ${token}`
-  // El service worker lo usa para no mezclar su caché con la de producción.
-  if (esTesting) headers['X-Ambiente'] = 'testing'
 
   const options = { method, headers, ...fetchOptions }
   if (body && method !== 'GET') {

@@ -8,7 +8,6 @@ import { useCalculadoraStore } from '@/stores/calculadora'
 import { pageLoading } from '@/router'
 import router from '@/router'
 import api from '@/services/api'
-import { esTesting } from '@/services/ambiente'
 import TheSidebar from '@/components/layout/TheSidebar.vue'
 import TheHeader from '@/components/layout/TheHeader.vue'
 import TheFooter from '@/components/layout/TheFooter.vue'
@@ -108,7 +107,6 @@ function bumpNetwork() {
 }
 
 function syncCatalogoSilently() {
-  if (esTesting) return
   const lastSync = localStorage.getItem('catalogo_last_sync')
   const hour = 60 * 60 * 1000
   if (lastSync && Date.now() - Number(lastSync) < hour) return
@@ -209,9 +207,6 @@ onUnmounted(() => {
 <template>
   <div class="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
     <ToastContainer />
-    <div v-if="esTesting" class="fixed inset-0 z-[210] pointer-events-none border-[3px] border-amber-500" role="status">
-      <span class="absolute top-0 left-1/2 -translate-x-1/2 px-3 pb-0.5 rounded-b-lg bg-amber-500 text-amber-950 text-[10px] leading-4 font-bold tracking-wider">TESTING</span>
-    </div>
     <OfflineIndicator />
     <CommandPalette v-model="commandPaletteOpen" @help="shortcutsModalOpen = true" />
     <KeyboardShortcutsModal v-model="shortcutsModalOpen" :global-shortcuts="globalShortcuts" />

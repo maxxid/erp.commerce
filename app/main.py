@@ -245,11 +245,11 @@ def _seed_database():
 app = crear_app()
 
 
-def _migrate_new_columns(motor=None):
+def _migrate_new_columns():
     """Agrega columnas nuevas a tablas existentes sin borrar datos (SQLite-safe)."""
     from app.database import engine
     import sqlalchemy as sa
-    conn = (motor or engine).connect()
+    conn = engine.connect()
     try:
         existentes = [row[1] for row in conn.execute(sa.text("PRAGMA table_info(compra_items)"))]
         if "cantidad_recibida" not in existentes:

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.auth.dependencies import get_current_user, require_role, solo_produccion
+from app.auth.dependencies import get_current_user, require_role
 from app.models.usuario import Usuario
 from app.schemas.common import RespuestaBase, RespuestaData, RespuestaLista
 from app.services import catalogo_service, backup_service, catalogo_local
@@ -22,7 +22,7 @@ def estado(db: Session = Depends(get_db), user: Usuario = Depends(require_role("
     return RespuestaData(data=catalogo_service.estado_catalogo(db), message="Estado del catálogo")
 
 
-@router.post("/exportar", response_model=RespuestaData, dependencies=[Depends(solo_produccion)])
+@router.post("/exportar", response_model=RespuestaData)
 def exportar(db: Session = Depends(get_db), user: Usuario = Depends(require_role("admin", "encargado"))):
     """Exporta productos a JSON local y sube a R2 si está configurado."""
     data = catalogo_service.exportar_productos(db)
@@ -84,7 +84,7 @@ def version_del_catalogo_local(
     )
 
 
-@router.post("/descargar", response_model=RespuestaData, dependencies=[Depends(solo_produccion)])
+@router.post("/descargar", response_model=RespuestaData)
 def descargar(db: Session = Depends(get_db), user: Usuario = Depends(require_role("admin", "encargado"))):
     """Descarga el catálogo central desde R2 (catalogo/{machine_id}/productos.json)."""
     path = catalogo_service.descargar_catalogo_central(db)
@@ -100,7 +100,7 @@ def recargar(user: Usuario = Depends(require_role("admin", "encargado"))):
     return RespuestaData(data={"total": total}, message=f"Catálogo recargado: {total} producto(s)")
 
 
-@router.post("/importar", response_model=RespuestaData, dependencies=[Depends(solo_produccion)])
+@router.post("/importar", response_model=RespuestaData)
 def importar(data: ImportarRequest, user: Usuario = Depends(require_role("admin", "encargado"))):
     """Importa un catálogo mergeado (guarda en catalogo_completo.json y carga en memoria)."""
     total = catalogo_service.importar_catalogo(data.data)

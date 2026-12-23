@@ -6,9 +6,8 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime, timezone
-from app.ambientes import testing_disponible
-from app.database import get_db, get_db_produccion
-from app.auth.dependencies import require_role, solo_produccion
+from app.database import get_db
+from app.auth.dependencies import require_role
 from app.config import settings
 from app.models.licencia import Licencia
 from app.models.usuario import Usuario
@@ -67,7 +66,7 @@ def machine_id():
 
 
 @router.get("/estado", response_model=RespuestaData)
-def estado(db: Session = Depends(get_db_produccion)):
+def estado(db: Session = Depends(get_db)):
     """Estado de la licencia actual. No requiere auth.
 
     Expone el plan y las features que habilita, más el uso de IA del mes, para
@@ -89,7 +88,6 @@ def estado(db: Session = Depends(get_db_produccion)):
         "planes": planes_service.catalogo(),
         "features": features,
         "gestion_local": settings.LICENCIA_GESTION_LOCAL,
-        "testing_habilitado": testing_disponible(),
         "ia_disponible": bool(features.get("ia")) and cfg_ia["habilitada"],
         "ia_configurada": cfg_ia["habilitada"],
         "ia_uso": {
@@ -121,7 +119,7 @@ def estado(db: Session = Depends(get_db_produccion)):
 
 
 @router.post("/activar", response_model=RespuestaData)
-def activar(data: ActivarRequest, db: Session = Depends(get_db_produccion)):
+def activar(data: ActivarRequest, db: Session = Depends(get_db)):
     """Activa una licencia con la clave proporcionada. No requiere auth."""
     mid = licencia_service.obtener_machine_id()
     lic = licencia_service.activar_licencia(db, data.clave, mid)
@@ -141,7 +139,7 @@ def activar(data: ActivarRequest, db: Session = Depends(get_db_produccion)):
     )
 
 
-@router.post("/generar", response_model=RespuestaData, dependencies=[Depends(solo_produccion)])
+@router.post("/generar", response_model=RespuestaData)
 def generar(data: GenerarRequest, db: Session = Depends(get_db), user: Usuario = Depends(require_role("admin"))):
     """Genera una nueva clave de licencia (solo admin)."""
     _exigir_gestion_local()
@@ -197,7 +195,7 @@ def _no_desactivar_la_unica(db: Session, lic: Licencia) -> None:
         )
 
 
-@router.patch("/{licencia_id}/toggle", response_model=RespuestaData, dependencies=[Depends(solo_produccion)])
+@router.patch("/{licencia_id}/toggle", response_model=RespuestaData)
 def alternar_activa(
     licencia_id: int,
     data: Optional[ActivaRequest] = None,

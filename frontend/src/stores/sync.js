@@ -1,13 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { claveAmbiente } from '@/services/ambiente'
 
 export const useSyncStore = defineStore('sync', () => {
-  const lastSyncAt = ref(parseInt(localStorage.getItem(claveAmbiente('apex-last-sync')) || '0', 10) || Date.now())
+  const lastSyncAt = ref(parseInt(localStorage.getItem('apex-last-sync') || '0', 10) || Date.now())
 
   function touch() {
     lastSyncAt.value = Date.now()
-    try { localStorage.setItem(claveAmbiente('apex-last-sync'), String(lastSyncAt.value)) } catch {}
+    try { localStorage.setItem('apex-last-sync', String(lastSyncAt.value)) } catch {}
   }
 
   const timeAgoLabel = computed(() => {

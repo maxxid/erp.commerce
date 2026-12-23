@@ -71,7 +71,7 @@ class TestArranqueSinRed:
     def test_la_sesion_no_se_borra_si_fallo_la_red(self):
         texto = _leer(AUTH_JS)
 
-        assert "const CLAVE_SESION = claveAmbiente('apex-sesion-offline')" in texto
+        assert "const CLAVE_SESION = 'apex-sesion-offline'" in texto
         assert "esErrorDeRed(e) && cache" in texto
         # El clearToken del auto-login solo puede quedar para el error real.
         assert texto.count("api.clearToken()") == 2, (
