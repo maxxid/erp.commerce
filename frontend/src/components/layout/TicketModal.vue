@@ -26,6 +26,7 @@
              :style="ticketStyle">
           <!-- Encabezado -->
           <div class="text-center border-b-2 border-slate-900 pb-2 mb-2">
+            <p v-if="esTesting" class="font-bold text-sm">*** PRUEBA - SIN VALOR ***</p>
             <p class="font-bold text-sm">ApexERP</p>
             <p class="text-[9px] text-slate-500">{{ ticket.sucursal || 'Sucursal Principal' }}</p>
             <p class="text-[9px] text-slate-400">{{ ticket.fecha }}</p>
@@ -96,6 +97,7 @@
 
 <script setup>
 import { computed, ref, watch, nextTick, onUnmounted } from 'vue'
+import { esTesting } from '@/services/ambiente'
 
 const props = defineProps({
   show: Boolean,

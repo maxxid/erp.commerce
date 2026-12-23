@@ -16,6 +16,9 @@ class Settings:
         "sqlite:///erp_comercio.db",
     )
 
+    # Ambiente de testing: una copia de la base, elegible desde el login.
+    TESTING_HABILITADO: bool = os.getenv("TESTING_HABILITADO", "true").lower() in ("1", "true", "yes", "on")
+
     # JWT
     JWT_SECRET: str = os.getenv("JWT_SECRET", "cambiar-en-produccion-uso-clave-segura")
     JWT_ALGORITHM: str = "HS256"

@@ -139,6 +139,14 @@ No leas el documento completo. Si una tarea toca un módulo, lee solo su secció
 3. Si hay licencia válida → muestra formulario de login
 4. Login exitoso → guarda JWT en localStorage → redirige a `/dashboard`
 
+### Switch Producción / Testing
+- Testing usa `erp_comercio_testing.db`, copia de la base real que se crea en el primer ingreso, sin credenciales de Mercado Pago, AFIP, Telegram, S360, R2 ni IA (`app/ambientes.py`)
+- La clave se valida siempre contra producción; el claim `amb` del token decide la base en `get_db`. Lo que no tiene token (webhook, tareas programadas) es producción
+- En testing no se factura, y Respaldos, exportar/importar catálogo y generar licencias responden 409
+- El navegador guarda sesión, carritos y ventas sin subir por separado (`services/ambiente.js`). Una pestaña nueva arranca en Producción
+- Marco y etiqueta "TESTING" en todas las pantallas; el ticket sale con "PRUEBA - SIN VALOR"
+- Para empezar de cero: parar el servicio, borrar `erp_comercio_testing.db*` y volver a iniciarlo. Para ocultar el switch: `TESTING_HABILITADO=false`
+
 ### Auto-Login y Validación de Sesión
 - `checkAutoLogin()` es **async** y valida el token contra `GET /api/auth/me`
 - Si el token es inválido/expirado → limpia localStorage y no loguea

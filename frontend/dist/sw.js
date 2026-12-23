@@ -2,7 +2,7 @@
 // así cada deploy cambia los bytes del SW y el browser lo instala solo
 // (limpia los caches viejos en activate y deja de servir un index.html
 // obsoleto que pedía chunks hasheados que ya no existen).
-const CACHE_VERSION = 'apex-erp-d49108b8'
+const CACHE_VERSION = 'apex-erp-9ccd141b'
 const STATIC_CACHE = `${CACHE_VERSION}-static`
 const DATA_CACHE = `${CACHE_VERSION}-data`
 
@@ -60,6 +60,8 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname.startsWith('/api/')) {
     if (event.request.method !== 'GET') return
+    // La caché va por URL: con testing adentro, sin red se mezclarían los datos.
+    if (event.request.headers.get('X-Ambiente') === 'testing') return
 
     const isCacheable = CACHEABLE_API_PATTERNS.some((pattern) => pattern.test(url.pathname))
 

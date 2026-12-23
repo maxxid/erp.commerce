@@ -3,7 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
-from app.database import get_db
+from typing import Literal
+from app import ambientes
+from app.database import get_db, get_db_produccion
 from app.auth.security import verificar_password, hash_password, crear_token
 from app.auth.dependencies import get_current_user, require_role
 from app.models.usuario import Usuario
@@ -16,6 +18,7 @@ router = APIRouter(prefix="/api/auth", tags=["Auth"])
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1)
     password: str = Field(..., min_length=1)
+    ambiente: Literal["produccion", "testing"] = "produccion"
 
 
 class RegisterRequest(BaseModel):
@@ -34,8 +37,16 @@ class TokenResponse(BaseModel):
 
 
 @router.post("/login", response_model=RespuestaData[TokenResponse])
-def login(data: LoginRequest, db: Session = Depends(get_db)):
-    """Autentica un usuario y devuelve un token JWT."""
+def login(data: LoginRequest, db: Session = Depends(get_db_produccion)):
+    """Autentica un usuario y devuelve un token JWT.
+
+    La clave se valida siempre contra producción; `ambiente` decide sobre qué
+    base trabaja la sesión.
+    """
+    en_testing = data.ambiente == ambientes.TESTING
+    if en_testing and not ambientes.testing_disponible():
+        raise HTTPException(status_code=400, detail="El ambiente de testing no está habilitado")
+
     # Verificar licencia
     if not licencia_service.licencia_valida(db):
         raise HTTPException(status_code=402, detail="Licencia expirada o inválida")
@@ -52,7 +63,11 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
     user.ultimo_login = datetime.now(timezone.utc)
     db.commit()
 
-    token = crear_token({"sub": user.username, "rol": user.rol})
+    claims = {"sub": user.username, "rol": user.rol}
+    if en_testing:
+        ambientes.sincronizar_acceso(db, user)
+        claims["amb"] = ambientes.TESTING
+    token = crear_token(claims)
     return RespuestaData(
         data=TokenResponse(
             access_token=token,

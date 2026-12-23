@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
+import { claveAmbiente } from '@/services/ambiente'
 
-const STORAGE_KEY = 'apex-pos-carritos'
-const LEGACY_KEY = 'apex-pos-held'
-const AUDIT_KEY = 'apex-pos-held-audit'
+const STORAGE_KEY = claveAmbiente('apex-pos-carritos')
+const LEGACY_KEY = claveAmbiente('apex-pos-held')
+const AUDIT_KEY = claveAmbiente('apex-pos-held-audit')
 const STALE_MS = 2 * 60 * 60 * 1000
 const MAX_CARTS = 12
 

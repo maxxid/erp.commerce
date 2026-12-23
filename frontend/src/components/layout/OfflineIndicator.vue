@@ -1,4 +1,5 @@
 <script setup>
+import { claveAmbiente } from '@/services/ambiente'
 import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
 import { totalDeVenta, useOfflineSales } from '@/composables/useOfflineSales'
 import { useOfflineSync } from '@/composables/useOfflineSync'
@@ -77,7 +78,7 @@ function confirmarDescarte() {
 
 function loadPendingCount() {
   try {
-    const stored = localStorage.getItem('apex-offline-sales')
+    const stored = localStorage.getItem(claveAmbiente('apex-offline-sales'))
     const sales = stored ? JSON.parse(stored) : []
     const pendientes = sales.filter((s) => !s.synced)
     pendingSalesCount.value = pendientes.length

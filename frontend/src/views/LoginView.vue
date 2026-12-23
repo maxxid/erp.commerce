@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
+import { ambiente, cambiarAmbiente, esTesting } from '@/services/ambiente'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
@@ -14,6 +15,11 @@ const route = useRoute()
 
 const showPassword = ref(false)
 const copied = ref(false)
+
+const AMBIENTES = [
+  { id: 'produccion', nombre: 'Producción', icono: 'fa-store' },
+  { id: 'testing', nombre: 'Testing', icono: 'fa-flask' },
+]
 
 onMounted(() => {
   if (auth.authenticated) {
@@ -132,6 +138,29 @@ function copyMachineId() {
 
         <!-- Login Form -->
         <form v-if="auth.licenseChecked && auth.hasLicense && auth.licenseValid" class="space-y-5" @submit.prevent="doLogin()">
+          <div v-if="auth.testingHabilitado || esTesting">
+            <div role="group" aria-label="Ambiente" class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              <button
+                v-for="a in AMBIENTES"
+                :key="a.id"
+                type="button"
+                :aria-pressed="a.id === ambiente"
+                class="min-h-[40px] rounded-lg text-sm font-semibold flex items-center justify-center gap-2 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 transition-colors"
+                :class="a.id !== ambiente
+                  ? 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  : esTesting
+                    ? 'bg-amber-500 text-amber-950 shadow-sm'
+                    : 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'"
+                @click="cambiarAmbiente(a.id)"
+              >
+                <i class="fa-solid" :class="a.icono"></i>{{ a.nombre }}
+              </button>
+            </div>
+            <p v-if="esTesting" class="mt-2 text-xs text-amber-700 dark:text-amber-300">
+              Es una copia de tus datos para probar. Entrás con tu mismo usuario, y nada de lo que hagas afecta al negocio.
+            </p>
+          </div>
+
           <BaseInput
             v-model="auth.loginForm.username"
             label="Usuario"

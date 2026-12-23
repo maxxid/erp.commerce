@@ -1,12 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api, { esErrorDeRed } from '@/services/api'
+import { ambiente, claveAmbiente } from '@/services/ambiente'
 
 // Lo último que supimos del servidor. No es una caché de datos: es la única
 // forma de que un corte de luz o un bache de internet no le cierre la puerta
 // al dueño que ya estaba trabajando.
 const CLAVE_LICENCIA = 'apex-licencia-cache'
-const CLAVE_SESION = 'apex-sesion-offline'
+const CLAVE_SESION = claveAmbiente('apex-sesion-offline')
 
 function leerCache(clave) {
   try { return JSON.parse(localStorage.getItem(clave)) || null } catch { return null }
@@ -35,11 +36,13 @@ export const useAuthStore = defineStore('auth', () => {
   const licenseError = ref('')
   const licenseOk = ref('')
   const machineId = ref('')
+  const testingHabilitado = ref(false)
 
   function usarLicenciaCache(cache) {
     hasLicense.value = Boolean(cache.hasLicense)
     licenseValid.value = Boolean(cache.licenseValid)
     machineId.value = cache.machineId || ''
+    testingHabilitado.value = Boolean(cache.testingHabilitado)
     offline.value = true
   }
 
@@ -55,6 +58,7 @@ export const useAuthStore = defineStore('auth', () => {
         if (resp) {
           hasLicense.value = resp.tiene_licencia || false
           licenseValid.value = resp.valida || false
+          testingHabilitado.value = resp.testing_habilitado || false
         }
         const mid = await api.get('/api/licencia/machine-id')
         if (mid) machineId.value = mid.machine_id || ''
@@ -62,6 +66,7 @@ export const useAuthStore = defineStore('auth', () => {
           hasLicense: hasLicense.value,
           licenseValid: licenseValid.value,
           machineId: machineId.value,
+          testingHabilitado: testingHabilitado.value,
         })
       } catch (e) {
         if (esErrorDeRed(e) && cache) {
@@ -148,7 +153,7 @@ export const useAuthStore = defineStore('auth', () => {
     loggingIn.value = true
     loginError.value = ''
     try {
-      const loginData = await api.post('/api/auth/login', loginForm.value)
+      const loginData = await api.post('/api/auth/login', { ...loginForm.value, ambiente })
       if (loginData && loginData.access_token) {
         api.setToken(loginData.access_token)
         authenticated.value = true
@@ -187,7 +192,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     authenticated, currentUser, loginForm, loginError, loggingIn, offline,
-    licenseChecked, hasLicense, licenseValid, licenseKey, licenseError, licenseOk, machineId,
+    licenseChecked, hasLicense, licenseValid, licenseKey, licenseError, licenseOk, machineId, testingHabilitado,
     checkLicense, checkAutoLogin, activateLicense, handleLogin, logout, revalidar,
     isAdmin, isEncargado, isCajero, isRepositor
   }

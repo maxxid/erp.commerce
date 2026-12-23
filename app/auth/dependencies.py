@@ -11,7 +11,8 @@ from typing import List, Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
-from app.database import get_db
+from app.ambientes import es_testing
+from app.database import SessionLocal, get_db
 from app.auth.security import decodificar_token
 from app.auth.permisos import tiene_permiso
 from app.models.usuario import Usuario
@@ -50,7 +51,23 @@ def get_current_user(
             detail="Usuario no encontrado o inactivo",
         )
 
+    # Testing es una copia: dar de baja a alguien en la base real también lo saca de ahí.
+    if es_testing(db):
+        with SessionLocal() as real:
+            vigente = real.query(Usuario.activo).filter(Usuario.username == username).scalar()
+        if not vigente:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Usuario no encontrado o inactivo",
+            )
+
     return user
+
+
+def solo_produccion(db: Session = Depends(get_db)) -> None:
+    """Dependency: corta lo que actúa sobre datos reales sin pasar por `get_db`."""
+    if es_testing(db):
+        raise HTTPException(status_code=409, detail="No disponible en testing")
 
 
 def require_role(*roles: str, permiso: Optional[str] = None):

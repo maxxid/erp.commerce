@@ -6,13 +6,13 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import os
 from app.database import get_db
-from app.auth.dependencies import require_role
+from app.auth.dependencies import require_role, solo_produccion
 from app.models.usuario import Usuario
 from app.schemas.common import RespuestaBase, RespuestaData, RespuestaLista
 from app.services import backup_service
 from app.config import settings
 
-router = APIRouter(prefix="/api/backups", tags=["Respaldos"])
+router = APIRouter(prefix="/api/backups", tags=["Respaldos"], dependencies=[Depends(solo_produccion)])
 
 
 class RestaurarRequest(BaseModel):

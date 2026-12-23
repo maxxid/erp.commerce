@@ -60,6 +60,8 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname.startsWith('/api/')) {
     if (event.request.method !== 'GET') return
+    // La caché va por URL: con testing adentro, sin red se mezclarían los datos.
+    if (event.request.headers.get('X-Ambiente') === 'testing') return
 
     const isCacheable = CACHEABLE_API_PATTERNS.some((pattern) => pattern.test(url.pathname))
 
