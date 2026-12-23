@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useBarcodeScanner } from '@/composables/useBarcodeScanner'
 import { formatCurrency as fc } from '@/composables/useUtils'
+import { useFeedbackPos } from '@/composables/pos/useFeedbackPos'
 import { totalNeto } from '@/composables/pos/useCarritoVenta'
 
 const props = defineProps({
@@ -12,6 +13,7 @@ const props = defineProps({
 const emit = defineEmits(['codigo', 'cerrar', 'cantidad'])
 
 const MS_REARME = 1500
+const { puedeVibrar } = useFeedbackPos()
 
 const {
   scannerOpen, scannerError, videoEl, openScanner, closeCamera,
@@ -126,7 +128,7 @@ onMounted(openScanner)
             <p class="text-xs opacity-90 truncate">{{ evento.detalle }}</p>
           </div>
         </template>
-        <p v-else class="text-sm text-slate-300">Cada lectura suena, vibra y aparece acá.</p>
+        <p v-else class="text-sm text-slate-300">{{ puedeVibrar ? 'Cada lectura suena, vibra y aparece acá.' : 'Cada lectura suena y aparece acá.' }}</p>
       </div>
     </template>
   </section>

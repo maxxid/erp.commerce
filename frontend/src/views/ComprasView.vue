@@ -285,7 +285,7 @@
                 <i class="fa-solid fa-xmark text-sm"></i>
               </button>
             </div>
-            <BaseButton variant="secondary" aria-label="Escanear con la cámara" @click="openScanner">
+            <BaseButton variant="secondary" aria-label="Escanear con la cámara" @click="abrirEscaner">
               <i class="fa-solid fa-camera"></i>
               <span class="hidden sm:inline ml-1">Escanear</span>
             </BaseButton>
@@ -834,6 +834,7 @@ import { useToastStore } from '@/stores/toasts'
 import { useCajaStore } from '@/stores/caja'
 import api from '@/services/api'
 import { formatCurrency as fc, formatDateShort, formatDateTime } from '@/composables/useUtils'
+import { useFeedbackPos } from '@/composables/pos/useFeedbackPos'
 import { useBarcodeScanner } from '@/composables/useBarcodeScanner'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -1148,14 +1149,17 @@ const busquedaInputRef = ref(null)
 let _debounceTimer = null
 
 // --- Escáner de cámara ---
+const feedback = useFeedbackPos()
 const { scannerOpen, scannerError, videoEl, openScanner, closeCamera } = useBarcodeScanner({
   continuous: false,
   onDetect: async (raw) => {
     const local = productosCatalogo.value.find(p => p.codigo_barras === raw)
     if (local) {
+      feedback.avisarAgregado()
       mostrarItem(agregarItemDesdeProducto(local))
       toast.success(`Agregado: ${local.nombre}`)
     } else {
+      feedback.avisarFalta()
       busqueda.value = raw
       buscarProductos(raw)
       if (!resultados.value.length) {
@@ -1166,6 +1170,12 @@ const { scannerOpen, scannerError, videoEl, openScanner, closeCamera } = useBarc
     enfocarBuscador()
   },
 })
+
+// El sonido solo se habilita dentro de un toque del usuario.
+function abrirEscaner() {
+  feedback.prepararSonido()
+  openScanner()
+}
 
 function _nuevoItem(producto = '', codigo_barras = '', cantidad = 1, precio = 0) {
   _itemCounter++

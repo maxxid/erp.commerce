@@ -31,8 +31,13 @@ function tocar(notas, tipo = 'sine') {
   }
 }
 
+// iPhone no tiene esta función en ningún navegador, y Firefox en Android la
+// acepta pero no vibra.
+const puedeVibrar = typeof navigator.vibrate === 'function' && !/firefox/i.test(navigator.userAgent)
+
+// Por debajo de ~150 ms muchos teléfonos no llegan a hacerse notar.
 function vibrar(patron) {
-  if (typeof navigator.vibrate === 'function') navigator.vibrate(patron)
+  if (puedeVibrar) navigator.vibrate(patron)
 }
 
 export function useFeedbackPos() {
@@ -45,9 +50,11 @@ export function useFeedbackPos() {
   return {
     sonidoActivo,
     alternarSonido,
+    puedeVibrar,
+    probarVibracion: () => vibrar(400),
     prepararSonido: () => { if (sonidoActivo.value) contexto() },
-    avisarAgregado: () => { tocar([[1180, 0.09]]); vibrar(60) },
-    avisarFalta: () => { tocar([[330, 0.12], [250, 0.18]], 'square'); vibrar([90, 60, 90]) },
-    avisarCobrado: () => { tocar([[660, 0.09], [880, 0.09], [1320, 0.2]]); vibrar([40, 40, 120]) },
+    avisarAgregado: () => { tocar([[1180, 0.09]]); vibrar(200) },
+    avisarFalta: () => { tocar([[330, 0.12], [250, 0.18]], 'square'); vibrar([200, 100, 200]) },
+    avisarCobrado: () => { tocar([[660, 0.09], [880, 0.09], [1320, 0.2]]); vibrar([100, 60, 300]) },
   }
 }

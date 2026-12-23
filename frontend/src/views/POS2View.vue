@@ -346,6 +346,7 @@ onUnmounted(() => {
         <button type="button" class="opcion" @click="abrirDesdeMenu('ventas')"><i class="fa-solid fa-receipt"></i>Ventas de hoy</button>
         <button type="button" class="opcion" @click="abrirDesdeMenu('carritos')"><i class="fa-solid fa-layer-group"></i>Carritos abiertos</button>
         <button type="button" class="opcion" :aria-pressed="sonidoActivo" @click="feedback.alternarSonido"><i :class="sonidoActivo ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark'"></i>Sonido al escanear<span class="ml-auto text-slate-500">{{ sonidoActivo ? 'Activado' : 'Apagado' }}</span></button>
+        <button type="button" class="opcion disabled:opacity-60" :disabled="!feedback.puedeVibrar" @click="feedback.probarVibracion"><i class="fa-solid fa-mobile-vibrate"></i>Probar vibración<span v-if="!feedback.puedeVibrar" class="ml-auto text-slate-500">Este navegador no vibra</span></button>
         <router-link to="/caja" class="opcion"><i class="fa-solid fa-vault"></i>Caja<span class="ml-auto text-slate-500">{{ caja.abierta ? 'Abierta' : 'Cerrada' }}</span></router-link>
         <router-link to="/pos" class="opcion"><i class="fa-solid fa-cash-register"></i>Ir al POS original</router-link>
       </nav>
