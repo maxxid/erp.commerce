@@ -9,7 +9,8 @@ const props = defineProps({
   closeOnOverlay: { type: Boolean, default: true },
   closeOnEsc: { type: Boolean, default: true },
   persistent: { type: Boolean, default: false },
-  padding: { type: Boolean, default: true }
+  padding: { type: Boolean, default: true },
+  fullMobile: { type: Boolean, default: false } // pantalla completa en el celular
 })
 
 const emit = defineEmits(['update:modelValue', 'close', 'open'])
@@ -106,7 +107,10 @@ onUnmounted(() => {
         role="dialog"
         @click="onOverlayClick"
       >
-        <div class="min-h-screen px-3 py-4 sm:px-4 sm:py-6 flex items-center justify-center">
+        <div
+          class="flex items-center justify-center sm:min-h-screen sm:px-4 sm:py-6"
+          :class="fullMobile ? '' : 'min-h-screen px-3 py-4'"
+        >
           <Transition
             enter-active-class="transition duration-300 ease-out-expo"
             enter-from-class="opacity-0 scale-[0.96] translate-y-3"
@@ -118,8 +122,8 @@ onUnmounted(() => {
             <div
               v-if="modelValue"
               ref="modalRef"
-              class="w-full bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-700/80 outline-none flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100vh-3rem)]"
-              :class="[sizeClasses]"
+              class="w-full bg-white dark:bg-slate-900 shadow-2xl border-slate-200/80 dark:border-slate-700/80 outline-none flex flex-col sm:h-auto sm:border sm:rounded-2xl sm:max-h-[calc(100vh-3rem)]"
+              :class="[sizeClasses, fullMobile ? 'h-[100dvh]' : 'border rounded-2xl max-h-[calc(100dvh-2rem)]']"
               @click.stop
             >
               <div
@@ -150,7 +154,8 @@ onUnmounted(() => {
               </div>
               <div
                 v-if="$slots.footer"
-                class="px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 shrink-0 rounded-b-2xl"
+                class="px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 shrink-0 sm:rounded-b-2xl"
+                :class="fullMobile ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4' : 'rounded-b-2xl'"
               >
                 <slot name="footer" />
               </div>

@@ -112,27 +112,27 @@
     <BaseModal
       v-model="showModalCompra"
       title="Cargar Mercadería"
-      size="3xl"
+      size="4xl"
+      full-mobile
+      :padding="false"
       :closeOnOverlay="false"
       :closeOnEsc="false"
     >
-      <div
-        v-if="borradorRestaurado"
-        class="mb-3 px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2"
-      >
-        <span><i class="fa-solid fa-file-pen mr-1.5"></i>Borrador restaurado{{ borradorHora ? ` (guardado ${borradorHora})` : '' }}. Se guarda solo mientras cargás.</span>
-        <span v-if="!confirmarDescarte">
-          <button type="button" class="font-bold underline" @click="confirmarDescarte = true">Descartar</button>
-        </span>
-        <span v-else class="flex items-center gap-2">
-          ¿Descartar borrador?
-          <button type="button" class="font-bold underline" @click="descartarBorrador">Sí, descartar</button>
-          <button type="button" class="font-bold underline" @click="confirmarDescarte = false">No</button>
-        </span>
-      </div>
+      <div ref="cabeceraRef" class="px-4 sm:px-6 pt-4 space-y-3">
+        <div
+          v-if="borradorRestaurado"
+          class="px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+        >
+          <span><i class="fa-solid fa-file-pen mr-1.5"></i>Borrador restaurado{{ borradorHora ? ` (guardado ${borradorHora})` : '' }}. Se guarda solo mientras cargás.</span>
+          <button v-if="!confirmarDescarte" type="button" class="py-1 font-bold underline" @click="confirmarDescarte = true">Descartar</button>
+          <span v-else class="flex items-center gap-3">
+            ¿Descartar borrador?
+            <button type="button" class="py-1 font-bold underline" @click="descartarBorrador">Sí, descartar</button>
+            <button type="button" class="py-1 font-bold underline" @click="confirmarDescarte = false">No</button>
+          </span>
+        </div>
 
-      <!-- Proveedor + Notas -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <!-- Proveedor -->
         <div class="flex items-start gap-2">
           <BaseSelect
             label="Proveedor"
@@ -143,13 +143,12 @@
             option-value="id"
             option-label="nombre"
             placeholder="Seleccionar proveedor"
-            class="flex-1"
+            class="flex-1 min-w-0"
             @update:modelValue="onProveedorChange"
           />
           <BaseButton
-            variant="ghost"
-            size="sm"
-            class="shrink-0 mt-6"
+            variant="secondary"
+            class="shrink-0 mt-[22px] min-h-[42px]"
             aria-label="Nuevo proveedor"
             title="Crear un proveedor que no está en la lista"
             @click="showProvQuick = !showProvQuick"
@@ -157,107 +156,93 @@
             <i class="fa-solid fa-plus"></i>
           </BaseButton>
         </div>
-        <div class="md:col-span-2">
-          <BaseInput
-            v-model="nuevaCompra.notas"
-            label="Notas"
-            placeholder="Notas u observaciones (opcional)"
-          />
-        </div>
-      </div>
 
-      <!-- Alta rápida de proveedor: misma que usa Productos -->
-      <div
-        v-if="showProvQuick"
-        class="mt-2 p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl space-y-2"
-      >
-        <p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-          Nuevo proveedor
-        </p>
-        <div class="flex flex-col sm:flex-row gap-2">
-          <BaseInput
-            v-model="newProvNombre"
-            placeholder="Nombre del proveedor"
-            size="sm"
-            class="flex-1"
-            @enter="quickCreateProveedor"
-          />
-          <BaseInput
-            v-model="newProvCelular"
-            placeholder="Celular (opcional)"
-            type="tel"
-            size="sm"
-            class="flex-1"
-            @enter="quickCreateProveedor"
-          />
-        </div>
-        <div class="flex gap-2">
-          <BaseButton variant="primary" size="xs" :loading="creandoProveedor" @click="quickCreateProveedor">
-            Crear y seleccionar
-          </BaseButton>
-          <BaseButton variant="ghost" size="xs" @click="showProvQuick = false">
-            <i class="fa-solid fa-xmark"></i> Cancelar
-          </BaseButton>
-        </div>
-      </div>
-
-      <!-- Pago de la mercadería con plata de la caja -->
-      <div class="mt-3 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2">
-        <label class="flex items-start gap-2 cursor-pointer">
-          <input
-            v-model="nuevaCompra.pagar_con_caja"
-            type="checkbox"
-            class="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-            :disabled="!cajaAbierta"
-          />
-          <span class="text-xs">
-            <span class="font-semibold text-slate-700 dark:text-slate-200">Pagarla con plata de la caja</span>
-            <span class="block text-[11px] text-slate-500 dark:text-slate-400">
-              <template v-if="cajaAbierta">
-                Al confirmar se registra el egreso por {{ fc(totalCompra) }} y baja el esperado de la caja.
-              </template>
-              <template v-else>
-                La caja está cerrada: la compra se guarda igual, pero el pago hay que cargarlo desde Caja.
-              </template>
-            </span>
-          </span>
-        </label>
-        <div v-if="nuevaCompra.pagar_con_caja && cajaAbierta" class="flex items-center gap-2 pl-6">
-          <label class="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">Sale de</label>
-          <BaseSelect
-            v-model="nuevaCompra.medio_pago_caja"
-            :options="mediosPagoCaja"
-            size="sm"
-            class="max-w-[220px]"
-          />
-        </div>
-      </div>
-
-      <!-- Pegar ticket del proveedor -->
-      <div class="mt-3 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-        <button
-          type="button"
-          class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 dark:bg-slate-800/50 text-sm font-medium text-slate-700 dark:text-slate-200"
-          @click="ticketOpen = !ticketOpen"
+        <!-- Alta rápida de proveedor: misma que usa Productos -->
+        <div
+          v-if="showProvQuick"
+          class="p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl space-y-2"
         >
-          <span><i class="fa-solid fa-receipt mr-2 text-brand-600"></i>Pegar ticket del proveedor (IA)</span>
-          <i :class="['fa-solid fa-chevron-down text-xs transition-transform', ticketOpen ? 'rotate-180' : '']"></i>
-        </button>
-        <div v-if="ticketOpen" class="p-3 space-y-2">
+          <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Nuevo proveedor</p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <BaseInput v-model="newProvNombre" placeholder="Nombre del proveedor" class="flex-1" @enter="quickCreateProveedor" />
+            <BaseInput v-model="newProvCelular" placeholder="Celular (opcional)" type="tel" class="flex-1" @enter="quickCreateProveedor" />
+          </div>
+          <div class="flex gap-2">
+            <BaseButton variant="primary" size="sm" :loading="creandoProveedor" @click="quickCreateProveedor">Crear y seleccionar</BaseButton>
+            <BaseButton variant="ghost" size="sm" @click="showProvQuick = false">Cancelar</BaseButton>
+          </div>
+        </div>
+
+        <!-- Opcionales: cerrados para que la lista quede cerca -->
+        <div class="flex gap-2">
+          <button
+            v-for="o in opcionales"
+            :key="o.id"
+            type="button"
+            :aria-expanded="panelAbierto === o.id"
+            class="flex-1 md:flex-none min-h-[40px] md:min-h-[34px] px-2 md:px-3 rounded-lg border text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 transition-colors"
+            :class="panelAbierto === o.id || o.activo
+              ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300'
+              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'"
+            @click="panelAbierto = panelAbierto === o.id ? null : o.id"
+          >
+            <i :class="['fa-solid', o.icono]"></i>{{ o.texto }}
+          </button>
+        </div>
+
+        <BaseInput
+          v-if="panelAbierto === 'notas'"
+          v-model="nuevaCompra.notas"
+          label="Notas"
+          placeholder="Notas u observaciones (opcional)"
+        />
+
+        <!-- Pago de la mercadería con plata de la caja -->
+        <div v-if="panelAbierto === 'pago'" class="border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-3">
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input
+              v-model="nuevaCompra.pagar_con_caja"
+              type="checkbox"
+              class="mt-0.5 w-5 h-5 md:w-4 md:h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+              :disabled="!cajaAbierta"
+            />
+            <span class="text-sm md:text-xs">
+              <span class="font-semibold text-slate-700 dark:text-slate-200">Pagarla con plata de la caja</span>
+              <span class="block text-xs md:text-[11px] text-slate-500 dark:text-slate-400">
+                <template v-if="cajaAbierta">
+                  Al confirmar se registra el egreso por {{ fc(totalCompra) }} y baja el esperado de la caja.
+                </template>
+                <template v-else>
+                  La caja está cerrada: la compra se guarda igual, pero el pago hay que cargarlo desde Caja.
+                </template>
+              </span>
+            </span>
+          </label>
+          <BaseSelect
+            v-if="nuevaCompra.pagar_con_caja && cajaAbierta"
+            v-model="nuevaCompra.medio_pago_caja"
+            label="Sale de"
+            :options="mediosPagoCaja"
+            class="sm:max-w-[260px]"
+          />
+        </div>
+
+        <!-- Pegar ticket del proveedor -->
+        <div v-if="panelAbierto === 'ticket'" class="border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2">
           <textarea
             v-model="ticketTexto"
-            rows="6"
-            class="w-full text-xs font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none"
+            rows="5"
+            class="w-full text-[16px] md:text-xs font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none"
             placeholder="Pegá acá el texto del ticket del proveedor..."
           ></textarea>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <BaseButton variant="primary" size="sm" :loading="ticketParsing" @click="parsearTicket">
-              <i :class="ticketParsing ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-wand-magic-sparkles'"></i>
+              <i v-if="!ticketParsing" class="fa-solid fa-wand-magic-sparkles"></i>
               {{ ticketParsing ? 'Analizando...' : 'Analizar con IA' }}
             </BaseButton>
-            <p class="text-[11px] text-slate-400">Los artículos se agregan a la lista de abajo para revisar.</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Los artículos se agregan a la lista de abajo para revisar.</p>
           </div>
-          <div v-if="ticketNoReconocidos.length" class="mt-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-2 space-y-1">
+          <div v-if="ticketNoReconocidos.length" class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-2 space-y-1">
             <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">
               <i class="fa-solid fa-triangle-exclamation mr-1"></i>
               Líneas no reconocidas (cargalas a mano):
@@ -269,357 +254,332 @@
         </div>
       </div>
 
-      <!-- Barra de búsqueda + escáner -->
-      <div class="relative mt-4">
-        <div class="flex gap-2">
-          <div class="relative flex-1">
-            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-            <input
-              ref="busquedaInputRef"
-              v-model="busqueda"
-              type="text"
-              placeholder="Escaneá un código o buscá por nombre..."
-              class="w-full pl-9 pr-3 py-2.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
-              @input="onBusquedaInput"
-              @keydown="onBusquedaKeydown"
-              @focus="onBusquedaFocus"
-              @blur="onBusquedaBlur"
-            >
+      <!-- Buscador: queda fijo mientras se recorre la lista -->
+      <div class="sticky top-0 z-20 px-4 sm:px-6 py-3 bg-white dark:bg-slate-900">
+        <div class="relative">
+          <div class="flex gap-2">
+            <div class="relative flex-1 min-w-0">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+              <input
+                ref="busquedaInputRef"
+                v-model="busqueda"
+                type="text"
+                aria-label="Buscar producto por código o nombre"
+                autocomplete="off"
+                enterkeyhint="search"
+                placeholder="Código o nombre"
+                class="w-full h-11 md:h-10 pl-9 pr-10 text-[16px] md:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
+                @input="onBusquedaInput"
+                @keydown="onBusquedaKeydown"
+                @focus="onBusquedaFocus"
+                @blur="onBusquedaBlur"
+              >
+              <button
+                v-if="busqueda"
+                type="button"
+                aria-label="Borrar búsqueda"
+                class="absolute right-0 top-0 h-full w-10 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                @mousedown.prevent
+                @click="limpiarBusqueda"
+              >
+                <i class="fa-solid fa-xmark text-sm"></i>
+              </button>
+            </div>
+            <BaseButton variant="secondary" aria-label="Escanear con la cámara" @click="openScanner">
+              <i class="fa-solid fa-camera"></i>
+              <span class="hidden sm:inline ml-1">Escanear</span>
+            </BaseButton>
           </div>
-          <BaseButton variant="secondary" @click="openScanner">
-            <i class="fa-solid fa-camera"></i>
-            <span class="hidden sm:inline ml-1">Escanear</span>
-          </BaseButton>
-        </div>
 
-        <!-- Dropdown de resultados -->
-        <div
-          v-if="dropdownAbierto && resultados.length"
-          class="absolute z-20 mt-1 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden"
-        >
-          <button
-            v-for="(r, i) in resultados"
-            :key="r.id"
-            type="button"
-            class="w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 transition-colors"
-            :class="i === indiceResaltado ? 'bg-brand-50 dark:bg-brand-900/30' : 'hover:bg-slate-50 dark:hover:bg-slate-800'"
-            @mousedown.prevent="seleccionarResultado(r)"
-            @mouseenter="indiceResaltado = i"
+          <!-- Resultados -->
+          <div
+            v-if="dropdownAbierto && busqueda.trim().length >= 2"
+            class="absolute z-20 mt-1 w-full max-h-[45dvh] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl"
           >
-            <div class="min-w-0">
-              <p class="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{{ r.nombre }}</p>
-              <p class="text-[11px] text-slate-400 font-mono-data truncate">
-                {{ r.codigo_barras }}<span v-if="r.marca"> · {{ r.marca }}</span>
-              </p>
-            </div>
-            <div class="text-right shrink-0">
-              <p class="text-xs font-mono-data font-bold text-slate-700 dark:text-slate-300">{{ fc(r.precio_venta || 0) }}</p>
-              <p v-if="r.precio_costo" class="text-[10px] font-mono-data text-slate-400">Costo {{ fc(r.precio_costo) }}</p>
-            </div>
-          </button>
-        </div>
-
-        <!-- Sin resultados -->
-        <div
-          v-else-if="dropdownAbierto && busqueda.trim().length >= 2 && !resultados.length"
-          class="absolute z-20 mt-1 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-4 text-center"
-        >
-          <p class="text-xs text-slate-400">Sin resultados para "<strong>{{ busqueda }}</strong>"</p>
-          <p class="text-[11px] text-slate-400 mt-1">
-            Presioná <kbd class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-[10px] font-mono border border-slate-200 dark:border-slate-700">Enter</kbd>
-            para crearlo como producto nuevo
-          </p>
+            <button
+              v-for="(r, i) in resultados"
+              :key="r.id"
+              type="button"
+              class="w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 transition-colors"
+              :class="i === indiceResaltado ? 'bg-brand-50 dark:bg-brand-900/30' : 'hover:bg-slate-50 dark:hover:bg-slate-800'"
+              @mousedown.prevent
+              @click="seleccionarResultado(r)"
+              @mouseenter="indiceResaltado = i"
+            >
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-slate-800 dark:text-slate-200 line-clamp-2">{{ r.nombre }}</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono-data truncate">
+                  {{ r.codigo_barras }}<span v-if="r.marca"> · {{ r.marca }}</span>
+                </p>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="text-xs font-mono-data font-bold text-slate-700 dark:text-slate-300">{{ fc(r.precio_venta || 0) }}</p>
+                <p v-if="r.precio_costo" class="text-[10px] font-mono-data text-slate-500 dark:text-slate-400">Costo {{ fc(r.precio_costo) }}</p>
+              </div>
+            </button>
+            <button
+              v-if="!resultados.length"
+              type="button"
+              class="w-full px-4 py-3 text-left flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800"
+              @mousedown.prevent
+              @click="crearProductoNuevoDesdeBusqueda"
+            >
+              <i class="fa-solid fa-plus text-brand-600 dark:text-brand-400"></i>
+              <span class="min-w-0">
+                <span class="block text-sm font-medium text-slate-800 dark:text-slate-200 break-words">Crear "{{ busqueda.trim() }}"</span>
+                <span class="block text-[11px] text-slate-500 dark:text-slate-400">No está en el catálogo: se agrega como producto nuevo</span>
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
       <!-- Lista de ítems -->
-      <div class="mt-4">
-        <div class="flex items-center justify-between mb-2">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wide">
-            Ítems <span v-if="nuevaCompra.items.length">({{ nuevaCompra.items.length }})</span>
+      <div class="px-4 sm:px-6 pb-4">
+        <div v-if="nuevaCompra.items.length" class="flex items-center justify-between mb-2 min-h-[28px]">
+          <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            {{ nuevaCompra.items.length }} {{ nuevaCompra.items.length === 1 ? 'producto' : 'productos' }}
           </p>
-          <div class="flex items-center gap-2">
-            <button
-              v-if="nuevaCompra.items.length > 1"
-              type="button"
-              class="flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 uppercase tracking-wide transition"
-              :title="`Orden: ${sortActual.label}. Clic para cambiar.`"
-              @click="ciclarOrden"
-            >
-              <i :class="['fa-solid', sortActual.icon]"></i>
-              {{ sortActual.label }}
-            </button>
-            <span v-if="nuevaCompra.items.length" class="text-sm font-mono-data font-bold text-slate-800 dark:text-slate-200">
-              Total: {{ fc(totalCompra) }}
-            </span>
-            <span
-              v-if="totalMargen"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono-data font-bold whitespace-nowrap"
-              :class="totalMargen.ok
-                ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300'
-                : 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300'"
-              title="Ganancia bruta de la compra (venta − costo), según los precios de venta cargados"
-            >
-              <i :class="['fa-solid text-[9px]', totalMargen.ok ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down']"></i>
-              Ganancia: {{ fcMargen(totalMargen.importe) }} ({{ totalMargen.pct }}%)
-            </span>
-          </div>
+          <button
+            v-if="nuevaCompra.items.length > 1"
+            type="button"
+            class="py-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition"
+            :title="`Orden: ${sortActual.label}. Clic para cambiar.`"
+            @click="ciclarOrden"
+          >
+            <i :class="['fa-solid', sortActual.icon]"></i>
+            {{ sortActual.label }}
+          </button>
         </div>
 
-        <div v-if="nuevaCompra.items.length" class="space-y-2 max-h-[340px] overflow-y-auto overscroll-contain pr-1">
-          <TransitionGroup
-            name="item-row"
-            tag="div"
-            enter-active-class="transition duration-200 ease-out-expo"
-            enter-from-class="opacity-0 -translate-y-1"
-            enter-to-class="opacity-100 translate-y-0"
-            leave-active-class="transition duration-150 ease-in"
-            leave-from-class="opacity-100"
-            leave-to-class="opacity-0"
-            move-class="transition duration-200 ease-out-expo"
+        <TransitionGroup
+          v-if="nuevaCompra.items.length"
+          name="item-row"
+          tag="div"
+          class="space-y-2"
+          enter-active-class="transition duration-200 ease-out-expo"
+          enter-from-class="opacity-0 -translate-y-1"
+          enter-to-class="opacity-100 translate-y-0"
+          leave-active-class="transition duration-150 ease-in"
+          leave-from-class="opacity-100"
+          leave-to-class="opacity-0"
+          move-class="transition duration-200 ease-out-expo"
+        >
+          <div
+            v-for="item in itemsOrdenados"
+            :key="item._key"
+            :data-item-key="item._key"
+            class="border rounded-xl transition-colors duration-500"
+            :class="itemResaltado === item._key
+              ? 'bg-brand-50 border-brand-400 dark:bg-brand-900/30 dark:border-brand-500'
+              : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'"
+            @keydown="onItemKeydown($event)"
           >
-            <div
-              v-for="(item, idx) in itemsOrdenados"
-              :key="item._key"
-              class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden"
-              @keydown="onItemKeydown($event)"
-            >
-              <!-- Fila principal: nombre + stepper + precio + subtotal + delete -->
-              <div class="flex items-center gap-2 px-3 py-2">
-                <div class="flex-1 min-w-0">
-                  <p class="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
-                    {{ item.producto }}
-                    <span
-                      v-if="item._fuente"
-                      class="inline-block ml-1 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide rounded bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300 align-middle"
-                      :title="`Fuente: ${item._fuente}`"
-                    >{{ item._fuente }}</span>
-                  </p>
-                  <p class="text-[10px] text-slate-400 font-mono-data truncate">{{ item.codigo_barras || '—' }}</p>
-                </div>
-
-                <!-- Stepper cantidad -->
-                <div class="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    class="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
-                    @click="cambiarCantidad(item, -1)"
-                  >−</button>
-                  <input
-                    :value="item.cantidad"
-                    type="number"
-                    min="1"
-                    :data-qty-key="item._key"
-                    class="w-14 text-center text-sm font-mono-data bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg py-1 outline-none focus:border-brand-500 transition"
-                    @input="onCantidadInput(item, $event)"
-                  >
-                  <button
-                    type="button"
-                    class="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
-                    @click="cambiarCantidad(item, 1)"
-                  >+</button>
-                </div>
-
-                <!-- Precio -->
-                <div class="w-24 shrink-0">
-                  <input
-                    v-model.number="item.precio"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="P. unit."
-                    title="Precio unitario"
-                    @input="item._modo = 'unitario'"
-                    class="w-full text-right text-sm font-mono-data bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 outline-none focus:border-brand-500 transition"
-                  >
-                </div>
-
-                <!-- Subtotal -->
-                <div class="w-28 shrink-0">
-                  <input
-                    :value="subtotalMostrado(item)"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="Subtotal"
-                    title="Subtotal: si lo escribís, el precio unitario se calcula solo"
-                    :class="item._modo === 'subtotal' ? 'border-brand-500' : 'border-slate-200 dark:border-slate-700'"
-                    class="w-full text-right text-sm font-mono-data font-bold bg-white dark:bg-slate-900 border rounded-lg px-2 py-1.5 outline-none focus:border-brand-500 transition"
-                    @input="onSubtotalInput(item, $event)"
-                  >
-                </div>
-
-                <!-- Delete -->
-                <button
-                  type="button"
-                  aria-label="Quitar ítem"
-                  class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 flex items-center justify-center transition shrink-0"
-                  @click="quitarItem(item)"
-                >
-                  <i class="fa-solid fa-trash text-[10px]"></i>
-                </button>
-              </div>
-
-              <!-- Fila 2: datos del producto (siempre visible, campos click-only) -->
-              <div class="px-3 pb-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/50">
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                  <!-- Producto nuevo: nombre editable + lupa lookup -->
-                  <div v-if="esNuevoProducto(item)" class="w-full flex items-center gap-1.5">
-                    <label class="text-[9px] uppercase font-bold text-amber-500 shrink-0">Nombre</label>
+            <!-- Celular: nombre arriba y los números de a dos. PC: todo en una fila -->
+            <div class="relative p-3 pb-2 grid grid-cols-2 gap-x-3 gap-y-2.5 md:grid-cols-[minmax(0,1fr)_132px_104px_116px_104px_32px] md:gap-x-2 md:items-end">
+              <div class="col-span-2 md:col-span-1 min-w-0 pr-10 md:pr-0">
+                <template v-if="esNuevoProducto(item)">
+                  <span class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                    <BaseBadge variant="warning" size="xs">Nuevo</BaseBadge>
+                    <span v-if="item.codigo_barras" class="font-mono-data font-normal truncate">{{ item.codigo_barras }}</span>
+                  </span>
+                  <span class="flex gap-1.5">
                     <input
                       v-model="item.producto"
                       type="text"
-                      tabindex="-1"
-                      placeholder="Nombre del producto nuevo"
-                      class="flex-1 min-w-0 px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg outline-none focus:border-amber-500 transition"
+                      aria-label="Nombre del producto nuevo"
+                      placeholder="Nombre del producto"
+                      :class="[CAMPO, 'min-w-0 border-amber-300 dark:border-amber-700']"
                     >
                     <button
                       v-if="item.codigo_barras && item.codigo_barras.length >= 8"
                       type="button"
-                      tabindex="-1"
-                      class="shrink-0 w-6 h-6 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 flex items-center justify-center transition disabled:opacity-50"
+                      class="shrink-0 w-10 h-10 md:w-9 md:h-9 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/30 transition disabled:opacity-50"
                       :disabled="item._lookup"
-                      title="Buscar en fuentes externas"
+                      aria-label="Buscar los datos en fuentes externas"
+                      title="Buscar los datos en fuentes externas"
                       @click="lookupProducto(item)"
                     >
-                      <i v-if="item._lookup" class="fa-solid fa-circle-notch fa-spin text-[10px]"></i>
-                      <i v-else class="fa-solid fa-magnifying-glass text-[10px]"></i>
+                      <i :class="['fa-solid text-xs', item._lookup ? 'fa-circle-notch fa-spin' : 'fa-magnifying-glass']"></i>
                     </button>
-                  </div>
+                  </span>
+                </template>
+                <template v-else>
+                  <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 line-clamp-2 break-words">{{ item.producto }}</p>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono-data truncate">
+                    {{ item.codigo_barras || 'Sin código' }}<span v-if="item.marca"> · {{ item.marca }}</span>
+                  </p>
+                </template>
+              </div>
 
-                  <!-- Vencimiento (todos) -->
-                  <div class="flex items-center gap-1.5">
-                    <label class="text-[9px] uppercase font-bold text-slate-400">Venc.</label>
-                    <input
-                      v-model="item.vencimiento"
-                      type="date"
-                      tabindex="-1"
-                      class="px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:border-brand-500 transition"
-                    >
-                  </div>
-
-                  <!-- P. Venta editable (todos) -->
-                  <div class="flex items-center gap-1.5">
-                    <label class="text-[9px] uppercase font-bold" :class="esNuevoProducto(item) ? 'text-amber-500' : 'text-slate-400'">P. Venta</label>
-                    <input
-                      v-model.number="item.precio_venta"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      tabindex="-1"
-                      class="w-20 px-2 py-1 text-[11px] font-mono-data bg-white dark:bg-slate-900 border rounded-lg outline-none focus:border-brand-500 transition"
-                      :class="esNuevoProducto(item) ? 'border-amber-300 dark:border-amber-700 focus:border-amber-500' : 'border-slate-200 dark:border-slate-700'"
-                    >
-                    <!-- Margen unitario: verde si hay ganancia, rojo si se vende a pérdida -->
-                    <span
-                      v-if="margenItem(item)"
-                      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono-data font-bold whitespace-nowrap"
-                      :class="margenItem(item).ok
-                        ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300'
-                        : 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300'"
-                      :title="`Costo ${fc(item.precio)} · Venta ${fc(item.precio_venta)} · Ganancia por unidad ${fc(margenItem(item).importe)} · Total ${item.cantidad} u: ${fc(margenItem(item).importe * (Number(item.cantidad) || 0))}`"
-                    >
-                      <i :class="['fa-solid text-[8px]', margenItem(item).ok ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down']"></i>
-                      {{ margenItem(item).pct }}%
-                      <span class="font-normal opacity-80">{{ fcMargen(margenItem(item).importe) }}</span>
-                    </span>
-                  </div>
-
-                  <!-- Sector (todos): reubicación al cargar la mercadería -->
-                  <div class="flex items-center gap-1.5">
-                    <label class="text-[9px] uppercase font-bold text-slate-400">Sector</label>
-                    <select
-                      v-model="item.sector_id"
-                      tabindex="-1"
-                      class="px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:border-brand-500 transition"
-                    >
-                      <option :value="null">Sin sector</option>
-                      <option v-for="s in sectores" :key="s.id" :value="s.id">{{ s.nombre }}</option>
-                    </select>
-                    <button
-                      type="button"
-                      tabindex="-1"
-                      aria-label="Crear sector"
-                      title="Crear sector"
-                      class="shrink-0 w-5 h-5 rounded border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-brand-600 hover:border-brand-400 flex items-center justify-center transition"
-                      @click="abrirSectorQuick(item)"
-                    >
-                      <i class="fa-solid fa-plus text-[9px]"></i>
-                    </button>
-                  </div>
-
-                  <!-- Producto nuevo: marca + categoría -->
-                  <template v-if="esNuevoProducto(item)">
-                    <div class="flex items-center gap-1.5">
-                      <label class="text-[9px] uppercase font-bold text-amber-500">Marca</label>
-                      <input
-                        v-model="item.marca"
-                        type="text"
-                        tabindex="-1"
-                        placeholder="Opcional"
-                        class="w-24 px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg outline-none focus:border-amber-500 transition"
-                      >
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                      <label class="text-[9px] uppercase font-bold text-amber-500">Cat.</label>
-                      <select
-                        v-model="item.categoria_id"
-                        tabindex="-1"
-                        class="px-2 py-1 text-[11px] bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg outline-none focus:border-amber-500 transition"
-                      >
-                        <option :value="null">General</option>
-                        <option v-for="cat in categorias" :key="cat.id" :value="cat.id">{{ cat.nombre }}</option>
-                      </select>
-                      <BaseBadge variant="warning" size="xs">Nuevo</BaseBadge>
-                    </div>
-                  </template>
-
-                  <!-- Producto existente: info de contexto (marca, categoría, última compra) -->
-                  <template v-else>
-                    <span v-if="item.marca" class="text-[10px] text-slate-400">{{ item.marca }}</span>
-                    <span v-if="item.marca" class="text-[10px] text-slate-300 dark:text-slate-600">·</span>
-                    <span v-if="item._productoId && ultimoCompraCache[item._productoId] !== undefined" class="text-[10px] text-slate-400">
-                      <template v-if="ultimoCompraCache[item._productoId]">
-                        <i class="fa-solid fa-truck-field mr-0.5"></i>
-                        Últ. compra: <span class="font-mono-data font-semibold">{{ fc(ultimoCompraCache[item._productoId].precio_unitario) }}</span>
-                        <span v-if="ultimoCompraCache[item._productoId].proveedor"> · {{ ultimoCompraCache[item._productoId].proveedor }}</span>
-                      </template>
-                      <span v-else class="text-slate-400/60">Sin compras registradas</span>
-                    </span>
-                    <span v-else-if="item._productoId" class="text-[10px] text-slate-400">
-                      <i class="fa-solid fa-circle-notch fa-spin mr-0.5"></i>Cargando...
-                    </span>
-                  </template>
+              <div>
+                <span :class="ETIQUETA">Cantidad</span>
+                <div class="flex items-center gap-1">
+                  <button type="button" aria-label="Restar uno" :class="PASO" @click="cambiarCantidad(item, -1)">−</button>
+                  <input
+                    :value="item.cantidad"
+                    type="number"
+                    inputmode="decimal"
+                    min="1"
+                    step="any"
+                    aria-label="Cantidad"
+                    :data-qty-key="item._key"
+                    :class="[CAMPO, 'min-w-0 !px-1 text-center font-mono-data font-bold border-slate-200 dark:border-slate-700']"
+                    @focus="$event.target.select()"
+                    @input="onCantidadInput(item, $event)"
+                  >
+                  <button type="button" aria-label="Sumar uno" :class="PASO" @click="cambiarCantidad(item, 1)">+</button>
                 </div>
               </div>
+
+              <label class="block">
+                <span :class="ETIQUETA">Costo unitario</span>
+                <input
+                  v-model.number="item.precio"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder="0,00"
+                  :data-costo-key="item._key"
+                  :class="[CAMPO, 'text-right font-mono-data', item.precio ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 dark:border-amber-600']"
+                  @focus="$event.target.select()"
+                  @input="item._modo = 'unitario'"
+                >
+              </label>
+
+              <label class="block" title="Si escribís el subtotal, el costo unitario se calcula solo">
+                <span :class="ETIQUETA">Subtotal</span>
+                <input
+                  :value="subtotalMostrado(item)"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder="0,00"
+                  :class="[CAMPO, 'text-right font-mono-data font-bold', item._modo === 'subtotal' ? 'border-brand-500' : 'border-slate-200 dark:border-slate-700']"
+                  @focus="$event.target.select()"
+                  @input="onSubtotalInput(item, $event)"
+                >
+              </label>
+
+              <label class="block">
+                <span :class="ETIQUETA">Precio venta</span>
+                <input
+                  v-model.number="item.precio_venta"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder="0,00"
+                  :class="[CAMPO, 'text-right font-mono-data', esNuevoProducto(item) ? 'border-amber-300 dark:border-amber-700' : 'border-slate-200 dark:border-slate-700']"
+                  @focus="$event.target.select()"
+                >
+              </label>
+
+              <button
+                type="button"
+                :aria-label="`Quitar ${item.producto || 'producto'}`"
+                class="absolute top-1.5 right-1.5 w-10 h-10 md:static md:w-8 md:h-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition"
+                @click="quitarItem(item)"
+              >
+                <i class="fa-solid fa-trash text-xs"></i>
+              </button>
             </div>
-          </TransitionGroup>
 
-          <!-- Quick-create sector (se abre desde el "+" de la fila 2) -->
-          <div
-            v-if="showSectorQuick"
-            class="mt-2 p-2 bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800/40 rounded-xl flex items-center gap-2"
-          >
-            <BaseInput
-              id="nuevo-sector-compra"
-              v-model="newSectorNombre"
-              placeholder="Nombre del sector"
-              size="sm"
-              class="flex-1"
-              @enter="quickCreateSector"
-            />
-            <BaseButton variant="primary" size="xs" @click="quickCreateSector">Crear</BaseButton>
-            <BaseButton variant="ghost" size="xs" aria-label="Cerrar" @click="cerrarSectorQuick">
-              <i class="fa-solid fa-xmark"></i>
-            </BaseButton>
+            <!-- Margen, última compra y acceso al resto de los datos -->
+            <div :class="esNuevoProducto(item) ? '' : 'md:flex md:items-center md:pb-2'">
+              <div class="px-3 pb-2 md:flex-1 md:min-w-0 flex items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400" :class="esNuevoProducto(item) ? '' : 'md:pb-0'">
+                <div class="flex-1 min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span
+                    v-if="margenItem(item)"
+                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-mono-data font-bold whitespace-nowrap"
+                    :class="margenItem(item).ok
+                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                      : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300'"
+                    :title="`Costo ${fc(item.precio)} · Venta ${fc(item.precio_venta)} · Ganancia por unidad ${fc(margenItem(item).importe)} · Total ${item.cantidad} u: ${fc(margenItem(item).importe * (Number(item.cantidad) || 0))}`"
+                  >
+                    <i :class="['fa-solid text-[9px]', margenItem(item).ok ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down']"></i>
+                    {{ margenItem(item).pct }}% {{ fcMargen(margenItem(item).importe) }}
+                  </span>
+                  <span v-if="item._fuente">Datos de {{ item._fuente }}</span>
+                  <span v-if="ultimaCompra(item)">
+                    Últ. compra <span class="font-mono-data font-semibold">{{ fc(ultimaCompra(item).precio_unitario) }}</span>
+                    <span
+                      v-if="variacionCosto(item)"
+                      class="ml-1 font-bold"
+                      :class="variacionCosto(item) > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600 dark:text-emerald-300'"
+                    >{{ variacionCosto(item) > 0 ? '+' : '−' }}{{ Math.abs(variacionCosto(item)) }}%</span>
+                    <span v-if="ultimaCompra(item).proveedor"> · {{ ultimaCompra(item).proveedor }}</span>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="md:hidden shrink-0 min-h-[36px] flex items-center gap-1.5 text-xs font-semibold text-brand-600 dark:text-brand-300"
+                  :aria-expanded="detalleAbierto(item)"
+                  @click="item._abierto = !detalleAbierto(item)"
+                >
+                  {{ resumenExtra(item) }}
+                  <i :class="['fa-solid fa-chevron-down text-[10px] transition-transform', detalleAbierto(item) ? 'rotate-180' : '']"></i>
+                </button>
+              </div>
+
+              <!-- Vencimiento, sector y datos del producto nuevo -->
+              <div
+                class="px-3 pb-3 grid-cols-2 gap-x-3 gap-y-2.5 md:gap-x-2"
+                :class="[detalleAbierto(item) ? 'grid' : 'hidden', esNuevoProducto(item) ? 'md:grid md:grid-cols-4' : 'md:flex md:gap-x-4 md:pb-0']"
+              >
+                <label class="block min-w-0" :class="esNuevoProducto(item) ? '' : EN_LINEA">
+                  <span :class="ETIQUETA">Vencimiento</span>
+                  <input v-model="item.vencimiento" type="date" :class="[CAMPO, esNuevoProducto(item) ? '' : 'md:w-36', 'min-w-0 border-slate-200 dark:border-slate-700']">
+                </label>
+                <label class="block min-w-0" :class="esNuevoProducto(item) ? '' : EN_LINEA">
+                  <span :class="ETIQUETA">Sector</span>
+                  <select :value="item.sector_id ?? ''" :class="[CAMPO, esNuevoProducto(item) ? '' : 'md:w-40', 'min-w-0 border-slate-200 dark:border-slate-700']" @change="onSectorChange(item, $event)">
+                    <option value="">Sin sector</option>
+                    <option v-for="s in sectores" :key="s.id" :value="s.id">{{ s.nombre }}</option>
+                    <option value="nuevo">+ Crear sector…</option>
+                  </select>
+                </label>
+                <template v-if="esNuevoProducto(item)">
+                  <label class="block min-w-0">
+                    <span :class="ETIQUETA">Marca</span>
+                    <input v-model="item.marca" type="text" placeholder="Opcional" :class="[CAMPO, 'min-w-0 border-amber-300 dark:border-amber-700']">
+                  </label>
+                  <label class="block min-w-0">
+                    <span :class="ETIQUETA">Categoría</span>
+                    <select v-model="item.categoria_id" :class="[CAMPO, 'min-w-0 border-amber-300 dark:border-amber-700']">
+                      <option :value="null">General</option>
+                      <option v-for="cat in categorias" :key="cat.id" :value="cat.id">{{ cat.nombre }}</option>
+                    </select>
+                  </label>
+                </template>
+              </div>
+            </div>
+
+            <div
+              v-if="showSectorQuick && sectorQuickItem === item"
+              class="mx-3 mb-3 p-2 bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800/40 rounded-xl flex items-center gap-2"
+              @keydown.stop
+            >
+              <BaseInput
+                id="nuevo-sector-compra"
+                v-model="newSectorNombre"
+                placeholder="Nombre del sector"
+                class="flex-1"
+                @enter="quickCreateSector"
+              />
+              <BaseButton variant="primary" size="sm" @click="quickCreateSector">Crear</BaseButton>
+              <BaseButton variant="ghost" size="sm" aria-label="Cerrar" @click="cerrarSectorQuick">
+                <i class="fa-solid fa-xmark"></i>
+              </BaseButton>
+            </div>
           </div>
-        </div>
+        </TransitionGroup>
 
-        <!-- Empty state -->
         <div v-else class="p-8 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
           <i class="fa-solid fa-box-open text-2xl text-slate-300 dark:text-slate-600 mb-2"></i>
-          <p class="text-xs text-slate-400">Escaneá un código o buscá un producto para empezar</p>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Escaneá un código o buscá un producto para empezar</p>
         </div>
       </div>
 
@@ -642,27 +602,48 @@
       </BaseModal>
 
       <template #footer>
-        <div class="flex gap-2">
-          <BaseButton variant="secondary" class="flex-1" @click="showModalCompra = false">
-            Cancelar
-          </BaseButton>
-          <BaseButton
-            variant="secondary"
-            class="flex-1"
-            :disabled="saving || !hayContenidoBorrador"
-            @click="guardarBorradorYCerrar"
-          >
-            <i class="fa-solid fa-floppy-disk"></i> Guardar borrador
-          </BaseButton>
-          <BaseButton
-            variant="primary"
-            class="flex-1"
-            :disabled="saving || !nuevaCompra.items.length"
-            @click="guardarCompra"
-          >
-            <i :class="saving ? 'fa-solid fa-circle-notch animate-spin' : 'fa-solid fa-boxes-packing'"></i>
-            {{ saving ? 'Guardando...' : 'Guardar y Recibir' }}
-          </BaseButton>
+        <div class="md:flex md:items-center md:gap-4">
+          <div class="flex items-center justify-between gap-3 mb-2.5 md:mb-0 md:flex-1 md:justify-start">
+            <p class="text-lg font-bold font-mono-data text-slate-900 dark:text-white whitespace-nowrap">
+              <span class="text-xs font-semibold font-sans text-slate-500 dark:text-slate-400 mr-1">Total</span>{{ fc(totalCompra) }}
+            </p>
+            <button
+              v-if="itemsSinCosto.length"
+              type="button"
+              class="px-2 py-1 rounded-md text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+              @click="irAlSinCosto"
+            >
+              <i class="fa-solid fa-triangle-exclamation mr-1"></i>{{ itemsSinCosto.length }} sin costo
+            </button>
+            <span
+              v-else-if="totalMargen"
+              class="text-xs font-mono-data font-bold whitespace-nowrap"
+              :class="totalMargen.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'"
+              title="Ganancia bruta de la compra (venta − costo), según los precios de venta cargados"
+            >
+              Ganancia {{ fcMargen(totalMargen.importe) }} ({{ totalMargen.pct }}%)
+            </span>
+          </div>
+          <div class="flex gap-2">
+            <BaseButton variant="ghost" class="hidden md:inline-flex" @click="showModalCompra = false">Cancelar</BaseButton>
+            <BaseButton
+              variant="secondary"
+              class="shrink-0"
+              :disabled="saving || !hayContenidoBorrador"
+              @click="guardarBorradorYCerrar"
+            >
+              <i class="fa-solid fa-floppy-disk"></i> Borrador
+            </BaseButton>
+            <BaseButton
+              variant="primary"
+              class="flex-1 md:flex-none"
+              :disabled="saving || !nuevaCompra.items.length"
+              @click="guardarCompra"
+            >
+              <i :class="saving ? 'fa-solid fa-circle-notch animate-spin' : 'fa-solid fa-boxes-packing'"></i>
+              {{ saving ? 'Guardando...' : 'Guardar y Recibir' }}
+            </BaseButton>
+          </div>
         </div>
       </template>
     </BaseModal>
@@ -905,6 +886,23 @@ const nuevaCompra = reactive({
 })
 const errorProveedor = ref('')
 
+// 16 px en el celular: con menos, iOS hace zoom al tocar el campo.
+const CAMPO = 'w-full h-10 md:h-9 px-2.5 md:px-2 text-[16px] md:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 border rounded-lg outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition'
+const ETIQUETA = 'block mb-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400'
+const EN_LINEA = 'md:flex md:items-center md:gap-1.5 md:[&>span]:mb-0'
+const PASO = 'shrink-0 w-10 h-10 md:w-8 md:h-9 rounded-lg text-lg md:text-base bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition'
+
+const cabeceraRef = ref(null)
+const panelAbierto = ref(null)
+const opcionales = computed(() => [
+  {
+    id: 'pago', icono: 'fa-cash-register', activo: nuevaCompra.pagar_con_caja && cajaAbierta.value,
+    texto: nuevaCompra.pagar_con_caja && cajaAbierta.value ? 'Paga la caja' : 'Pago con caja',
+  },
+  { id: 'ticket', icono: 'fa-receipt', activo: false, texto: 'Ticket IA' },
+  { id: 'notas', icono: 'fa-pen', activo: !!nuevaCompra.notas.trim(), texto: 'Notas' },
+])
+
 // Alta rápida de proveedor sin salir de la compra: si el proveedor no está en
 // la lista, obligar a ir a Proveedores a crearlo pierde la carga a medio hacer.
 const showProvQuick = ref(false)
@@ -1089,7 +1087,6 @@ function onCantidadInput(item, e) {
 }
 
 // --- Pegar ticket de proveedor y parsear con IA ---
-const ticketOpen = ref(false)
 const ticketTexto = ref('')
 const ticketParsing = ref(false)
 const ticketNoReconocidos = ref([])
@@ -1156,7 +1153,7 @@ const { scannerOpen, scannerError, videoEl, openScanner, closeCamera } = useBarc
   onDetect: async (raw) => {
     const local = productosCatalogo.value.find(p => p.codigo_barras === raw)
     if (local) {
-      agregarItemDesdeProducto(local)
+      mostrarItem(agregarItemDesdeProducto(local))
       toast.success(`Agregado: ${local.nombre}`)
     } else {
       busqueda.value = raw
@@ -1166,7 +1163,7 @@ const { scannerOpen, scannerError, videoEl, openScanner, closeCamera } = useBarc
         toast.warning('Código no encontrado. Completá los datos del producto nuevo.')
       }
     }
-    nextTick(() => busquedaInputRef.value?.focus())
+    enfocarBuscador()
   },
 })
 
@@ -1250,6 +1247,7 @@ onMounted(async () => {
 onUnmounted(() => {
   clearTimeout(_debounceTimer)
   clearTimeout(_borradorTimer)
+  clearTimeout(_resaltadoTimer)
   closeCamera()
 })
 
@@ -1333,6 +1331,15 @@ async function quickCreateSector() {
   cerrarSectorQuick()
 }
 
+function onSectorChange(item, e) {
+  if (e.target.value === 'nuevo') {
+    e.target.value = item.sector_id ?? ''
+    abrirSectorQuick(item)
+    return
+  }
+  item.sector_id = Number(e.target.value) || null
+}
+
 function abrirSectorQuick(item) {
   sectorQuickItem.value = item
   showSectorQuick.value = true
@@ -1410,8 +1417,13 @@ function abrirModalNuevaCompra() {
   busqueda.value = ''
   resultados.value = []
   dropdownAbierto.value = false
+  panelAbierto.value = null
+  showProvQuick.value = false
+  cerrarSectorQuick()
+  nuevaCompra.items.forEach(fetchUltimoCompra)
   showModalCompra.value = true
-  nextTick(() => busquedaInputRef.value?.focus())
+  // BaseModal enfoca su primer botón al abrir; el buscador va después.
+  nextTick(enfocarBuscador)
 }
 
 function onProveedorChange(val) {
@@ -1489,7 +1501,10 @@ function seleccionarResultado(prod) {
   busqueda.value = ''
   resultados.value = []
   dropdownAbierto.value = false
-  if (item) focoEnProducto(item)
+  if (item) {
+    mostrarItem(item)
+    focoEnProducto(item)
+  }
 }
 
 function crearProductoNuevoDesdeBusqueda() {
@@ -1505,17 +1520,64 @@ function crearProductoNuevoDesdeBusqueda() {
     // Producto nuevo con código: lookup en background, foco vuelve al
     // buscador para seguir escaneando mientras busca.
     lookupProducto(item)
-    nextTick(() => busquedaInputRef.value?.focus())
+    mostrarItem(item)
+    enfocarBuscador()
   } else {
     // Sin código (nombre tipeado): entra al producto para completar datos.
     focoEnProducto(item)
   }
 }
 
+function limpiarBusqueda() {
+  busqueda.value = ''
+  resultados.value = []
+  dropdownAbierto.value = false
+}
+
+// En PC el lector USB escribe donde esté el foco. En el celular enfocar abre el
+// teclado y tapa media pantalla, así que ahí se cierra.
+function enfocarBuscador() {
+  nextTick(() => {
+    if (window.matchMedia('(pointer: coarse) and (max-width: 767px)').matches) document.activeElement?.blur()
+    else busquedaInputRef.value?.focus()
+  })
+}
+
+const itemResaltado = ref(null)
+let _resaltadoTimer = null
+
+function mostrarItem(item) {
+  if (!item) return
+  itemResaltado.value = item._key
+  clearTimeout(_resaltadoTimer)
+  _resaltadoTimer = setTimeout(() => { itemResaltado.value = null }, 1200)
+  nextTick(() => document.querySelector(`[data-item-key="${item._key}"]`)?.scrollIntoView({ block: 'center' }))
+}
+
+const itemsSinCosto = computed(() => itemsOrdenados.value.filter(i => !Number(i.precio)))
+
+function irAlSinCosto() {
+  const item = itemsSinCosto.value[0]
+  mostrarItem(item)
+  nextTick(() => document.querySelector(`[data-costo-key="${item._key}"]`)?.focus({ preventScroll: true }))
+}
+
+function detalleAbierto(item) {
+  return item._abierto ?? esNuevoProducto(item)
+}
+
+function resumenExtra(item) {
+  const partes = []
+  if (item.vencimiento) partes.push(`Vence ${item.vencimiento.split('-').reverse().slice(0, 2).join('/')}`)
+  const sector = sectores.value.find(s => s.id === item.sector_id)
+  if (sector) partes.push(sector.nombre)
+  return partes.join(' · ') || (esNuevoProducto(item) ? 'Más datos' : 'Vencimiento y sector')
+}
+
 function focoEnProducto(item) {
   nextTick(() => {
     const el = document.querySelector(`[data-qty-key="${item._key}"]`)
-    el?.focus()
+    el?.focus({ preventScroll: true })
     el?.select()
   })
 }
@@ -1545,6 +1607,16 @@ function cambiarCantidad(item, delta) {
 
 // --- Última compra (bajo demanda al expandir fila) ---
 const ultimoCompraCache = reactive({})
+
+function ultimaCompra(item) {
+  return item._productoId ? ultimoCompraCache[item._productoId] : null
+}
+
+function variacionCosto(item) {
+  const antes = Number(ultimaCompra(item)?.precio_unitario) || 0
+  const ahora = Number(item.precio) || 0
+  return antes && ahora ? Math.round((ahora / antes - 1) * 100) : 0
+}
 
 async function fetchUltimoCompra(item) {
   if (!item._productoId || ultimoCompraCache[item._productoId] !== undefined) return
@@ -1593,16 +1665,17 @@ async function lookupProducto(rawItem) {
 
 function onItemKeydown(e) {
   if (e.key === 'Enter') {
+    if (e.target.tagName === 'BUTTON') return
     e.preventDefault()
     busqueda.value = ''
     resultados.value = []
     dropdownAbierto.value = false
-    nextTick(() => busquedaInputRef.value?.focus())
+    enfocarBuscador()
     return
   }
   if (e.key === 'Tab') {
     const row = e.currentTarget
-    const fields = Array.from(row.querySelectorAll('input, select'))
+    const fields = Array.from(row.querySelectorAll('input, select')).filter(c => c.offsetParent)
     if (fields.length < 2) return
     e.preventDefault()
     const current = fields.indexOf(document.activeElement)
@@ -1625,6 +1698,7 @@ async function guardarCompra() {
   errorProveedor.value = ''
   if (!nuevaCompra.proveedor_id) {
     errorProveedor.value = 'Seleccioná un proveedor'
+    cabeceraRef.value?.scrollIntoView({ block: 'start' })
     return
   }
   if (!nuevaCompra.items.length) {
@@ -1662,6 +1736,7 @@ async function guardarCompra() {
       toast.success('Mercadería cargada y recibida')
     }
     borrarBorrador()
+    Object.keys(ultimoCompraCache).forEach(k => delete ultimoCompraCache[k])
     showModalCompra.value = false
     await fetchCompras()
     await fetchProductosCatalogo()
