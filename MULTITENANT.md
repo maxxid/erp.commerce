@@ -119,7 +119,7 @@ En el compose también se fija `hostname: cliente1`, para que cualquier herramie
 |---|---|---|
 | `JWT_SECRET` | **Único por cliente** | Firmar los tokens de sesión |
 | `LICENCIA_SECRET` | **Maestro, igual en todas las instancias** | Firmar/validar claves de licencia aunque cada cliente tenga otro `JWT_SECRET` |
-| `ADMIN_PASSWORD_INICIAL` | **Único por cliente** | Password del usuario `admin` en el primer arranque |
+| `ADMIN_PASSWORD_INICIAL` | **Único por cliente** | Password del usuario `admin` en el primer arranque. Si no está definido (o vale `admin`), se genera una clave aleatoria y se muestra una vez en el log; al arrancar, un admin que siga con `admin` se rota solo. |
 
 Si `LICENCIA_SECRET` no está definido, se usa `JWT_SECRET` (comportamiento viejo, válido para desarrollo).
 

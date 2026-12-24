@@ -71,7 +71,7 @@ cd E:/erp.commerce/frontend && npm run dev
 npm run build
 ```
 
-- **URL local:** `http://localhost:8000/app` · **Login default:** `admin / admin`
+- **URL local:** `http://localhost:8000/app` · **Login inicial:** usuario `admin` + la clave de `ADMIN_PASSWORD_INICIAL`. Si no está seteada, el primer arranque genera una aleatoria y la muestra una sola vez en el log (no hay `admin/admin`).
 - **Licencia:** 30 días de prueba automática al primer arranque
 - **DB:** SQLite local (path por defecto en el dir del proyecto)
 - `setup.bat` instala todo desde cero (descarga Python 3.12 si no hay compatible).

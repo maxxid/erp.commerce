@@ -32,7 +32,7 @@ cd E:/erp.commerce/frontend && npm run dev
 npm run build
 ```
 
-URL: `http://localhost:8000/app` · login `admin/admin`
+URL: `http://localhost:8000/app` · login inicial `admin` + la clave de `ADMIN_PASSWORD_INICIAL` (sin configurar, se genera aleatoria al primer arranque y se muestra una vez en el log)
 
 ## 5. Reglas de eficiencia
 

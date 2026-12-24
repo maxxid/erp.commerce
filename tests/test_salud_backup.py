@@ -218,28 +218,25 @@ def test_la_lista_de_la_nube_pagina_hasta_ver_los_respaldos_nuevos(db, backups_d
     """
     from app.services import licencia_service
 
+    # Fechas relativas a ahora: antes estaban fijas en octubre 2026 y el test
+    # empezó a fallar solo cuando el reloj pasó de largo.
+    ahora = datetime.now(timezone.utc)
+
+    def _objeto(cuando, indice):
+        return {
+            "Key": f"backups/m/erp_comercio_{cuando.strftime('%Y%m%d_%H%M%S')}_{indice}.db.gz",
+            "Size": 1,
+            "LastModified": cuando,
+        }
+
     class _Cliente:
         def __init__(self):
             self.llamadas = []
 
         def list_objects_v2(self, **params):
             self.llamadas.append(params)
-            viejos = [
-                {
-                    "Key": f"backups/m/erp_comercio_2026{i:04d}_120000.db.gz",
-                    "Size": 1,
-                    "LastModified": datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(days=i),
-                }
-                for i in range(50)
-            ]
-            nuevos = [
-                {
-                    "Key": f"backups/m/erp_comercio_2026102{i}_120000.db.gz",
-                    "Size": 1,
-                    "LastModified": datetime(2026, 10, 20 + i, 12, tzinfo=timezone.utc),
-                }
-                for i in range(10)
-            ]
+            viejos = [_objeto(ahora - timedelta(days=10 + i), i) for i in range(50)]
+            nuevos = [_objeto(ahora - timedelta(hours=9 - i), i) for i in range(10)]
             if len(self.llamadas) == 1:
                 return {"Contents": viejos, "IsTruncated": True, "NextContinuationToken": "paso2"}
             return {"Contents": nuevos, "IsTruncated": False}
@@ -253,9 +250,9 @@ def test_la_lista_de_la_nube_pagina_hasta_ver_los_respaldos_nuevos(db, backups_d
 
     assert len(lista) == 60, "Tendría que traer las dos páginas, no sólo la primera"
     assert cliente.llamadas[1].get("ContinuationToken") == "paso2"
-    assert lista[0]["fecha"].startswith("2026-10-29"), "Lo más nuevo tiene que quedar primero"
+    assert lista[0]["fecha"].startswith(ahora.strftime("%Y-%m-%d")), "Lo más nuevo tiene que quedar primero"
 
     # Y con eso el chequeo deja de mandar la alerta falsa.
-    _respaldo("erp_comercio_20261024_120000.db.gz")
+    _respaldo("erp_comercio_actual.db.gz")
     assert ss.problemas_de_respaldo(db, datetime.now(timezone.utc)) == []
 

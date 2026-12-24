@@ -21,6 +21,16 @@ class Settings:
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1200"))  # 20 horas (jornada + cierre caja)
 
+    # Hashing de contraseñas. bcrypt con costo 12 es el piso recomendado hoy.
+    BCRYPT_ROUNDS: int = int(os.getenv("BCRYPT_ROUNDS", "12"))
+
+    # Freno a la fuerza bruta en /api/auth/login (en memoria, por proceso).
+    # Se bloquea tras N fallos del mismo usuario o de la misma IP dentro de la
+    # ventana. Con 5/15 min, tirar contraseñas deja de ser gratis.
+    LOGIN_MAX_INTENTOS: int = int(os.getenv("LOGIN_MAX_INTENTOS", "5"))
+    LOGIN_MAX_INTENTOS_IP: int = int(os.getenv("LOGIN_MAX_INTENTOS_IP", "30"))
+    LOGIN_VENTANA_MINUTOS: int = int(os.getenv("LOGIN_VENTANA_MINUTOS", "15"))
+
     # Multi-cliente (Docker multi-instance, ver MULTITENANT.md)
     # Cada instancia/cliente fija su MACHINE_ID (el slug) porque en Docker el
     # hostname y la MAC cambian al recrear el contenedor y la licencia se ataría
@@ -35,7 +45,10 @@ class Settings:
     # En clientes se apaga: el admin del cliente no puede emitir ni renovar
     # claves desde la UI.
     LICENCIA_GESTION_LOCAL: bool = os.getenv("LICENCIA_GESTION_LOCAL", "true").lower() in ("1", "true", "yes", "on")
-    ADMIN_PASSWORD_INICIAL: str = os.getenv("ADMIN_PASSWORD_INICIAL", "admin")
+    # Sin default "admin": si no se configura, el primer arranque genera una
+    # clave aleatoria y la muestra una sola vez en el log. Un cliente que no
+    # tocó su .env no puede quedar con admin/admin expuesto a internet.
+    ADMIN_PASSWORD_INICIAL: str = os.getenv("ADMIN_PASSWORD_INICIAL", "")
 
     # CORS
     CORS_ORIGINS: list = ["*"]  # En producción, restringir al dominio real

@@ -130,6 +130,8 @@ class FilaEtiqueta:
     variantes: List[dict] = field(default_factory=list)
     precios_distintos: bool = False
     sectores_distintos: bool = False
+    precio_oferta: Optional[float] = None
+    oferta_texto: Optional[str] = None
 
 
 def _igual(a, b) -> bool:
@@ -240,6 +242,82 @@ def _fila_grupo(restantes: List[Producto], miembros: List[Producto], filtros) ->
     )
 
 
+def _ofertas_activas_por_producto(db: Session, producto_ids: List[int]) -> dict:
+    """Ofertas vigentes de esos productos, una por producto (la más nueva)."""
+    from app.models.oferta import Oferta
+
+    if not producto_ids:
+        return {}
+    ahora = datetime.now(timezone.utc)
+    ofertas = (
+        db.query(Oferta)
+        .filter(
+            Oferta.producto_id.in_(producto_ids),
+            Oferta.activo == True,
+            Oferta.fecha_inicio <= ahora,
+        )
+        .filter((Oferta.fecha_fin.is_(None)) | (Oferta.fecha_fin > ahora))
+        .order_by(Oferta.created_at.desc())
+        .all()
+    )
+    por_producto = {}
+    for o in ofertas:
+        por_producto.setdefault(o.producto_id, o)
+    return por_producto
+
+
+def _calcular_precio_oferta(tipo: str, valor, base) -> Optional[float]:
+    """Precio que queda tras aplicar la oferta sobre `base`. None si no es un descuento real."""
+    if base is None or float(base) <= 0:
+        return None
+    base = float(base)
+    if tipo == "porcentaje":
+        precio = base * (1 - (float(valor or 0) / 100.0))
+    elif tipo == "monto_fijo":
+        precio = base - float(valor or 0)
+    elif tipo == "2x1":
+        precio = base / 2.0
+    else:
+        return None
+    precio = round(precio, 2)
+    if precio <= 0 or precio >= base:
+        return None
+    return precio
+
+
+def _texto_oferta(oferta) -> str:
+    """Texto corto para el banner de la etiqueta: -20%, -$500, 2x1."""
+    if oferta.tipo == "porcentaje":
+        return f"-{float(oferta.valor or 0):g}%"
+    if oferta.tipo == "monto_fijo":
+        monto = f"{float(oferta.valor or 0):,.0f}".replace(",", ".")
+        return f"-${monto}"
+    if oferta.tipo == "2x1":
+        return "2x1"
+    return "OFERTA"
+
+
+def _aplicar_ofertas(db: Session, filas: List[FilaEtiqueta]) -> None:
+    """Completa precio_oferta/oferta_texto en las etiquetas individuales.
+
+    Las etiquetas de grupo quedan sin oferta: el grupo muestra un precio común y
+    una oferta sobre una sola variante mentiría para el resto (para eso está
+    "etiqueta propia", que saca la variante del grupo).
+    """
+    individuales = [f for f in filas if not f.es_grupo]
+    ofertas = _ofertas_activas_por_producto(db, [f.id for f in individuales])
+    for f in individuales:
+        oferta = ofertas.get(f.id)
+        if not oferta:
+            continue
+        base = f.precio_por_kilo if (f.tipo_venta == "kilo" and f.precio_por_kilo) else f.precio_venta
+        precio = _calcular_precio_oferta(oferta.tipo, oferta.valor, base)
+        if precio is None:
+            continue
+        f.precio_oferta = precio
+        f.oferta_texto = _texto_oferta(oferta)
+
+
 def construir_filas_etiquetas(db: Session, filtros: "EtiquetasFiltros") -> List[FilaEtiqueta]:
     """Arma las etiquetas a imprimir: variantes de un grupo salen en una sola fila.
 
@@ -248,7 +326,9 @@ def construir_filas_etiquetas(db: Session, filtros: "EtiquetasFiltros") -> List[
     """
     pendientes = obtener_productos_para_etiquetar(db, filtros)
     if not filtros.agrupar:
-        return [_fila_individual(p, filtros) for p in pendientes]
+        filas = [_fila_individual(p, filtros) for p in pendientes]
+        _aplicar_ofertas(db, filas)
+        return filas
 
     pend_por_clave: dict = {}
     for p in pendientes:
@@ -283,6 +363,7 @@ def construir_filas_etiquetas(db: Session, filtros: "EtiquetasFiltros") -> List[
         restantes = [x for x in pend_por_clave[clave] if not _cubierto(x, miembros)]
         if restantes:
             filas.append(_fila_grupo(restantes, miembros, filtros))
+    _aplicar_ofertas(db, filas)
     return filas
 
 

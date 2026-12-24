@@ -113,6 +113,15 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Endurecimiento de login y etiquetas de oferta — 04/12/2026
+
+- **Contraseñas:** las nuevas se guardan con bcrypt (costo configurable `BCRYPT_ROUNDS`, default 12). Los hashes viejos `sha256_crypt` se siguen validando y se migran solos a bcrypt en el primer login exitoso (`necesita_rehash`). `requirements.txt` fija `bcrypt>=4.1,<6.0`; `passlib` queda solo para verificar hashes legacy.
+- **Freno a la fuerza bruta:** `app/auth/rate_limit.py` limita `POST /api/auth/login` a 5 fallos por usuario y 30 por IP cada 15 min (env: `LOGIN_MAX_INTENTOS`, `LOGIN_MAX_INTENTOS_IP`, `LOGIN_VENTANA_MINUTOS`); responde 429 con `Retry-After`.
+- **Admin inicial:** sin `ADMIN_PASSWORD_INICIAL` (o si vale `admin`) el primer arranque genera una clave aleatoria y la muestra una sola vez en el log. Un admin que haya quedado con `admin` se rota solo al arrancar.
+- **Cabeceras de seguridad:** middleware en `app/main.py` con CSP de la app Vue (nonce por request para los scripts inline), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y HSTS bajo HTTPS. `/docs`, `/redoc` y el fallback viejo llevan CSP permisiva propia.
+- **Etiquetas de oferta:** ofertas activas aplicadas a la fila individual (`precio_oferta`, `oferta_texto`), nuevo modelo de impresión `oferta` (banner OFERTA, precio tachado + precio nuevo, sin código) y filtro "En oferta" en `EtiquetasPreciosView`.
+- **Tests:** nuevo `tests/test_auth_seguridad.py` (hashing, limitador, login, cabeceras); fechas relativas en `test_salud_backup.py`, `test_planes_licencia.py` y `test_caja_reportes_historial.py`. Suite completa en verde. `frontend/dist` recompilado.
+
 ### POS de ventas 2: usable en el teléfono, con aviso claro al escanear — 22/12/2026
 - Vista nueva `/pos2`, junto al POS original. Detalle funcional en `MAESTRO.md` §4.
 - `useBarcodeScanner` suma la opción `rearmeMs`. Sin ella, las otras pantallas leen igual que antes.

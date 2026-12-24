@@ -5,13 +5,121 @@ FastAPI + SQLAlchemy + JWT.
 Arranca con: uvicorn app.main:app --reload
 """
 
-from fastapi import FastAPI, HTTPException
+import re
+import secrets
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from app.config import settings
 from app.database import engine, Base
 from app.models import *  # noqa: F401, F403 — Registrar todos los modelos
 from app.routers import auth, productos, categorias, dashboard, caja, clientes, ventas, proveedores, compras, calendario, backups, usuarios, auditoria, licencia, catalogo, ofertas, facturacion, configuracion as config_router, pagos, lotes, denominaciones, reportes, recargas, etiquetas, ia as ia_router, sectores, recategorizar, notificaciones, avisos, permisos
+
+
+def _pagina_html(request: Request, ruta: str, csp: str | None = None) -> HTMLResponse:
+    """Sirve un index.html marcando sus <script> inline con el nonce de la CSP.
+
+    La app real (Vue) no tiene scripts inline salvo el tema y el registro del
+    service worker, así que con el nonce se puede mantener `script-src 'self'`
+    sin 'unsafe-inline'. El fallback viejo (CDN de Tailwind + Alpine) sí los
+    necesita: ese endpoint pasa su propia CSP permisiva.
+    """
+    with open(ruta, encoding="utf-8") as f:
+        html = f.read()
+    nonce = getattr(request.state, "csp_nonce", "")
+    if nonce:
+        html = re.sub(r"<script(?![^>]*\bsrc=)", f'<script nonce="{nonce}"', html)
+    respuesta = HTMLResponse(content=html, headers={"Cache-Control": "no-store"})
+    if csp:
+        respuesta.headers["Content-Security-Policy"] = csp
+    return respuesta
+
+
+# El index.html de la raíz es el frontend viejo (Tailwind y Alpine por CDN,
+# Alpine evalúa expresiones con new Function). No puede convivir con la CSP
+# estricta de la app Vue; sólo se usa si no hay build en frontend/dist.
+_CSP_LEGADO = (
+    "default-src 'self' https: data: blob:; "
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; "
+    "style-src 'self' 'unsafe-inline' https:; "
+    "img-src 'self' data: blob: https:; "
+    "font-src 'self' data: https:; "
+    "connect-src 'self' https:; "
+    "object-src 'none'"
+)
+
+# Swagger UI y ReDoc cargan JS/CSS del CDN y tienen un script inline propio.
+_CSP_DOCS = (
+    "default-src 'self' https: data: blob:; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "img-src 'self' data: https:; "
+    "font-src 'self' data: https:; "
+    "connect-src 'self' https:; "
+    "object-src 'none'"
+)
+
+
+def _avisar_clave_inicial(usuario: str, clave: str, motivo: str) -> None:
+    print("=" * 64)
+    print(f"[Seguridad] {motivo}")
+    print(f"[Seguridad] Usuario: {usuario}")
+    print(f"[Seguridad] Clave:   {clave}")
+    print("[Seguridad] Anotala y cambiala al entrar: no se vuelve a mostrar.")
+    print("=" * 64)
+
+
+def _csp(nonce: str) -> str:
+    """Content-Security-Policy de la app Vue, con el nonce de esta request."""
+    return (
+        "default-src 'self'; "
+        f"script-src 'self' 'nonce-{nonce}'; "
+        # Vue aplica estilos inline (p. ej. :style) y BaseSelect usa un
+        # style="" con un SVG data:. Los estilos no ejecutan código.
+        "style-src 'self' 'unsafe-inline'; "
+        # https: por los QR de MercadoPago/BCRA (api.qrserver.com y URLs que
+        # devuelve el backend) y data:/blob: por los SVG inline.
+        "img-src 'self' data: blob: https:; "
+        "font-src 'self' data:; "
+        "connect-src 'self'; "
+        "worker-src 'self' blob:; "
+        "manifest-src 'self'; "
+        "media-src 'self' data: blob:; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'"
+    )
+
+
+async def cabeceras_seguridad(request: Request, call_next):
+    """Agrega cabeceras de seguridad a toda respuesta y siembra el nonce CSP.
+
+    El token vive en localStorage, así que un XSS se llevaría la sesión de 20
+    horas: la CSP es la red que evita que un script inyectado (o de un dominio
+    ajeno) corra dentro de la app. Los scripts inline del index.html se marcan
+    con un nonce por request, de modo que no hace falta abrir `script-src` con
+    'unsafe-inline'.
+    """
+    nonce = secrets.token_urlsafe(16)
+    request.state.csp_nonce = nonce
+    response = await call_next(request)
+
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    ruta = request.url.path
+    if ruta.startswith("/docs") or ruta.startswith("/redoc"):
+        response.headers.setdefault("Content-Security-Policy", _CSP_DOCS)
+    else:
+        response.headers.setdefault("Content-Security-Policy", _csp(nonce))
+    esquema = request.headers.get("x-forwarded-proto") or request.url.scheme
+    if esquema == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+    return response
 
 
 def crear_app() -> FastAPI:
@@ -31,6 +139,9 @@ def crear_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # Cabeceras de seguridad para toda respuesta (CSP con nonce incluida).
+    app.middleware("http")(cabeceras_seguridad)
 
     # Salud de la instancia (sin auth): la usan el healthcheck de Docker, el
     # alta de clientes y el vigilante de la Fase G.
@@ -80,19 +191,19 @@ def crear_app() -> FastAPI:
 
     # Servir el frontend Vue 3 (producción)
     @app.get("/app")
-    async def serve_frontend():
+    async def serve_frontend(request: Request):
         import os
         frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
         index_path = os.path.join(frontend_dist, "index.html")
         if os.path.exists(index_path):
-            return FileResponse(index_path)
+            return _pagina_html(request, index_path)
         # Fallback al viejo index.html
         fallback = os.path.join(os.path.dirname(os.path.dirname(__file__)), "index.html")
-        return FileResponse(fallback)
+        return _pagina_html(request, fallback, csp=_CSP_LEGADO)
 
     # SPA fallback: todas las rutas bajo /app/ sirven el index.html de Vue
     @app.get("/app/{full_path:path}")
-    async def serve_vue_spa(full_path: str):
+    async def serve_vue_spa(request: Request, full_path: str):
         import os
         frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
         file_path = os.path.join(frontend_dist, full_path)
@@ -100,8 +211,9 @@ def crear_app() -> FastAPI:
             return FileResponse(file_path)
         index_path = os.path.join(frontend_dist, "index.html")
         if os.path.exists(index_path):
-            return FileResponse(index_path)
-        return FileResponse(os.path.join(os.path.dirname(os.path.dirname(__file__)), "index.html"))
+            return _pagina_html(request, index_path)
+        fallback = os.path.join(os.path.dirname(os.path.dirname(__file__)), "index.html")
+        return _pagina_html(request, fallback, csp=_CSP_LEGADO)
 
     @app.get("/movil")
     async def serve_movil():
@@ -164,7 +276,7 @@ def _seed_database():
     from app.models.usuario import Usuario, Sucursal
     from app.models.categoria import Categoria
     from app.models.licencia import Licencia
-    from app.auth.security import hash_password
+    from app.auth.security import hash_password, verificar_password
     from app.services.licencia_service import generar_clave
     from datetime import datetime, timezone, timedelta
 
@@ -175,13 +287,32 @@ def _seed_database():
             db.commit()
 
         if not db.query(Usuario).first():
+            password_inicial = (settings.ADMIN_PASSWORD_INICIAL or "").strip()
+            if not password_inicial or password_inicial == "admin":
+                password_inicial = secrets.token_urlsafe(12)
+                _avisar_clave_inicial(
+                    "admin", password_inicial,
+                    "ADMIN_PASSWORD_INICIAL no está configurada; se generó una clave.",
+                )
             db.add(Usuario(
                 username="admin",
-                password_hash=hash_password(settings.ADMIN_PASSWORD_INICIAL),
+                password_hash=hash_password(password_inicial),
                 nombre="Administrador",
                 rol="admin",
             ))
             db.commit()
+
+        # Instalaciones viejas que quedaron con admin/admin: se rota la clave
+        # sola. Es la primera combinación que se prueba desde internet.
+        for admin in db.query(Usuario).filter(Usuario.rol == "admin").all():
+            if verificar_password("admin", admin.password_hash):
+                nueva = secrets.token_urlsafe(12)
+                admin.password_hash = hash_password(nueva)
+                db.commit()
+                _avisar_clave_inicial(
+                    admin.username, nueva,
+                    "El admin tenía la clave por defecto 'admin'; se cambió.",
+                )
 
         if not db.query(Categoria).first():
             categorias_default = [

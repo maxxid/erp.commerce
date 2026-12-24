@@ -102,6 +102,7 @@ const busqueda = ref('')
 const soloSinSector = ref(false)
 const ocultarAgrupados = ref(false)
 const soloSeleccionados = ref(false)
+const soloOferta = ref(false)
 
 // Mismo criterio que Productos: minúsculas y sin tildes.
 const normalizeStr = v => {
@@ -123,6 +124,7 @@ const productosFiltrados = computed(() => {
   let lista = productos.value
   if (soloSinSector.value) lista = lista.filter(p => !p.sector_id)
   if (ocultarAgrupados.value) lista = lista.filter(p => !estaAgrupado(p))
+  if (soloOferta.value) lista = lista.filter(p => p.precio_oferta)
   const q = normalizeStr(busqueda.value).trim()
   if (q) {
     lista = lista.filter(p =>
@@ -142,6 +144,7 @@ const productosFiltrados = computed(() => {
 
 const agrupadosCount = computed(() => productos.value.filter(estaAgrupado).length)
 const sinSectorCount = computed(() => productos.value.filter(p => !p.sector_id).length)
+const enOfertaCount = computed(() => productos.value.filter(p => p.precio_oferta).length)
 
 // La selección sobrevive a las búsquedas y filtros: se arma de a poco buscando
 // distintas cosas. Solo se descarta lo que ya no existe en la lista cargada
@@ -242,6 +245,8 @@ const previewLabel = computed(() => {
     esKilo: p.tipo_venta === 'kilo' && p.precio_por_kilo,
     codigo: p.codigo_barras,
     esGrupo: !!p.es_grupo,
+    precioOferta: p.precio_oferta ?? null,
+    ofertaTexto: p.oferta_texto ?? null,
   }
 })
 
@@ -357,6 +362,7 @@ function limpiarBusqueda() {
   soloSinSector.value = false
   ocultarAgrupados.value = false
   soloSeleccionados.value = false
+  soloOferta.value = false
 }
 
 function toggleProducto(id) {
@@ -1029,15 +1035,22 @@ onMounted(async () => {
           </div>
           <div class="grid grid-cols-2 gap-2">
             <button
-              v-for="opt in [{ v: 'completa', l: 'Completa', s: 'marca + código' }, { v: 'sencilla', l: 'Sencilla', s: 'marca + marco' }]"
+              v-for="opt in [{ v: 'completa', l: 'Completa', s: 'marca + código' }, { v: 'sencilla', l: 'Sencilla', s: 'marca + marco' }, { v: 'oferta', l: 'Oferta', s: 'OFERTA + tachado' }]"
               :key="opt.v"
               class="p-2.5 rounded-xl border text-center transition-all"
               :class="modelo === opt.v
-                ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/30 ring-1 ring-brand-500'
+                ? (opt.v === 'oferta'
+                  ? 'border-red-500 bg-red-50 dark:bg-red-950/30 ring-1 ring-red-500'
+                  : 'border-brand-500 bg-brand-50 dark:bg-brand-950/30 ring-1 ring-brand-500')
                 : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'"
               @click="modelo = opt.v"
             >
-              <div class="text-xs font-bold" :class="modelo === opt.v ? 'text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-300'">{{ opt.l }}</div>
+              <div
+                class="text-xs font-bold"
+                :class="modelo === opt.v
+                  ? (opt.v === 'oferta' ? 'text-red-700 dark:text-red-300' : 'text-brand-700 dark:text-brand-300')
+                  : 'text-slate-700 dark:text-slate-300'"
+              >{{ opt.l }}</div>
               <div class="text-[10px] text-slate-400 mt-0.5">{{ opt.s }}</div>
             </button>
           </div>
@@ -1066,6 +1079,28 @@ onMounted(async () => {
                     {{ formatCurrency(previewLabel.precio) }}<span v-if="previewLabel.esKilo" class="text-[9px] font-bold ml-0.5">/kg</span>
                   </div>
                   <div class="text-[6px] text-slate-700 leading-tight mt-1 text-center line-clamp-3">{{ previewLabel.descripcion || previewLabel.nombre }}</div>
+                </div>
+              </template>
+              <!-- Modelo oferta: banner OFERTA, precio viejo tachado y precio nuevo -->
+              <template v-else-if="modelo === 'oferta'">
+                <div class="h-full flex flex-col overflow-hidden rounded-[3px]">
+                  <div class="bg-red-600 text-white flex items-center justify-between px-1.5 py-0.5 shrink-0">
+                    <span class="text-[10px] font-extrabold tracking-wide leading-none">OFERTA</span>
+                    <span v-if="previewLabel.ofertaTexto" class="text-[8px] font-bold leading-none">{{ previewLabel.ofertaTexto }}</span>
+                  </div>
+                  <div class="flex-1 flex flex-col items-center justify-center px-2 py-1 min-h-0">
+                    <div class="text-[6px] text-slate-600 leading-tight line-clamp-1">{{ previewLabel.descripcion || previewLabel.nombre }}</div>
+                    <template v-if="previewLabel.precioOferta">
+                      <div class="text-[8px] text-slate-400 line-through leading-none mt-0.5">{{ formatCurrency(previewLabel.precio) }}</div>
+                      <div class="mt-1 px-1.5 py-0.5 rounded bg-yellow-300 text-red-700 text-[15px] font-extrabold leading-none">
+                        {{ formatCurrency(previewLabel.precioOferta) }}<span v-if="previewLabel.esKilo" class="text-[8px]">/kg</span>
+                      </div>
+                    </template>
+                    <template v-else>
+                      <div class="text-[14px] font-extrabold text-slate-900 leading-none mt-1">{{ formatCurrency(previewLabel.precio) }}</div>
+                      <div class="text-[6px] text-slate-400 mt-0.5">sin oferta activa</div>
+                    </template>
+                  </div>
                 </div>
               </template>
               <!-- Modelo completa: marca + precio arriba, fecha, desc, código -->
@@ -1186,6 +1221,22 @@ onMounted(async () => {
               class="px-1.5 py-0.5 rounded-full text-[10px] font-bold"
               :class="ocultarAgrupados ? 'bg-white/25 text-white' : 'bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300'"
             >{{ agrupadosCount }}</span>
+          </button>
+          <button
+            type="button"
+            class="px-3 py-[7px] rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-all"
+            :class="soloOferta
+              ? 'bg-red-600 text-white border-red-600 shadow-sm shadow-red-600/20'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-red-300 dark:hover:border-red-700'"
+            title="Muestra solo los productos con una oferta activa, para imprimir sus etiquetas de oferta"
+            @click="soloOferta = !soloOferta"
+          >
+            <i class="fa-solid fa-tags"></i>
+            En oferta
+            <span
+              class="px-1.5 py-0.5 rounded-full text-[10px] font-bold"
+              :class="soloOferta ? 'bg-white/25 text-white' : 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300'"
+            >{{ enOfertaCount }}</span>
           </button>
           <button
             v-if="selectedProductos.size"
@@ -1322,6 +1373,11 @@ onMounted(async () => {
                 <div class="flex items-center gap-1.5 min-w-0">
                   <i v-if="row.es_grupo" class="fa-solid fa-layer-group text-brand-500 text-[10px] shrink-0" title="Etiqueta de grupo: una sola etiqueta para varias variantes"></i>
                   <span class="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">{{ row.nombre }}</span>
+                  <span
+                    v-if="row.precio_oferta"
+                    class="shrink-0 px-1.5 py-0.5 rounded-full bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-300 text-[9px] font-bold uppercase"
+                    :title="`Oferta activa: ${row.oferta_texto || ''}`"
+                  >Oferta {{ row.oferta_texto }}</span>
                 </div>
                 <div class="text-[10px] text-slate-400 truncate">
                   {{ row.es_grupo ? `${row.variantes.length} variantes · ${row.categoria_nombre || 'sin categoría'}` : (row.categoria_nombre || row.codigo_barras) }}

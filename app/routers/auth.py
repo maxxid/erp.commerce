@@ -1,11 +1,18 @@
 """Router de Autenticación: login, registro, perfil."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from app.database import get_db
-from app.auth.security import verificar_password, hash_password, crear_token
+from app.auth.security import (
+    verificar_password,
+    hash_password,
+    crear_token,
+    necesita_rehash,
+)
 from app.auth.dependencies import get_current_user, require_role
+from app.auth.rate_limit import limitador_login, ip_cliente
+from app.config import settings
 from app.models.usuario import Usuario
 from app.schemas.common import RespuestaData
 from app.services import licencia_service
@@ -34,8 +41,28 @@ class TokenResponse(BaseModel):
 
 
 @router.post("/login", response_model=RespuestaData[TokenResponse])
-def login(data: LoginRequest, db: Session = Depends(get_db)):
+def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
     """Autentica un usuario y devuelve un token JWT."""
+    # Freno a la fuerza bruta: si el usuario o la IP ya acumularon demasiados
+    # fallos, se corta acá sin ni siquiera verificar la contraseña.
+    clave_usuario = f"usuario:{data.username.strip().lower()}"
+    clave_ip = f"ip:{ip_cliente(request)}"
+    ventana = settings.LOGIN_VENTANA_MINUTOS * 60
+
+    espera = limitador_login.segundos_bloqueado(
+        clave_usuario, settings.LOGIN_MAX_INTENTOS, ventana
+    )
+    if not espera:
+        espera = limitador_login.segundos_bloqueado(
+            clave_ip, settings.LOGIN_MAX_INTENTOS_IP, ventana
+        )
+    if espera:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Demasiados intentos. Probá de nuevo en {espera} segundos.",
+            headers={"Retry-After": str(espera)},
+        )
+
     # Verificar licencia
     if not licencia_service.licencia_valida(db):
         raise HTTPException(status_code=402, detail="Licencia expirada o inválida")
@@ -43,13 +70,23 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(Usuario).filter(Usuario.username == data.username).first()
 
     if not user or not verificar_password(data.password, user.password_hash):
+        limitador_login.registrar(clave_usuario, settings.LOGIN_MAX_INTENTOS, ventana)
+        limitador_login.registrar(clave_ip, settings.LOGIN_MAX_INTENTOS_IP, ventana)
         raise HTTPException(status_code=401, detail="Usuario o contraseña incorrectos")
 
     if not user.activo:
         raise HTTPException(status_code=403, detail="Usuario desactivado")
 
+    # Login válido: se limpian los fallos del usuario (no los de la IP, para
+    # que una cuenta buena no sirva de reset de un rociado).
+    limitador_login.limpiar(clave_usuario)
+
     from datetime import datetime, timezone
     user.ultimo_login = datetime.now(timezone.utc)
+    # Migración silenciosa: si la clave tenía un hash viejo (sha256_crypt) o un
+    # costo menor, se rehashea con bcrypt usando la misma contraseña.
+    if necesita_rehash(user.password_hash):
+        user.password_hash = hash_password(data.password)
     db.commit()
 
     token = crear_token({"sub": user.username, "rol": user.rol})

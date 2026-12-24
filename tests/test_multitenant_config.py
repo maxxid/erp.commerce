@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import app.models as _m  # noqa: F401  registra todos los modelos en Base.metadata
-from app.auth.security import verificar_password
+from app.auth.security import hash_password, verificar_password
 from app.config import settings
 from app.database import Base as _Base
 from app.models import Licencia, Usuario
@@ -168,6 +168,48 @@ class TestSeed:
             assert lic is not None
             assert lic.plan == "pro"
             assert lic.activa is True
+        finally:
+            db.close()
+
+    def test_sin_password_inicial_no_crea_admin_admin(self, monkeypatch):
+        """Sin ADMIN_PASSWORD_INICIAL se genera una clave, no 'admin'."""
+        Session = self._sesion(monkeypatch)
+        import app.main as main
+
+        monkeypatch.setattr(main.settings, "ADMIN_PASSWORD_INICIAL", "")
+
+        main._seed_database()
+
+        db = Session()
+        try:
+            admin = db.query(Usuario).filter(Usuario.username == "admin").first()
+            assert admin is not None
+            assert not verificar_password("admin", admin.password_hash)
+        finally:
+            db.close()
+
+    def test_rota_el_admin_que_quedo_con_admin(self, monkeypatch):
+        """Una instalación vieja con admin/admin se corrige sola al arrancar."""
+        Session = self._sesion(monkeypatch)
+        import app.main as main
+
+        db = Session()
+        try:
+            db.add(Usuario(
+                username="admin", nombre="Administrador", rol="admin",
+                password_hash=hash_password("admin"),
+            ))
+            db.commit()
+        finally:
+            db.close()
+
+        main._seed_database()
+
+        db = Session()
+        try:
+            admin = db.query(Usuario).filter(Usuario.username == "admin").first()
+            assert not verificar_password("admin", admin.password_hash)
+            assert admin.password_hash.startswith("$2")
         finally:
             db.close()
 

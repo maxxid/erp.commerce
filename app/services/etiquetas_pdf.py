@@ -72,6 +72,17 @@ def _formatear_precio(valor: float) -> str:
     return f"$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def _una_linea(c, texto, font: str, size: float, max_w: float) -> str:
+    """Recorta un texto a una sola línea con puntos suspensivos si no entra."""
+    texto = str(texto or "").strip()
+    if c.stringWidth(texto, font, size) <= max_w:
+        return texto
+    recorte = texto
+    while recorte and c.stringWidth(recorte + "...", font, size) > max_w:
+        recorte = recorte[:-1]
+    return (recorte + "...") if recorte else ""
+
+
 def generar_etiquetas_pdf(
     productos: List["Producto"],
     tamano: str,
@@ -84,6 +95,8 @@ def generar_etiquetas_pdf(
     modelo:
       - "completa": marca + precio + fecha + descripción + código de barras
       - "sencilla": solo precio grande + descripción, ocupando todo el espacio
+      - "oferta": banner OFERTA + precio viejo tachado + precio nuevo grande.
+        Si el producto no tiene oferta activa, cae a la etiqueta completa.
     """
     if not REPORTLAB_DISPONIBLE:
         raise ReportlabNoDisponible(
@@ -137,6 +150,8 @@ def generar_etiquetas_pdf(
 
         if modelo == "sencilla":
             _dibujar_etiqueta_sencilla(c, x, y, label_w, label_h, prod, descripciones_editadas.get(prod.id))
+        elif modelo == "oferta" and getattr(prod, "precio_oferta", None):
+            _dibujar_etiqueta_oferta(c, x, y, label_w, label_h, prod, descripciones_editadas.get(prod.id))
         else:
             _dibujar_etiqueta(c, x, y, label_w, label_h, prod, descripciones_editadas.get(prod.id))
 
@@ -349,6 +364,111 @@ def _dibujar_etiqueta_sencilla(
         c.setFillColor(HexColor("#111111"))
         for i, line in enumerate(lines):
             c.drawCentredString(centro, desc_top - i * line_height, line)
+
+
+def _dibujar_etiqueta_oferta(
+    c,
+    x: float, y: float, w: float, h: float,
+    prod: "Producto",
+    descripcion_editada: str | None
+):
+    """Etiqueta de oferta: banner OFERTA, precio viejo tachado y precio nuevo.
+
+    Rojo + amarillo, sin código de barras, para que el precio nuevo se lea de
+    lejos en góndola. El precio viejo es el de venta (o el de kilo) y el nuevo
+    es el que dejó la oferta activa (ya viene calculado en `precio_oferta`).
+    """
+    ROJO = HexColor("#D32F2F")
+    AMARILLO = HexColor("#FFD43B")
+    GRIS = HexColor("#6B6B6B")
+    NEGRO = HexColor("#141414")
+
+    padding = 2.2 * mm
+    inner_w = w - 2 * padding
+    centro = x + w / 2
+
+    es_kilo = prod.tipo_venta == "kilo" and prod.precio_por_kilo
+    precio_normal = float(prod.precio_por_kilo) if es_kilo else float(prod.precio_venta or 0)
+    sufijo = " /kg" if es_kilo else ""
+
+    precio_oferta = getattr(prod, "precio_oferta", None)
+    texto = getattr(prod, "oferta_texto", None) or "OFERTA"
+
+    # ── Banner OFERTA ──
+    banner_h = min(6.5 * mm, h * 0.24)
+    banner_y = y + h - banner_h
+    c.setFillColor(ROJO)
+    c.rect(x, banner_y, w, banner_h, stroke=0, fill=1)
+
+    of_fs = banner_h * 0.72
+    c.setFillColor(HexColor("#FFFFFF"))
+    c.setFont("Helvetica-Bold", of_fs)
+    c.drawString(x + 2.4 * mm, banner_y + (banner_h - of_fs) * 0.5 + 0.4 * mm, "OFERTA")
+
+    if texto and str(texto).upper() != "OFERTA":
+        txt_fs = banner_h * 0.55
+        c.setFont("Helvetica-Bold", txt_fs)
+        c.drawRightString(
+            x + w - 2.4 * mm,
+            banner_y + (banner_h - txt_fs) * 0.5 + 0.6 * mm,
+            str(texto),
+        )
+
+    # ── Contenido bajo el banner ──
+    cursor = banner_y - 1.6 * mm
+
+    if prod.marca:
+        marca = _una_linea(c, prod.marca[:40], "Helvetica-Bold", 7, inner_w)
+        c.setFillColor(NEGRO)
+        c.setFont("Helvetica-Bold", 7)
+        c.drawCentredString(centro, cursor - 7, marca)
+        cursor -= 7 + 0.9 * mm
+
+    desc = descripcion_editada if descripcion_editada is not None else (prod.descripcion or prod.nombre or "")
+    if desc:
+        desc = _una_linea(c, desc, "Helvetica", 8, inner_w)
+        c.setFillColor(NEGRO)
+        c.setFont("Helvetica", 8)
+        c.drawCentredString(centro, cursor - 8, desc)
+        cursor -= 8 + 1.2 * mm
+
+    hay_descuento = precio_oferta is not None and precio_oferta < precio_normal
+
+    # Precio viejo tachado
+    if hay_descuento:
+        old_str = _formatear_precio(precio_normal) + sufijo
+        old_fs = 8.5
+        c.setFillColor(GRIS)
+        c.setFont("Helvetica", old_fs)
+        c.drawCentredString(centro, cursor - old_fs, old_str)
+        ow = c.stringWidth(old_str, "Helvetica", old_fs)
+        c.setStrokeColor(GRIS)
+        c.setLineWidth(0.9)
+        c.line(centro - ow / 2, cursor - old_fs * 0.62, centro + ow / 2, cursor - old_fs * 0.62)
+        cursor -= old_fs + 1.0 * mm
+
+    # ── Precio nuevo grande, con resaltador amarillo detrás ──
+    precio_mostrar = precio_oferta if hay_descuento else precio_normal
+    precio_str = _formatear_precio(precio_mostrar) + sufijo
+    fs = min(22, h * 0.62)
+    while fs > 9 and c.stringWidth(precio_str, "Helvetica-Bold", fs) > inner_w - 1 * mm:
+        fs -= 0.5
+    tw = c.stringWidth(precio_str, "Helvetica-Bold", fs)
+    baseline = cursor - fs
+
+    box_pad_x = 1.6 * mm
+    box_bottom = baseline - fs * 0.22
+    box_top = baseline + fs * 1.08
+    c.setFillColor(AMARILLO)
+    c.roundRect(
+        centro - tw / 2 - box_pad_x, box_bottom,
+        tw + 2 * box_pad_x, box_top - box_bottom,
+        1.2 * mm, stroke=0, fill=1,
+    )
+
+    c.setFillColor(ROJO)
+    c.setFont("Helvetica-Bold", fs)
+    c.drawCentredString(centro, baseline, precio_str)
 
 
 def _floritura_esquina(c, s: float, math_mod):

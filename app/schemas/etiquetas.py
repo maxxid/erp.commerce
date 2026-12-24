@@ -54,6 +54,8 @@ class EtiquetaProductoOut(BaseModel):
     variantes: List[VarianteEtiquetaOut] = []
     precios_distintos: bool = False
     sectores_distintos: bool = False
+    precio_oferta: Optional[float] = None   # Precio con la oferta activa aplicada (None = sin oferta)
+    oferta_texto: Optional[str] = None      # "-20%", "-$500", "2x1" (para la etiqueta)
 
     model_config = {"from_attributes": True}
 
@@ -66,7 +68,7 @@ class GenerarPDFRequest(BaseModel):
     descripciones_editadas: dict[int, str] = {}
     productos_ids: Optional[list[int]] = None   # ids de fila (el representante en los grupos); None = todo lo filtrado
     forzar: bool = False   # Generar igual con productos de stock cero (omite el 409)
-    modelo: Literal["completa", "sencilla"] = "completa"  # sencilla: solo precio + descripción, sin código de barras
+    modelo: Literal["completa", "sencilla", "oferta"] = "completa"  # oferta: precio viejo tachado + nuevo, sin código
 
 
 class HistorialImpresionOut(BaseModel):

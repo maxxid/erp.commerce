@@ -220,7 +220,7 @@ Una por ruta. Principales: `POSView`, `CajaView`, `ProductsView`, `VentasView`, 
 
 - Backend: `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload` (o `iniciar.bat`).
 - Frontend dev: `cd frontend && npm run dev`; build: `npm run build` (commitear `dist/`).
-- URL local: `http://localhost:8000/app`; login default `admin/admin`.
+- URL local: `http://localhost:8000/app`; login inicial `admin` + `ADMIN_PASSWORD_INICIAL` (si no está seteada, se genera una clave aleatoria y se muestra una vez en el log).
 - DB: SQLite (path en `app/database.py`); migraciones auto al arrancar.
 - Tests: `python -m pytest` (pytest.ini: `testpaths = tests`).
 - Env: `app/config.py` + `.env*`.
