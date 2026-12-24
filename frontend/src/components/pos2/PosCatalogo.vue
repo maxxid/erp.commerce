@@ -1,91 +1,178 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { formatCurrency as fc } from '@/composables/useUtils'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import PosProducto from '@/components/pos2/PosProducto.vue'
+import { colorDeCategoria, COLOR_SIN_CATEGORIA } from '@/services/categorias'
 
 const props = defineProps({
   productos: { type: Array, required: true },
   categorias: { type: Array, default: () => [] },
+  ofertas: { type: Array, default: () => [] },
   categoria: { type: [Number, String], default: null },
   soloKilo: { type: Boolean, default: false },
   cantidades: { type: Map, required: true },
   buscando: { type: String, default: '' },
+  palabras: { type: Array, default: () => [] },
+  conteos: { type: Object, required: true },
+  estado: { type: String, default: 'listo' }, // cargando | error | listo
 })
-const emit = defineEmits(['update:categoria', 'update:soloKilo', 'elegir', 'crear'])
+const emit = defineEmits(['update:categoria', 'update:soloKilo', 'elegir', 'restar', 'crear', 'reintentar', 'salir'])
 
 const TANDA = 60
 const limite = ref(TANDA)
 const lista = ref(null)
+const grilla = ref(null)
+const filtros = ref(null)
 const centinela = ref(null)
 const visibles = computed(() => props.productos.slice(0, limite.value))
 let observador = null
+
+const colores = computed(() => new Map(props.categorias.map(c => [c.id, colorDeCategoria(c)])))
+const ofertaDe = computed(() => {
+  const mapa = new Map()
+  for (const o of props.ofertas) if (o.activo && !mapa.has(o.producto_id)) mapa.set(o.producto_id, o)
+  return mapa
+})
+// Una categoría vacía no lleva a ningún lado. Si quedó en cero por la búsqueda
+// se la sigue mostrando (apagada), para que las demás no salten de lugar.
+const conProductos = computed(() => props.categorias.filter(c => props.conteos.existe.has(c.id) || c.id === props.categoria))
+const filtrado = computed(() => Boolean(props.categoria || props.soloKilo))
 
 watch(() => [props.categoria, props.soloKilo, props.buscando], () => {
   limite.value = TANDA
   lista.value?.scrollTo({ top: 0 })
 })
 
+// Sólo al cambiar de filtro: mientras se escribe, la grilla responde sin animar.
+watch(() => [props.categoria, props.soloKilo], async () => {
+  await nextTick()
+  filtros.value?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: sinMovimiento() ? 'auto' : 'smooth' })
+  if (sinMovimiento()) return
+  grilla.value?.animate(
+    [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+    { duration: 200, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+  )
+})
+
+function sinMovimiento() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
 function filtrar(categoria, kilo = false) {
   emit('update:categoria', categoria)
   emit('update:soloKilo', kilo)
 }
 
-const claseFiltro = activo => activo
-  ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
-  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+function claseFiltro(activo, cantidad) {
+  if (activo) return 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
+  return `bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 md:hover:border-slate-400 dark:md:hover:border-slate-500 ${cantidad ? '' : 'opacity-50'}`
+}
 
+// Con mouse común, la rueda corre las categorías que no entran.
+const bordes = ref({ izq: false, der: false })
+function medirBordes() {
+  const f = filtros.value
+  if (f) bordes.value = { izq: f.scrollLeft > 4, der: f.scrollLeft + f.clientWidth < f.scrollWidth - 4 }
+}
+function rodar(e) {
+  const f = filtros.value
+  if (f.scrollWidth <= f.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+  e.preventDefault()
+  f.scrollLeft += e.deltaY
+}
+watch(() => [conProductos.value.length, props.conteos.total], () => nextTick(medirBordes))
+
+function enfocarPrimero() {
+  grilla.value?.querySelector('[data-producto]')?.focus()
+}
+function mover(e) {
+  if (e.key === 'Escape') return emit('salir')
+  const saltos = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: 0, ArrowDown: 0 }
+  if (!(e.key in saltos)) return
+  const tarjetas = [...grilla.value.querySelectorAll('[data-producto]')]
+  const actual = tarjetas.indexOf(e.target.closest('.producto')?.querySelector('[data-producto]'))
+  if (actual === -1) return
+  e.preventDefault()
+  const columnas = getComputedStyle(grilla.value).gridTemplateColumns.split(' ').length
+  const salto = saltos[e.key] || (e.key === 'ArrowDown' ? columnas : -columnas)
+  if (actual + salto < 0) return emit('salir')
+  const destino = tarjetas[Math.min(actual + salto, tarjetas.length - 1)]
+  destino.focus({ preventScroll: true })
+  destino.scrollIntoView({ block: 'nearest' })
+}
+defineExpose({ enfocarPrimero })
+
+let tamano = null
 onMounted(() => {
   observador = new IntersectionObserver(([e]) => {
     if (e.isIntersecting && limite.value < props.productos.length) limite.value += TANDA
   }, { root: lista.value, rootMargin: '400px' })
   observador.observe(centinela.value)
+  tamano = new ResizeObserver(medirBordes)
+  tamano.observe(filtros.value)
 })
-onUnmounted(() => observador?.disconnect())
+onUnmounted(() => {
+  observador?.disconnect()
+  tamano?.disconnect()
+})
 </script>
 
 <template>
-  <div class="flex-1 min-h-0 flex flex-col">
-    <div class="shrink-0 flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-0 py-2" role="group" aria-label="Categorías">
-      <button type="button" class="filtro" :class="claseFiltro(!categoria && !soloKilo)" :aria-pressed="!categoria && !soloKilo" @click="filtrar(null)">Todos</button>
-      <button type="button" class="filtro" :class="claseFiltro(soloKilo)" :aria-pressed="soloKilo" @click="filtrar(null, !soloKilo)">Por kilo</button>
+  <div class="flex-1 min-h-0 flex flex-col" data-catalogo>
+    <div
+      ref="filtros" class="filtros shrink-0 flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-0 py-2" :class="{ izq: bordes.izq, der: bordes.der }"
+      role="group" aria-label="Filtrar productos" @scroll.passive="medirBordes" @wheel="rodar"
+    >
+      <button type="button" class="filtro" :class="claseFiltro(!filtrado, conteos.total)" :aria-pressed="!filtrado" @click="filtrar(null)">
+        Todos<span class="cuenta">{{ conteos.total }}</span>
+      </button>
+      <button v-if="conteos.hayKilo" type="button" class="filtro" :class="claseFiltro(soloKilo, conteos.kilo)" :aria-pressed="soloKilo" @click="filtrar(null, !soloKilo)">
+        Por kilo<span class="cuenta">{{ conteos.kilo }}</span>
+      </button>
       <button
-        v-for="c in categorias" :key="c.id" type="button" class="filtro"
-        :class="claseFiltro(categoria === c.id)" :aria-pressed="categoria === c.id"
+        v-for="c in conProductos" :key="c.id" type="button" class="filtro"
+        :class="claseFiltro(categoria === c.id, conteos.porCategoria.get(c.id))" :aria-pressed="categoria === c.id"
         @click="filtrar(categoria === c.id ? null : c.id)"
-      >{{ c.nombre }}</button>
+      ><span class="w-2.5 h-2.5 rounded-full" :style="{ backgroundColor: colores.get(c.id) }"></span>{{ c.nombre }}<span class="cuenta">{{ conteos.porCategoria.get(c.id) || 0 }}</span></button>
     </div>
+    <p class="sr-only" role="status">{{ estado === 'listo' ? `${productos.length} ${productos.length === 1 ? 'producto' : 'productos'}` : '' }}</p>
 
-    <div ref="lista" class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 md:px-0 pb-3">
-      <div class="grid gap-2 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
-        <button
-          v-for="p in visibles" :key="p.id" type="button"
-          class="relative min-h-[96px] p-3 text-left rounded-xl border bg-white dark:bg-slate-900 flex flex-col justify-between gap-2 transition-[transform,border-color] duration-150 active:scale-[0.96] md:hover:border-brand-400"
-          :class="cantidades.get(p.id) ? 'border-brand-500' : 'border-slate-200 dark:border-slate-700'"
-          @click="emit('elegir', p, $event.currentTarget)"
-        >
-          <span class="text-[13px] leading-snug font-semibold text-slate-800 dark:text-slate-100 line-clamp-2" :class="cantidades.get(p.id) ? 'pr-7' : ''">{{ p.nombre }}</span>
-          <span class="flex flex-wrap items-baseline justify-between gap-x-2">
-            <span class="text-[15px] font-bold font-mono-data text-slate-900 dark:text-white whitespace-nowrap">
-              {{ fc(p.tipo_venta === 'kilo' ? p.precio_por_kilo : p.precio_venta) }}<small v-if="p.tipo_venta === 'kilo'" class="font-sans font-medium text-slate-500">/kg</small>
-            </span>
-            <span
-              v-if="p.controla_stock !== false && p.stock_actual <= 5"
-              class="text-[11px] font-semibold text-red-700 dark:text-red-300 whitespace-nowrap"
-            >{{ p.stock_actual > 0 ? `Quedan ${p.stock_actual}` : 'Sin stock' }}</span>
-          </span>
-          <span
-            v-if="cantidades.get(p.id)" :key="cantidades.get(p.id)"
-            class="contador absolute top-2 right-2 min-w-[24px] h-6 px-1.5 rounded-full bg-brand-600 text-white text-xs font-bold font-mono-data flex items-center justify-center"
-          >{{ cantidades.get(p.id) }}</span>
-        </button>
+    <div ref="lista" class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 md:pl-0.5 md:pr-1 pt-0.5 pb-3">
+      <div v-if="estado === 'cargando'" class="grilla" aria-busy="true" aria-label="Cargando productos">
+        <div v-for="n in 15" :key="n" class="h-[108px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden flex flex-col animate-pulse">
+          <span class="mt-3.5 mx-3 h-3 w-3/4 rounded bg-slate-200 dark:bg-slate-700"></span>
+          <span class="mt-auto h-10 bg-slate-100 dark:bg-slate-800"></span>
+        </div>
+      </div>
+      <div v-else ref="grilla" class="grilla" @keydown="mover">
+        <PosProducto
+          v-for="p in visibles" :key="p.id"
+          :producto="p" :cantidad="cantidades.get(p.id) || 0" :palabras="palabras"
+          :color="colores.get(p.categoria_id) || COLOR_SIN_CATEGORIA" :oferta="ofertaDe.get(p.id)"
+          @elegir="(producto, origen) => emit('elegir', producto, origen)" @restar="emit('restar', $event)"
+        />
       </div>
 
-      <div v-if="!productos.length" class="py-10 text-center">
-        <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">
-          {{ buscando ? `No hay productos para “${buscando}”` : 'No hay productos en este filtro' }}
-        </p>
-        <button type="button" class="mt-4 h-11 px-5 rounded-xl bg-brand-600 text-white text-sm font-semibold" @click="emit('crear')">
-          <i class="fa-solid fa-plus mr-2"></i>Crear producto
-        </button>
+      <div v-if="estado === 'error'" class="vacio">
+        <p>No se pudo cargar el catálogo</p>
+        <span>Revisá la conexión. Mientras tanto podés cobrar con *Nombre*Precio en el buscador.</span>
+        <button type="button" class="principal" @click="emit('reintentar')">Reintentar</button>
+      </div>
+      <div v-else-if="estado === 'listo' && !productos.length" class="vacio">
+        <template v-if="filtrado && conteos.total">
+          <p>{{ buscando ? `No hay “${buscando}” en este filtro` : 'No hay productos en este filtro' }}</p>
+          <span>{{ conteos.total === 1 ? 'Hay 1 producto' : `Hay ${conteos.total} productos` }} en el resto del catálogo.</span>
+          <button type="button" class="principal" @click="filtrar(null)">Ver en todos</button>
+        </template>
+        <template v-else-if="buscando">
+          <p>No hay productos para “{{ buscando }}”</p>
+          <span>Probá con otra palabra o cargalo ahora para venderlo.</span>
+          <button type="button" class="principal" @click="emit('crear')">Crear producto</button>
+        </template>
+        <template v-else>
+          <p>Todavía no hay productos en el catálogo</p>
+          <span>Los que cargues van a aparecer acá para venderlos con un toque.</span>
+          <button type="button" class="principal" @click="emit('crear')">Crear producto</button>
+        </template>
       </div>
       <div ref="centinela" class="h-px"></div>
     </div>
@@ -93,7 +180,16 @@ onUnmounted(() => observador?.disconnect())
 </template>
 
 <style scoped>
-.filtro { @apply shrink-0 h-10 px-4 rounded-full border text-[13px] font-semibold whitespace-nowrap transition-colors duration-150; }
-.contador { animation: contador 280ms cubic-bezier(0.16, 1, 0.3, 1); }
-@keyframes contador { from { transform: scale(1.7); } to { transform: scale(1); } }
+.grilla { @apply grid gap-2 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]; }
+.filtro { @apply shrink-0 h-11 px-4 inline-flex items-center gap-2 rounded-full border text-[13px] font-semibold whitespace-nowrap transition-colors duration-150; }
+.cuenta { @apply text-xs font-medium tabular-nums opacity-70; }
+
+.filtros { --i: 0px; --d: 0px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--i), #000 calc(100% - var(--d)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--i), #000 calc(100% - var(--d)), transparent); }
+.filtros.izq { --i: 40px; }
+.filtros.der { --d: 40px; }
+
+.vacio { @apply px-6 py-12 flex flex-col items-center text-center; }
+.vacio > p { @apply text-base font-semibold text-slate-800 dark:text-slate-100; }
+.vacio > span { @apply mt-1 max-w-sm text-sm text-slate-600 dark:text-slate-400; }
+.principal { @apply mt-5 h-11 px-5 rounded-xl bg-brand-600 text-white text-sm font-semibold md:hover:bg-brand-700 transition-colors; }
 </style>

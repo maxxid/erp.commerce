@@ -113,6 +113,12 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### POS de ventas 2: grilla rediseñada — 24/12/2026
+- Tarjetas como etiqueta de góndola (`PosProducto.vue`): color de categoría, precio grande, oferta, stock y restar desde la tarjeta. Filtros con conteo. Detalle en `MAESTRO.md` §4.
+- **Corregido:** si se tocaba una tarjeta y después se escaneaba con el lector, el Enter final volvía a sumar esa tarjeta y el código se perdía.
+- **Corregido:** los productos "ambos" mostraban el precio por unidad pero se agregaban por kilo; ahora la tarjeta muestra el mismo precio que se cobra.
+- **Sin corregir:** `npm run dev` no compila `App.vue` (el `<Transition>` principal tiene más de un hijo en su rama `v-else`). El build de producción no lo valida y funciona.
+
 ### Endurecimiento de login y etiquetas de oferta — 04/12/2026
 
 - **Contraseñas:** las nuevas se guardan con bcrypt (costo configurable `BCRYPT_ROUNDS`, default 12). Los hashes viejos `sha256_crypt` se siguen validando y se migran solos a bcrypt en el primer login exitoso (`necesita_rehash`). `requirements.txt` fija `bcrypt>=4.1,<6.0`; `passlib` queda solo para verificar hashes legacy.

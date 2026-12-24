@@ -425,7 +425,9 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 
 **Escáner:** con la cámara abierta en el teléfono, el carrito reemplaza al catálogo y se ve crecer. Cada lectura da marco verde, tilde, destello, sonido y vibración, y muestra producto y cantidad con − / +. La vibración no existe en iPhone (ningún navegador) ni en Firefox para Android; en ⋮ → **Probar vibración** se comprueba en cada teléfono. **Un código cuenta una sola vez mientras sigue a la vista**; para sumar otra unidad se aparta y se vuelve a mostrar (1,5 s) o se toca +. Un código desconocido queda en una tarjeta ámbar para cargarle nombre y precio sin frenar el escaneo.
 
-**Búsqueda:** varias palabras en cualquier orden, sin acentos. Enter agrega si queda un solo resultado. `*Nombre*Precio` agrega un artículo sin código.
+**Grilla (`PosCatalogo` + `PosProducto`):** cada tarjeta es una etiqueta de góndola: nombre arriba y un riel con el color de la categoría (el de Ajustes) donde va el precio. En el carrito el riel pasa a violeta con la cantidad y un − para restar sin ir al carrito (los de peso muestran un tilde). Avisa oferta vigente y stock ("Quedan N" descuenta lo que ya está en el carrito). El alto es fijo a propósito: si creciera al sumar, correría las tarjetas bajo el dedo. Los filtros muestran cuántos productos tiene cada categoría y se recalculan con la búsqueda. Carga, error, catálogo vacío, sin resultados y "está en otro filtro" son estados distintos.
+
+**Búsqueda:** varias palabras en cualquier orden, sin acentos; lo que coincide se resalta. Enter agrega si queda un solo resultado. `*Nombre*Precio` agrega un artículo sin código.
 
 **Cobro:**
 - El carrito se vacía **recién cuando el pago quedó confirmado**. Si el servidor rechaza la venta o se cancela el QR, sigue armado.
@@ -434,7 +436,7 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 - Después de cobrar, el medio de pago vuelve al primero habilitado.
 - Sin conexión, la venta va a la cola de siempre (`useOfflineSales`).
 
-**Teclado:** el buscador toma el foco solo. Tab → medios de pago, 1–7 o flechas para elegir, Enter → botón Cobrar, Enter → cobra.
+**Teclado:** el buscador toma el foco solo. ↓ baja a la grilla, flechas para moverse, Enter agrega, Esc vuelve al buscador. Si el lector entra con el foco en una tarjeta, el código va al buscador. Tab → medios de pago, 1–7 o flechas para elegir, Enter → botón Cobrar, Enter → cobra.
 
 **Archivos:** `views/POS2View.vue`, `components/pos2/*`, `composables/pos/*`. La ruta lleva `meta.pantallaCompleta`: la transición de página no usa `transform`, que rompería el `position: fixed`. `OfflineIndicator` publica su alto en `--alto-aviso` y la vista empieza debajo.
 

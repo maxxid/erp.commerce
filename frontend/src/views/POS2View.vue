@@ -45,7 +45,7 @@ const { resultado, espera } = cobro
 
 const itemPeso = ref(null)
 const busqueda = useBusquedaVenta({ venta, feedback, alPedirPeso: item => { itemPeso.value = item } })
-const { texto, categoria, soloKilo, resultados, porResolver, evento } = busqueda
+const { texto, palabras, categoria, soloKilo, resultados, conteos, porResolver, evento } = busqueda
 
 const consultaMovil = window.matchMedia('(max-width: 767px)')
 const esMovil = ref(consultaMovil.matches)
@@ -53,6 +53,8 @@ const conTeclado = window.matchMedia('(pointer: fine)').matches
 const actualizarMovil = e => { esMovil.value = e.matches }
 
 const buscador = ref(null)
+const catalogo = ref(null)
+const recargando = ref(false)
 const cobroColumna = ref(null)
 const camara = ref(false)
 const panel = ref(null)
@@ -72,6 +74,17 @@ const hayModal = computed(() =>
   || Boolean(itemPeso.value || ticket.value || resultado.value || espera.estado) || aperturaVisible.value
 )
 
+const estadoCatalogo = computed(() => {
+  if (productosStore.productos.length) return 'listo'
+  if (recargando.value || (!productosStore.lastSync && !productosStore.sinRed)) return 'cargando'
+  return productosStore.sinRed ? 'error' : 'listo'
+})
+async function recargarCatalogo() {
+  recargando.value = true
+  await productosStore.fetchAll()
+  recargando.value = false
+}
+
 function enfocarBuscador() {
   if (conTeclado && !camara.value) nextTick(() => buscador.value?.focus())
 }
@@ -85,6 +98,11 @@ function enviarBusqueda() {
 }
 
 function alTeclearBuscador(e) {
+  if (e.key === 'ArrowDown' && resultados.value.length) {
+    e.preventDefault()
+    catalogo.value?.enfocarPrimero()
+    return
+  }
   if (e.key !== 'Tab' || e.shiftKey || !items.value.length || !cobroColumna.value) return
   e.preventDefault()
   cobroColumna.value.enfocarMedios()
@@ -92,7 +110,11 @@ function alTeclearBuscador(e) {
 
 function capturarLector(e) {
   if (hayModal.value || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return
-  if (document.activeElement && document.activeElement !== document.body) return
+  // El foco queda en la tarjeta que se tocó: si desde ahí entra el lector, las
+  // teclas van al buscador. Si no, el Enter final sumaría de nuevo esa tarjeta.
+  const activo = document.activeElement
+  const enCatalogo = Boolean(activo?.closest('[data-catalogo]')) && e.key !== ' '
+  if (activo && activo !== document.body && !enCatalogo) return
   buscador.value?.focus()
 }
 
@@ -100,6 +122,11 @@ function elegirProducto(producto, origen) {
   feedback.prepararSonido()
   busqueda.agregarProducto(producto)
   volarAlCarrito(origen)
+}
+
+function restarProducto(producto) {
+  const item = items.value.find(i => i.producto_id === producto.id && !i._recarga && !i.por_kilo)
+  if (item) venta.cambiarCantidad(item, item.cantidad - 1)
 }
 
 function volarAlCarrito(origen) {
@@ -296,9 +323,11 @@ onUnmounted(() => {
 
         <PosCarrito v-if="camara && esMovil" :venta="venta" compacto class="bg-white dark:bg-slate-900" @peso="itemPeso = $event" />
         <PosCatalogo
-          v-else v-model:categoria="categoria" v-model:solo-kilo="soloKilo"
+          v-else ref="catalogo" v-model:categoria="categoria" v-model:solo-kilo="soloKilo"
+          :estado="estadoCatalogo" :ofertas="productosStore.ofertas" :palabras="palabras" :conteos="conteos"
           :productos="resultados" :categorias="productosStore.categorias" :cantidades="cantidadPorProducto" :buscando="texto.trim()"
-          @elegir="elegirProducto" @crear="crearProducto"
+          @elegir="elegirProducto" @restar="restarProducto" @crear="crearProducto"
+          @reintentar="recargarCatalogo" @salir="buscador?.focus()"
         />
       </main>
 

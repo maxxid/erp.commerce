@@ -1,13 +1,9 @@
 import { computed, reactive, ref } from 'vue'
 import api from '@/services/api'
 import { useProductosStore } from '@/stores/productos'
-import { aNumero } from '@/composables/pos/numeros'
+import { aNumero, normalizar } from '@/composables/pos/numeros'
 
 const ENTRADA_MANUAL = /^\*([^*]+)\*(\d[\d.,]*)$/
-
-function normalizar(valor) {
-  return String(valor ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-}
 
 function idTemporal() {
   return Date.now() + Math.random() * 0.9 + 0.05
@@ -37,15 +33,31 @@ export function useBusquedaVenta({ venta, feedback, alPedirPeso }) {
     for (const p of productosStore.productos) if (p?.codigo_barras) mapa.set(String(p.codigo_barras), p)
     return mapa
   })
-  const resultados = computed(() => {
+  const palabras = computed(() => {
     const crudo = texto.value.trim()
-    const palabras = crudo.startsWith('*') ? [] : normalizar(crudo).split(/\s+/).filter(Boolean)
-    return indice.value
-      .filter(({ p, t }) =>
-        (!categoria.value || p.categoria_id === categoria.value)
-        && (!soloKilo.value || p.tipo_venta === 'kilo' || p.tipo_venta === 'ambos')
-        && palabras.every(x => t.includes(x)))
-      .map(x => x.p)
+    return crudo.startsWith('*') ? [] : normalizar(crudo).split(/\s+/).filter(Boolean)
+  })
+  const seVendePorKilo = p => p.tipo_venta === 'kilo' || p.tipo_venta === 'ambos'
+  // Lo que coincide con el texto, antes de los filtros: de acá salen los conteos.
+  const coincidencias = computed(() =>
+    indice.value.filter(({ t }) => palabras.value.every(x => t.includes(x))).map(x => x.p)
+  )
+  const resultados = computed(() =>
+    coincidencias.value.filter(p =>
+      (!categoria.value || p.categoria_id === categoria.value) && (!soloKilo.value || seVendePorKilo(p)))
+  )
+  const delCatalogo = computed(() => ({
+    existe: new Set(indice.value.map(({ p }) => p.categoria_id)),
+    hayKilo: indice.value.some(({ p }) => seVendePorKilo(p)),
+  }))
+  const conteos = computed(() => {
+    const porCategoria = new Map()
+    let kilo = 0
+    for (const p of coincidencias.value) {
+      porCategoria.set(p.categoria_id, (porCategoria.get(p.categoria_id) || 0) + 1)
+      if (seVendePorKilo(p)) kilo += 1
+    }
+    return { total: coincidencias.value.length, kilo, porCategoria, ...delCatalogo.value }
   })
 
   function agregarProducto(producto, opciones) {
@@ -163,7 +175,7 @@ export function useBusquedaVenta({ venta, feedback, alPedirPeso }) {
   }
 
   return {
-    texto, categoria, soloKilo, resultados, porResolver, evento,
+    texto, palabras, categoria, soloKilo, resultados, conteos, porResolver, evento,
     agregarProducto, procesarCodigo, resolverPendiente, descartarPendiente, enviarTexto,
   }
 }
