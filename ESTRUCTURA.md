@@ -141,7 +141,7 @@ Una por ruta. Principales: `POSView`, `CajaView`, `ProductsView`, `VentasView`, 
 
 ### 3.3 Stores (`frontend/src/stores/`) — Pinia
 
-`auth` (JWT, usuario, licencia), `caja` (estado caja, movimientos, resumen), `carrito` (carritos con nombre, persiste localStorage), `productos`, `notificaciones`, `sync`, `toasts`, `calculadora`, `posPreferences`.
+`auth` (JWT, usuario, licencia), `caja` (estado caja, movimientos, resumen), `carrito` (carritos con nombre, persiste localStorage), `productos`, `notificaciones`, `sync`, `toasts`, `posPreferences`.
 
 ### 3.4 Composables (`frontend/src/composables/`)
 
@@ -155,7 +155,7 @@ Una por ruta. Principales: `POSView`, `CajaView`, `ProductsView`, `VentasView`, 
 
 - `ui/`: BaseButton, BaseInput, BaseSelect, BaseModal, BaseTable, BaseCard, BaseBadge, BaseSkeleton, BaseToggle, EmptyState, KpiCard, AnimatedNumber, Kbd.
 - `layout/`: TheHeader, TheSidebar, TheFooter, TheBreadcrumbs, CommandPalette, HelpModal, KeyboardShortcutsModal, SidebarLink, SyncIndicator, OfflineIndicator, ToastContainer, NotificationBell, TicketModal, FacturaDetalleModal.
-- `caja/`: AperturaCajaModal, ArqueoMedios, ContadorBilletesModal, ContadorTransferenciasModal, CalculadoraFlotante.
+- `caja/`: AperturaCajaModal, ArqueoMedios, ContadorBilletesModal, ContadorTransferenciasModal.
 - `pos/`: QuickCreateModal.
 - `products/`: ProductoLotesManager, ProductoProveedoresManager.
 - `ajustes/`: LaboratorioQr.

@@ -117,7 +117,8 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 - Tarjetas como etiqueta de góndola (`PosProducto.vue`): color de categoría, precio grande, oferta, stock y restar desde la tarjeta. Filtros con conteo. Detalle en `MAESTRO.md` §4.
 - **Corregido:** si se tocaba una tarjeta y después se escaneaba con el lector, el Enter final volvía a sumar esa tarjeta y el código se perdía.
 - **Corregido:** los productos "ambos" mostraban el precio por unidad pero se agregaban por kilo; ahora la tarjeta muestra el mismo precio que se cobra.
-- **Sin corregir:** `npm run dev` no compila `App.vue` (el `<Transition>` principal tiene más de un hijo en su rama `v-else`). El build de producción no lo valida y funciona.
+- **`npm run dev` volvió a andar:** el `<Transition>` principal de `App.vue` tenía tres hijos en su rama `v-else`; ahora los envuelve un `div` con `contents`, que no altera el layout.
+- **Calculadora flotante eliminada** (componente, store, opciones de Ajustes y claves de `/api/config/pos`): fallaba al dibujarse y nunca se llegó a ver en producción. Las filas `pos_calculadora_*` que hayan quedado en la tabla de configuración se ignoran.
 
 ### Endurecimiento de login y etiquetas de oferta — 04/12/2026
 
@@ -133,7 +134,7 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 - `useBarcodeScanner` suma la opción `rearmeMs`. Sin ella, las otras pantallas leen igual que antes.
 - **Falta:** probarlo en un teléfono real (cámara, linterna, vibración) y con pagos reales de Mercado Pago y QR BCRA.
 - **Bugs del POS original, sin corregir:** el QR BCRA pierde el descuento; el carrito se vacía antes de confirmar un QR; el mismo código se suma cada ~1 s frente a la cámara; un rechazo del servidor igual muestra ticket.
-- **`ContadorBilletesModal.vue`:** `onKeydown` no está definida desde `511dc48`; tira un error en consola y Esc no la cierra.
+- ~~**`ContadorBilletesModal.vue`:** `onKeydown` no está definida desde `511dc48`.~~ Corregido el 24/12/2026: Esc vuelve a cerrar el contador.
 
 ### Cargar Mercadería: proveedor al vuelo, pago desde la caja y bandeja de etiquetas — 29/11/2026
 

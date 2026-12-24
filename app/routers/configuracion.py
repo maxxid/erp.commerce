@@ -121,8 +121,6 @@ class PosConfigRequest(BaseModel):
     showStatsPanel: bool = True
     productViewMode: str = "grilla"
     enabledPaymentMethods: list[str] = []
-    calculadoraAlcance: str = "pos-productos"
-    calculadoraHistorial: int = 5
 
 
 @router.get("/pos", response_model=RespuestaData)
@@ -139,9 +137,7 @@ def get_pos_config(
         Configuracion.clave.in_([
             "pos_show_stats_panel",
             "pos_product_view_mode",
-            "pos_enabled_payment_methods",
-            "pos_calculadora_alcance",
-            "pos_calculadora_historial"
+            "pos_enabled_payment_methods"
         ])
     ).all()
     # Claves en camelCase, las mismas que espera el PUT: antes devolvía
@@ -160,13 +156,6 @@ def get_pos_config(
             data["showStatsPanel"] = str(valor).lower() == "true"
         elif c.clave == "pos_product_view_mode":
             data["productViewMode"] = valor or "grilla"
-        elif c.clave == "pos_calculadora_alcance":
-            data["calculadoraAlcance"] = valor or "pos-productos"
-        elif c.clave == "pos_calculadora_historial":
-            try:
-                data["calculadoraHistorial"] = int(valor)
-            except (TypeError, ValueError):
-                data["calculadoraHistorial"] = 5
     # Defaults. El panel lateral arranca **cerrado** (decisión del dueño:
     # un KPI viejo o vacío en el POS se lee como "algo se rompió").
     defaults = {
@@ -176,8 +165,6 @@ def get_pos_config(
             "efectivo", "transferencia", "mercadopago_qr",
             "qr_interop", "mercadopago_pos", "smartpoint", "cta_corriente"
         ],
-        "calculadoraAlcance": "pos-productos",
-        "calculadoraHistorial": 5,
     }
     for k, v in defaults.items():
         data.setdefault(k, v)
@@ -198,17 +185,11 @@ def set_pos_config(
                "Vista de productos por defecto en POS: grilla | lista")
     set_config(db, "pos_enabled_payment_methods", json.dumps(data.enabledPaymentMethods),
                "Medios de pago habilitados en POS (JSON array)")
-    set_config(db, "pos_calculadora_alcance", data.calculadoraAlcance,
-               "Dónde se muestra la calculadora flotante: global | pos-productos")
-    set_config(db, "pos_calculadora_historial", str(data.calculadoraHistorial),
-               "Cuántos cálculos guarda el historial de la calculadora flotante")
     return RespuestaData(
         data={
             "showStatsPanel": data.showStatsPanel,
             "productViewMode": data.productViewMode,
-            "enabledPaymentMethods": data.enabledPaymentMethods,
-            "calculadoraAlcance": data.calculadoraAlcance,
-            "calculadoraHistorial": data.calculadoraHistorial
+            "enabledPaymentMethods": data.enabledPaymentMethods
         },
         message="Configuración POS actualizada"
     )

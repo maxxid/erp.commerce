@@ -1,10 +1,9 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
 import { useCajaStore } from '@/stores/caja'
 import { useNotificacionesStore } from '@/stores/notificaciones'
-import { useCalculadoraStore } from '@/stores/calculadora'
 import { pageLoading } from '@/router'
 import router from '@/router'
 import api from '@/services/api'
@@ -16,7 +15,6 @@ import ToastContainer from '@/components/layout/ToastContainer.vue'
 import CommandPalette from '@/components/layout/CommandPalette.vue'
 import OfflineIndicator from '@/components/layout/OfflineIndicator.vue'
 import KeyboardShortcutsModal from '@/components/layout/KeyboardShortcutsModal.vue'
-import CalculadoraFlotante from '@/components/caja/CalculadoraFlotante.vue'
 
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -45,8 +43,6 @@ const globalShortcuts = [
   { key: 'Esc', description: 'Cerrar modales / búsqueda' }
 ]
 
-const calculadoraStore = useCalculadoraStore()
-
 const TRANSICION_COMPLETA = {
   enterFromClass: 'opacity-0 translate-y-3 scale-[0.995]',
   enterToClass: 'opacity-100 translate-y-0 scale-100',
@@ -65,14 +61,6 @@ watch(router.currentRoute, (actual, anterior) => {
     ? TRANSICION_OPACIDAD
     : TRANSICION_COMPLETA
 }, { immediate: true, flush: 'sync' })
-
-const mostrarCalculadora = computed(() => {
-  const alcance = calculadoraStore.alcance
-  const ruta = router.currentRoute.value.name
-  if (alcance === 'global') return true
-  if (alcance === 'pos-productos') return ['pos', 'pos2', 'products'].includes(ruta)
-  return false
-})
 
 function toggleApiMode(mode) {
   apiMode.value = mode
@@ -247,7 +235,9 @@ onUnmounted(() => {
         </router-view>
       </div>
 
-      <template v-else key="app">
+      <!-- <Transition> admite un solo hijo. Con `contents` el div no genera caja: no
+           altera el layout ni pasa a ser el contenedor de lo que es `fixed`. -->
+      <div v-else key="app" class="contents">
         <router-view v-if="$route.meta.bare" />
         <div v-else class="flex-1 flex w-full min-h-screen">
           <TheSidebar
@@ -307,10 +297,7 @@ onUnmounted(() => {
         </div>
 
         <TheBottomNav v-if="!$route.meta.bare" />
-
-        <!-- Calculadora Flotante - Condicional según settings -->
-        <CalculadoraFlotante v-if="mostrarCalculadora" />
-      </template>
+      </div>
     </Transition>
   </div>
 </template>
