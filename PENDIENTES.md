@@ -113,6 +113,9 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Modernización de pantallas — plan del 24/12/2026
+- 22 pantallas en 8 etapas, con el estilo de POS 2 y Ajustes. Seguimiento en `PLAN_MODERNIZACION.md`.
+
 ### Campana de avisos: error 500 al limpiar los viejos — 24/12/2026
 - Los avisos de más de 30 días que alguien había leído no se podían borrar (clave foránea de `notificaciones_leidas`) y `GET /api/notificaciones` fallaba entero. Ahora se borran primero sus lecturas. Test con claves foráneas activas.
 
