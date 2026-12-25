@@ -64,7 +64,7 @@ def _ediciones_reales(inicio: datetime, fin: datetime, db: Session) -> tuple[set
     eventos = (
         db.query(Auditoria)
         .filter(
-            Auditoria.tipo.in_(["producto_actualizado", "producto_desactivado"]),
+            Auditoria.tipo.in_(["producto_actualizado", "producto_desactivado", "producto_recuperado"]),
             Auditoria.created_at >= inicio, Auditoria.created_at < fin,
         )
         .all()

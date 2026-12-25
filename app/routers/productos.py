@@ -809,6 +809,27 @@ def desactivar(
     return RespuestaData(message="Producto desactivado")
 
 
+@router.post("/{producto_id}/recuperar", response_model=RespuestaData[ProductoOut])
+def recuperar(
+    producto_id: int,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_role("admin", "encargado")),
+):
+    """Devuelve al catálogo un producto borrado."""
+    producto = producto_service.obtener_producto(db, producto_id)
+    if not producto:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    if producto.activo is not False:
+        raise HTTPException(status_code=409, detail="Ese producto no está borrado")
+    try:
+        producto = producto_service.recuperar_producto(db, producto)
+    except IntegrityError as e:
+        raise _integridad_a_409(db, e, None)
+    auditoria_service.registrar(db, user.id, "producto_recuperado", None, None,
+                               {"producto_id": producto.id, "nombre": producto.nombre})
+    return RespuestaData(data=producto, message="Producto recuperado")
+
+
 @router.post("/lookup", response_model=RespuestaData[ProductoLookupResponse])
 def lookup(
     data: ProductoLookupRequest,

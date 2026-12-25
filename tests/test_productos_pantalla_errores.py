@@ -9,6 +9,7 @@ import re
 from datetime import datetime
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -52,6 +53,42 @@ def test_editar_otro_campo_no_toca_la_fecha(db):
     producto, admin = _producto_con_vencimiento(db)
     router.actualizar(producto.id, ProductoUpdate(nombre="Yogur bebible"), db=db, user=admin)
     assert producto.fecha_vencimiento == datetime(2027, 1, 10)
+
+
+def _alta(db, nombre):
+    datos = ProductoCreate(codigo_barras="7790000000001", nombre=nombre, precio_venta=100).model_dump()
+    return producto_service.crear_producto(db, datos)
+
+
+def test_recuperar_un_borrado_lo_devuelve_con_su_codigo(db):
+    producto, admin = _producto_con_vencimiento(db)
+    router.desactivar(producto.id, db=db, user=admin)
+    router.recuperar(producto.id, db=db, user=admin)
+    assert producto.activo is True
+    assert producto.codigo_barras == "7790000000001"
+    with pytest.raises(HTTPException) as exc:
+        router.recuperar(producto.id, db=db, user=admin)
+    assert exc.value.status_code == 409
+
+
+def test_recuperar_no_le_saca_el_codigo_a_otro_producto(db):
+    viejo, admin = _producto_con_vencimiento(db)
+    router.desactivar(viejo.id, db=db, user=admin)
+    nuevo = _alta(db, "Yogur nuevo")
+    router.recuperar(viejo.id, db=db, user=admin)
+    assert nuevo.codigo_barras == "7790000000001"
+    assert viejo.activo is True
+    assert viejo.codigo_barras.startswith("MAN-")
+
+
+def test_recuperar_retoma_el_codigo_si_quedo_libre(db):
+    viejo, admin = _producto_con_vencimiento(db)
+    router.desactivar(viejo.id, db=db, user=admin)
+    nuevo = _alta(db, "Yogur nuevo")
+    router.desactivar(nuevo.id, db=db, user=admin)
+    router.recuperar(viejo.id, db=db, user=admin)
+    assert viejo.codigo_barras == "7790000000001"
+    assert nuevo.codigo_barras == f"7790000000001-borrado-{nuevo.id}"
 
 
 def test_recategorizar_lee_el_resultado_real():

@@ -118,7 +118,7 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 - Borrar un producto decía "Producto eliminado" aunque el servidor lo rechazara; ahora muestra el motivo y deja la ventana abierta.
 - Se puede **quitar la fecha de vencimiento** de un producto (un null explícito la borra; no mandar el campo la conserva).
 - Recategorizar anunciaba siempre 0 cambios; ahora informa los reales, los fallidos y las categorías creadas.
-- **Falta:** un botón para recuperar un producto borrado.
+- Botón **Recuperar** en la lista de borrados (`POST /api/productos/{id}/recuperar`, admin o encargado). Vuelve con su código de barras; si ya lo usa otro producto, recibe uno interno `MAN-` y la pantalla lo avisa.
 
 ### POS de Ventas 1 en el celular — 24/12/2026
 - Debajo de 768 px `/pos` muestra la misma barra inferior que POS 2 (`components/pos/BarraCarrito.vue`): cantidad, total, último producto y **Cobrar**. Antes había que bajar todo el catálogo para llegar al carrito.

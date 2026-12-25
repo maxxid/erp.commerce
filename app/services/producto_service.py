@@ -125,6 +125,34 @@ def liberar_codigo_de_borrados(db: Session, codigo_barras: str) -> Optional[Prod
     return viejo
 
 
+def recuperar_producto(db: Session, producto: Producto) -> Producto:
+    """Vuelve a activar un producto borrado.
+
+    Si mientras estaba borrado perdió el código (`codigo-borrado-id`, ver
+    `liberar_codigo_de_borrados`), lo recupera cuando nadie activo lo está
+    usando. Si ya es de otro producto, recibe uno interno: el de barras no se
+    le puede sacar al que está a la venta.
+    """
+    sufijo = f"-borrado-{producto.id}"
+    codigo = producto.codigo_barras or ""
+    if codigo.endswith(sufijo):
+        original = codigo[: -len(sufijo)]
+        # Con 50 caracteres justos el original pudo quedar recortado.
+        entero = original and len(codigo) < 50
+        if entero and not obtener_por_barcode(db, original):
+            normalizar_activo_nulo(db, original)
+            liberar_codigo_de_borrados(db, original)
+            entero = db.query(Producto).filter(Producto.codigo_barras == original).first() is None
+        else:
+            entero = False
+        producto.codigo_barras = original if entero else _generar_codigo_barras(db)
+    producto.activo = True
+    producto.stock_actual = _suma_lotes_activos(db, producto.id)
+    db.commit()
+    db.refresh(producto)
+    return producto
+
+
 def normalizar_activo_nulo(db: Session, codigo_barras: Optional[str] = None) -> int:
     """Pone en `activo = True` las filas que quedaron sin estado.
 

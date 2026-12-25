@@ -719,6 +719,25 @@ async function saveProduct() {
   saving.value = false
 }
 
+const recuperando = ref(null)
+async function recuperarProducto(row) {
+  recuperando.value = row.id
+  try {
+    const p = await api.post(`/api/productos/${row.id}/recuperar`)
+    borrados.value = borrados.value.filter(b => b.id !== row.id)
+    toast.success(`"${row.nombre}" volvió al catálogo`)
+    // Tenía el código retirado y ahora lo usa otro producto.
+    if (/-borrado-\d+$/.test(row.codigo_barras || '') && p.codigo_barras?.startsWith('MAN-')) {
+      toast.warning(`Su código de barras ya lo usa otro producto: quedó con el ${p.codigo_barras}`)
+    }
+    productosStore.refreshProductos()
+  } catch (e) {
+    toast.error(`No se recuperó "${row.nombre}": ${e.message || 'error desconocido'}`)
+  } finally {
+    recuperando.value = null
+  }
+}
+
 function confirmDelete(product) {
   deleteTarget.value = product
 }
@@ -1243,6 +1262,14 @@ function formatFecha(fechaStr) {
             class="shrink-0 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide rounded bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300"
             title="Producto borrado: no aparece en el POS ni en ninguna lista"
           >Borrado</span>
+          <button
+            v-if="row.activo === false"
+            type="button"
+            class="shrink-0 h-8 px-2.5 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors disabled:opacity-60"
+            :aria-label="`Recuperar ${row.nombre}`"
+            :disabled="recuperando !== null"
+            @click.stop="recuperarProducto(row)"
+          ><i :class="recuperando === row.id ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-rotate-left'" class="mr-1"></i>Recuperar</button>
         </div>
       </template>
       <template #codigo_barras="{ row }">
@@ -1769,7 +1796,7 @@ function formatFecha(fechaStr) {
         </div>
         <h3 class="text-lg font-bold text-slate-950 dark:text-white font-display mb-1">Eliminar Producto</h3>
         <p class="text-sm text-slate-500 dark:text-slate-400 mb-5">
-          ¿Estás seguro de eliminar <strong class="text-slate-900 dark:text-slate-100">{{ deleteTarget?.nombre }}</strong>? Esta acción no se puede deshacer.
+          ¿Estás seguro de eliminar <strong class="text-slate-900 dark:text-slate-100">{{ deleteTarget?.nombre }}</strong>? Deja de aparecer en el POS. Podés recuperarlo desde el filtro Borrados.
         </p>
         <div class="flex items-center gap-3">
           <BaseButton variant="secondary" class="flex-1" @click="deleteTarget = null">Cancelar</BaseButton>
