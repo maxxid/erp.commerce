@@ -376,6 +376,9 @@ El store normaliza lo que lee: un `items` que no es array, un `total` no numéri
 7. Guardar → POST `/api/productos/pos` → producto se agrega a la grilla local (el cajero puede; queda auditado como `producto_manual_creado`)
 8. No → cierra diálogo, focus vuelve al buscador
 
+### POS en el celular (menos de 768 px)
+La columna del carrito se muestra dentro de `PosSheet` y se abre con `BarraCarrito`, la barra inferior que comparte con POS 2. "Cobrar" abre el panel en el resumen. `meta.barraPropia` en la ruta oculta `TheBottomNav`. El foco no vuelve solo al buscador (abriría el teclado): `capturarLector` manda ahí las teclas de un lector.
+
 ### Modal: Creación Rápida de Producto (QuickCreateModal)
 
 | Campo | Tipo | Detalle |

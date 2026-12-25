@@ -3,7 +3,7 @@
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <p class="text-sm text-slate-500 dark:text-slate-400">Punto de Venta rápido</p>
+        <p class="hidden md:block text-sm text-slate-500 dark:text-slate-400">Punto de Venta rápido</p>
       </div>
       <div class="flex items-center gap-3">
         <BaseButton
@@ -17,13 +17,13 @@
         </BaseButton>
         <button
           type="button"
-          class="w-9 h-9 rounded-xl flex items-center justify-center border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          class="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           :title="showStatsPanel ? 'Ocultar panel lateral' : 'Mostrar panel lateral'"
           @click="toggleStatsPanel"
         >
           <i :class="showStatsPanel ? 'fa-solid fa-chevron-right' : 'fa-solid fa-chevron-left'" class="text-sm"></i>
         </button>
-        <BaseBadge variant="default" size="sm">
+        <BaseBadge variant="default" size="sm" class="!hidden md:!inline-flex">
           <i class="fa-solid fa-user mr-1"></i>
           {{ auth.currentUser?.nombre || auth.currentUser?.username }}
         </BaseBadge>
@@ -33,9 +33,9 @@
         <button
           v-if="carritoStore.cantidadCarritos > 1"
           type="button"
-          class="relative w-9 h-9 rounded-xl flex items-center justify-center border border-slate-200 dark:border-slate-700 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 transition-colors"
+          class="relative shrink-0 w-9 h-9 rounded-xl flex items-center justify-center border border-slate-200 dark:border-slate-700 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 transition-colors"
           title="Cambiar de carrito"
-          @click="showCarritoMenu = !showCarritoMenu"
+          @click="abrirSelectorCarritos"
         >
           <i class="fa-solid fa-layer-group text-sm"></i>
           <span class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-brand-500 text-white text-[8px] font-bold flex items-center justify-center">{{ carritoStore.cantidadCarritos }}</span>
@@ -96,7 +96,7 @@
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
       <!-- COLUMN 1: Product Catalog (5 cols) -->
       <div :class="showStatsPanel ? 'xl:col-span-5' : 'xl:col-span-8'" class="space-y-4">
-        <BaseCard padding="md">
+        <BaseCard padding="md" class="max-md:sticky max-md:top-[4.5rem] max-md:z-[9]">
           <BaseInput
             ref="barcodeInput"
             v-model="posLookupCode"
@@ -362,8 +362,8 @@
         <!-- Product grid -->
         <div
           :class="posVistaProductos === 'grilla'
-            ? 'grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[520px] overflow-y-auto pr-1'
-            : 'grid grid-cols-1 gap-2 max-h-[520px] overflow-y-auto pr-1'"
+            ? 'grid grid-cols-2 sm:grid-cols-3 gap-3 md:max-h-[520px] md:overflow-y-auto md:pr-1'
+            : 'grid grid-cols-1 gap-2 md:max-h-[520px] md:overflow-y-auto md:pr-1'"
         >
           <TransitionGroup
             enter-active-class="transition duration-200 ease-out-expo"
@@ -423,7 +423,9 @@
       </div>
 
       <!-- COLUMN 2: Cart (4 cols) -->
-      <div class="xl:col-span-4 space-y-4">
+      <!-- En el celular, la misma columna se abre desde abajo con la barra del carrito -->
+      <component :is="celular ? PosSheet : 'div'" v-bind="marcoCarrito">
+        <div class="space-y-4" :class="{ 'px-4 pb-4': celular }">
         <BaseCard padding="none" :overflow="false">
           <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 relative">
             <i class="fa-solid fa-cash-register text-brand-500"></i>
@@ -543,7 +545,7 @@
             </div>
           </div>
 
-          <div class="max-h-[340px] overflow-y-auto">
+          <div :class="celular ? '' : 'max-h-[340px] overflow-y-auto'">
             <TransitionGroup
               tag="div"
               class="divide-y divide-slate-50 dark:divide-slate-800/70"
@@ -565,7 +567,7 @@
                 </div>
                 <div class="flex-1 min-w-0">
                   <div class="flex items-start justify-between gap-2">
-                    <div>
+                    <div class="min-w-0">
                       <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ item.nombre }}</p>
                       <p v-if="item._recarga" class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
                         Carga {{ fc(item._recarga.monto_cargado) }} + adicional {{ fc(item._recarga.adicional) }}
@@ -661,7 +663,7 @@
         </BaseCard>
 
         <!-- Summary -->
-        <BaseCard padding="md" class="space-y-4">
+        <BaseCard ref="resumenVenta" padding="md" :overflow="!celular" class="space-y-4">
           <div class="flex justify-between text-sm">
             <span class="text-slate-500 dark:text-slate-400">Subtotal</span>
             <span class="font-mono-data font-bold text-slate-800 dark:text-slate-200">{{ fc(cart.subtotal) }}</span>
@@ -715,7 +717,7 @@
           <div ref="pagoSection" tabindex="0" class="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 focus-visible:ring-offset-2" @keydown="handlePagoKeydown">
             <label class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase block mb-2">
               Medio de Pago
-              <span class="text-slate-300 dark:text-slate-600 ml-2 font-normal">Atajos: 1-{{ mediosPago.length }}, ←→, Enter/Tab = ir a Confirmar</span>
+              <span class="hidden md:inline text-slate-300 dark:text-slate-600 ml-2 font-normal">Atajos: 1-{{ mediosPago.length }}, ←→, Enter/Tab = ir a Confirmar</span>
             </label>
             <div class="grid gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl" :class="columnasMediosPago">
               <button
@@ -854,7 +856,8 @@
             </button>
           </div>
         </BaseCard>
-      </div>
+        </div>
+      </component>
 
       <!-- COLUMN 3: Stats & history (3 cols) -->
       <div v-show="showStatsPanel" class="xl:col-span-3 space-y-4">
@@ -956,6 +959,14 @@
       </div>
     </div>
   </div>
+  <Teleport to="body">
+    <BarraCarrito
+      v-if="celular"
+      class="fixed inset-x-0 bottom-0 z-[45]"
+      :unidades="unidades" :total="cart.total" :ultimo="ultimoAgregado.nombre" :pulso="ultimoAgregado.pulso" :vacio="!cart.items.length"
+      @carrito="panelVenta = true" @cobrar="irACobrar"
+    />
+  </Teleport>
   <!-- Missing product dialog -->
   <BaseModal v-model="showMissingDialog" title="Producto no encontrado" size="sm" :close-on-esc="true" @close="showMissingDialog = false">
     <div class="text-center">
@@ -985,7 +996,7 @@
     @created="onProductCreated"
   />
 
-  <TicketModal :show="showTicket" :ticket="ticketData" @close="showTicket = false; nextTick(() => barcodeInput.value?.focus())" @emitir-factura="onEmitirFactura" />
+  <TicketModal :show="showTicket" :ticket="ticketData" @close="showTicket = false; enfocarBuscador()" @emitir-factura="onEmitirFactura" />
 
   <BaseModal v-model="showSaleInfoModal" title="Detalle de venta" size="sm">
     <div v-if="saleInfoTarget" class="space-y-3">
@@ -1364,6 +1375,8 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import KpiCard from '@/components/ui/KpiCard.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import QuickCreateModal from '@/components/pos/QuickCreateModal.vue'
+import BarraCarrito from '@/components/pos/BarraCarrito.vue'
+import PosSheet from '@/components/pos2/PosSheet.vue'
 import AperturaCajaModal from '@/components/caja/AperturaCajaModal.vue'
 import { useSounds } from '@/composables/useSounds'
 import { useConfetti } from '@/composables/useConfetti'
@@ -1740,6 +1753,68 @@ watch(mediosPago, (lista) => {
   }
 }, { immediate: true })
 
+// --- Celular: barra con el total abajo y el carrito en un panel ---
+// Mismo corte que POS 2 y que la barra de navegación (`md:hidden`), a la que reemplaza.
+const consultaCelular = window.matchMedia('(max-width: 767.98px)')
+const celular = ref(consultaCelular.matches)
+const alCambiarAncho = e => { celular.value = e.matches; panelVenta.value = false }
+const panelVenta = ref(false)
+const resumenVenta = ref(null)
+const marcoCarrito = computed(() => (celular.value
+  ? { modelValue: panelVenta.value, 'onUpdate:modelValue': v => { panelVenta.value = v }, titulo: 'Venta', alto: 'lleno' }
+  : { class: 'xl:col-span-4' }))
+
+const unidades = computed(() => cart.items.reduce((n, i) => n + (i.por_kilo ? 1 : Number(i.cantidad) || 0), 0))
+const ultimoAgregado = reactive({ nombre: '', pulso: 0 })
+watch(
+  () => ({ carrito: carritoStore.activoId, items: cart.items.map(i => ({ id: i.producto_id, nombre: i.nombre, cantidad: Number(i.cantidad) || 0 })) }),
+  (ahora, antes) => {
+    const previas = new Map((antes?.items || []).map(i => [i.id, i.cantidad]))
+    const sumado = antes?.carrito === ahora.carrito && ahora.items.find(i => i.cantidad > (previas.get(i.id) || 0))
+    if (sumado) {
+      ultimoAgregado.nombre = sumado.nombre
+      ultimoAgregado.pulso += 1
+    } else if (!ahora.items.some(i => i.nombre === ultimoAgregado.nombre)) {
+      ultimoAgregado.nombre = ahora.items.at(-1)?.nombre || ''
+    }
+    // Cobrada o vaciada: no queda nada para ver en el panel.
+    if (antes?.items.length && !ahora.items.length && antes.carrito === ahora.carrito) panelVenta.value = false
+  },
+  { immediate: true },
+)
+
+async function irACobrar() {
+  panelVenta.value = true
+  await nextTick()
+  const resumen = resumenVenta.value?.$el
+  const caja = resumen?.closest('.overflow-y-auto')
+  if (caja) caja.scrollTop += resumen.getBoundingClientRect().top - caja.getBoundingClientRect().top
+}
+
+function abrirSelectorCarritos() {
+  showCarritoMenu.value = celular.value || !showCarritoMenu.value
+  panelVenta.value = celular.value
+}
+
+// En el celular enfocar el buscador abre el teclado, que tapa la barra.
+function enfocarBuscador() {
+  if (!celular.value) nextTick(() => barcodeInput.value?.focus())
+}
+// Un lector Bluetooth escribe sin que nada tenga el foco: sus teclas van al buscador.
+function capturarLector(e) {
+  if (!celular.value || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+  barcodeInput.value?.focus()
+}
+onMounted(() => {
+  consultaCelular.addEventListener('change', alCambiarAncho)
+  window.addEventListener('keydown', capturarLector)
+})
+onUnmounted(() => {
+  consultaCelular.removeEventListener('change', alCambiarAncho)
+  window.removeEventListener('keydown', capturarLector)
+})
+
 const stats = reactive({
   ventas_hoy: 84500,
   tickets_hoy: 12,
@@ -1903,8 +1978,7 @@ onMounted(async () => {
       localStorage.setItem('catalogo_last_sync', String(Date.now()))
     }).catch(() => {})
   }
-  await nextTick()
-  barcodeInput.value?.focus()
+  enfocarBuscador()
   if (route.query.editVentaId) {
     loadSaleForEditing(Number(route.query.editVentaId))
     router.replace({ query: {} })
@@ -2060,7 +2134,7 @@ function selectProductForLookup(product) {
 // teclado virtual y taparía el carrito/escáner después de cada lectura.
 function refocusBarcode() {
   if (scannerOpen.value) return
-  nextTick(() => barcodeInput.value?.focus())
+  enfocarBuscador()
 }
 
 async function triggerPOSLookup({ automatico = false, code = null } = {}) {
@@ -2241,7 +2315,7 @@ function showManualEntryForPending(lookupId) {
   lookupProduct._manualQty = 1
   lookupProduct.id = null
   lookupProduct._searched = false
-  nextTick(() => barcodeInput.value?.focus())
+  enfocarBuscador()
 }
 
 function showNextPendingInPanel() {
@@ -2398,7 +2472,7 @@ function addToCart(product, qty = 1, price = null) {
   lookupProduct.id = null
   lookupProduct._searched = false
   recalcCart()
-  nextTick(() => barcodeInput.value?.focus())
+  enfocarBuscador()
 }
 
 // --- Recargas de saldo -----------------------------------------------------
@@ -2782,7 +2856,7 @@ async function confirmarVenta() {
         const descuentoQr = Number(cart.descuento) || 0
         vaciarCarrito()
         await iniciarPagoMpQr(ventaId, ventaNumero, montoQr, descuentoQr)
-        nextTick(() => barcodeInput.value?.focus())
+        enfocarBuscador()
         return
       }
 
@@ -2792,7 +2866,7 @@ async function confirmarVenta() {
         const descuentoQr = Number(cart.descuento) || 0
         vaciarCarrito()
         await iniciarPagoMpPos(ventaId, ventaNumero, montoQr, descuentoQr)
-        nextTick(() => barcodeInput.value?.focus())
+        enfocarBuscador()
         return
       }
 
@@ -2802,7 +2876,7 @@ async function confirmarVenta() {
         const efectivoQi = mostrarPagoMixto.value ? efectivoPagadoNum.value : 0
         vaciarCarrito()
         await iniciarPagoQi(ventaId, ventaNumero, montoQi, efectivoQi)
-        nextTick(() => barcodeInput.value?.focus())
+        enfocarBuscador()
         return
       }
 
@@ -2911,7 +2985,7 @@ async function confirmarVenta() {
   vaciarCarrito()
   confirmando.value = false
   productosStore.refreshProductos()
-  nextTick(() => barcodeInput.value?.focus())
+  enfocarBuscador()
 }
 
 function viewSaleInfo(t) {
@@ -3002,7 +3076,7 @@ async function editSale(t) {
   cart.cliente_id = ''
   recalcCart()
   toast.info(`Productos cargados. Editá y confirmá la venta.`)
-  nextTick(() => barcodeInput.value?.focus())
+  enfocarBuscador()
 }
 
 async function loadSaleForEditing(ventaId) {
@@ -3032,7 +3106,7 @@ async function loadSaleForEditing(ventaId) {
     editingVentaId.value = ventaId
     recalcCart()
     toast.success(`Productos cargados. Editá y confirmá la venta.`)
-    nextTick(() => barcodeInput.value?.focus())
+    enfocarBuscador()
   } catch {
     toast.error('No se pudo cargar la venta para edición')
   }

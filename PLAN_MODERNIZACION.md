@@ -34,7 +34,7 @@ Con "reducir movimiento" activado en el sistema, todo aparece sin animación.
 - [ ] **7. Pantallas del celular.** Cobrar, Cargar mercadería, Control de stock y Sectores, con los paneles y el escáner de POS 2.
 - [ ] **8. Administración.** Usuarios, Licencias, Auditoría, Backups e inicio de sesión.
 
-**Fuera del plan:** el POS viejo (`/pos`, 3447 líneas), porque POS 2 cubre el mismo trabajo. Solo recibe las mejoras de la etapa 1.
+**Fuera del plan:** el POS viejo (`/pos`, 3447 líneas), porque POS 2 cubre el mismo trabajo. Solo recibe las mejoras de la etapa 1 y, desde el 24/12/2026, la barra inferior de POS 2 en el celular.
 
 ## Una pantalla está lista cuando
 

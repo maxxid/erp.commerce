@@ -156,7 +156,7 @@ Una por ruta. Principales: `POSView`, `CajaView`, `ProductsView`, `VentasView`, 
 - `ui/`: BaseButton, BaseInput, BaseSelect, BaseModal, BaseTable, BaseCard, BaseBadge, BaseSkeleton, BaseToggle, ConfirmDialog, EmptyState, KpiCard, AnimatedNumber, Kbd.
 - `layout/`: TheHeader, TheSidebar, TheFooter, TheBreadcrumbs, CommandPalette, HelpModal, KeyboardShortcutsModal, SidebarLink, SyncIndicator, OfflineIndicator, ToastContainer, NotificationBell, TicketModal, FacturaDetalleModal.
 - `caja/`: AperturaCajaModal, ArqueoMedios, ContadorBilletesModal, ContadorTransferenciasModal.
-- `pos/`: QuickCreateModal.
+- `pos/`: QuickCreateModal, BarraCarrito (barra inferior del celular, la usan los dos POS).
 - `products/`: ProductoLotesManager, ProductoProveedoresManager.
 - `ajustes/`: AjustesIndice, AjusteBloque, AjusteNota, AyudaMercadoPago, LaboratorioQr (secciones en `secciones.js`).
 

@@ -281,7 +281,8 @@ onUnmounted(() => {
           </main>
         </div>
 
-        <TheBottomNav v-if="!$route.meta.bare" />
+        <!-- `barraPropia`: la pantalla pone abajo la suya (los POS, con el total y Cobrar). -->
+        <TheBottomNav v-if="!$route.meta.bare && !$route.meta.barraPropia" />
       </div>
     </Transition>
   </div>

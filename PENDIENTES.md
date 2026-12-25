@@ -113,6 +113,12 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### POS de Ventas 1 en el celular — 24/12/2026
+- Debajo de 768 px `/pos` muestra la misma barra inferior que POS 2 (`components/pos/BarraCarrito.vue`): cantidad, total, último producto y **Cobrar**. Antes había que bajar todo el catálogo para llegar al carrito.
+- El carrito y el cobro se abren desde abajo; Cobrar lleva directo al total y los medios de pago. Es la misma columna de siempre, no una copia.
+- La barra reemplaza a la navegación inferior en `/pos` (`meta.barraPropia`); el resto de las pantallas queda en el menú ☰.
+- El buscador queda fijo arriba y ya no toma el foco solo en el celular, para que no salte el teclado. Lo que manda un lector Bluetooth va igual al buscador.
+
 ### Modernización de pantallas — plan del 24/12/2026
 - 22 pantallas en 8 etapas, con el estilo de POS 2 y Ajustes. Seguimiento en `PLAN_MODERNIZACION.md`.
 - **Etapa 2 hecha (24/12/2026), Inicio y Ventas:**
