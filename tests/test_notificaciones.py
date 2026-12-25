@@ -6,13 +6,16 @@ por usuario o global, y el stock bajo puede llegar agregado o uno por
 producto.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 import app.models as _m  # noqa: F401  registra todos los modelos en Base.metadata
 from app.database import Base as _Base
 from app.models.compra import Compra, CompraItem
+from app.models.notificacion import Notificacion, NotificacionLeida
 from app.models.producto import Producto
 from app.models.proveedor import Proveedor
 from app.models.usuario import Usuario
@@ -172,3 +175,23 @@ class TestRutas:
         assert "/api/notificaciones" in rutas
         assert "/api/notificaciones/leer-todas" in rutas
         assert "/api/notificaciones/{notificacion_id}/leer" in rutas
+
+
+def test_limpiar_los_avisos_viejos_borra_tambien_sus_lecturas(db, user):
+    """En producción las claves foráneas están activas: borrar un aviso de más de
+    un mes que alguien había leído hacía fallar toda la campana con un 500."""
+    db.execute(text("PRAGMA foreign_keys=ON"))
+    ahora = datetime.now(timezone.utc)
+    viejo = Notificacion(tipo="caja_abierta", titulo="Vieja", mensaje="x", clave="vieja",
+                         creada_en=ahora - timedelta(days=notificaciones_service.DIAS_PARA_BORRAR + 1))
+    reciente = Notificacion(tipo="caja_abierta", titulo="Reciente", mensaje="x", clave="reciente",
+                            creada_en=ahora - timedelta(days=1))
+    db.add_all([viejo, reciente])
+    db.commit()
+    notificaciones_service.marcar_todas(db, user)
+
+    notificaciones_service.generar(db)
+
+    assert [n.clave for n in db.query(Notificacion).all()] == ["reciente"]
+    # La lectura del aviso que sigue vigente no se toca.
+    assert [l.notificacion_id for l in db.query(NotificacionLeida).all()] == [reciente.id]

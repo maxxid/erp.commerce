@@ -113,6 +113,9 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Campana de avisos: error 500 al limpiar los viejos — 24/12/2026
+- Los avisos de más de 30 días que alguien había leído no se podían borrar (clave foránea de `notificaciones_leidas`) y `GET /api/notificaciones` fallaba entero. Ahora se borran primero sus lecturas. Test con claves foráneas activas.
+
 ### Ajustes rediseñado — 24/12/2026
 - Las 15 tarjetas apiladas pasaron a un índice por tarea (Ventas, Caja, Cobros digitales, Facturación, Avisos y extras) con el valor guardado de cada sección a la vista, buscador y un solo panel de edición. Cada sección tiene su dirección: `/ajustes?seccion=`. En el celular el índice y la sección son dos pantallas.
 - Una sola barra para guardar, con "Cambios sin guardar" y Descartar. Los borradores se conservan al cambiar de sección y se avisa antes de salir de Ajustes.

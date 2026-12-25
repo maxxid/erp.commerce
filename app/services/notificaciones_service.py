@@ -195,7 +195,13 @@ def generar(db: Session) -> int:
 
     # Dejar la campana manejable: fuera lo de más de un mes.
     limite = datetime.now(timezone.utc) - timedelta(days=DIAS_PARA_BORRAR)
-    db.query(Notificacion).filter(Notificacion.creada_en < limite).delete(synchronize_session=False)
+    # Un delete en bloque no pasa por el cascade del modelo: las lecturas van
+    # primero, si no la clave foránea rechaza el borrado y la campana da 500.
+    viejas = db.query(Notificacion).filter(Notificacion.creada_en < limite)
+    db.query(NotificacionLeida).filter(
+        NotificacionLeida.notificacion_id.in_(viejas.with_entities(Notificacion.id))
+    ).delete(synchronize_session=False)
+    viejas.delete(synchronize_session=False)
     db.commit()
     return creadas
 
