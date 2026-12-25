@@ -11,10 +11,12 @@ Reglas de negocio:
 
 from typing import Optional, List, Tuple
 from datetime import datetime, timezone
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from app.models.venta import Venta, VentaItem, VentaItemLote
 from app.models.producto import Producto
 from app.models.cliente import Cliente
+from app.models.factura_electronica import FacturaElectronica
 from app.models.movimiento_caja import MovimientoCaja
 from app.services import stock_service, caja_service, oferta_service, lote_service, recarga_service
 
@@ -495,24 +497,17 @@ def cambiar_medio_pago(
     return venta
 
 
-def listar_ventas(
-    db: Session,
+def _filtrar_ventas(
+    query,
     estado: Optional[str] = None,
     cliente_id: Optional[int] = None,
-    page: int = 1,
-    page_size: int = 50,
     desde: Optional[datetime] = None,
     hasta: Optional[datetime] = None,
-) -> Tuple[List[Venta], int]:
-    """Lista ventas con filtros y paginación.
-
-    `desde` y `hasta` recortan por `Venta.fecha` (la fecha en que se creó la
-    venta, UTC naive como la guarda SQLite): `desde` entra y `hasta` queda
-    fuera. El rango de un día argentino lo arma el router, porque un mismo
-    día local cae en dos días UTC distintos.
-    """
-    query = db.query(Venta)
-
+    medio_pago: Optional[str] = None,
+    factura: Optional[str] = None,
+    buscar: Optional[str] = None,
+):
+    """Filtros comunes a la lista, el resumen y la exportación de ventas."""
     if estado:
         query = query.filter(Venta.estado == estado)
     if cliente_id:
@@ -521,10 +516,106 @@ def listar_ventas(
         query = query.filter(Venta.fecha >= desde)
     if hasta is not None:
         query = query.filter(Venta.fecha < hasta)
+    if medio_pago:
+        query = query.filter(Venta.medio_pago == medio_pago)
+    if factura:
+        con_factura = Venta.id.in_(
+            query.session.query(FacturaElectronica.venta_id))
+        emitida = Venta.id.in_(
+            query.session.query(FacturaElectronica.venta_id)
+            .filter(FacturaElectronica.estado == "emitida"))
+        if factura == "emitida":
+            query = query.filter(emitida)
+        elif factura == "pendiente":
+            query = query.filter(con_factura, ~emitida)
+        elif factura == "sin_factura":
+            query = query.filter(~con_factura)
+    texto = (buscar or "").strip().lstrip("#")
+    if texto:
+        condiciones = [
+            Venta.numero.icontains(texto, autoescape=True),
+            Venta.comprador_cuit.icontains(texto, autoescape=True),
+            Venta.cliente.has(Cliente.nombre.icontains(texto, autoescape=True)),
+        ]
+        # Un importe se escribe "4700", "4.700" o "4700,50". Con hasta 9 cifras
+        # también puede ser el número de ticket.
+        if texto.isdigit() and len(texto) <= 9:
+            condiciones.append(Venta.id == int(texto))
+        try:
+            importe = float(texto.replace("$", "").replace(".", "").replace(",", "."))
+            condiciones.append(func.abs(Venta.total - importe) < 0.005)
+        except ValueError:
+            pass
+        query = query.filter(or_(*condiciones))
+    return query
+
+
+def resumen_ventas(db: Session, **filtros) -> dict:
+    """Totales de todas las ventas que cumplen los filtros, no solo de una página.
+
+    El importe suma únicamente las confirmadas: una anulada o una pendiente no
+    es plata que haya entrado.
+    """
+    por_estado = {
+        estado: (int(cant), float(total or 0))
+        for estado, cant, total in _filtrar_ventas(
+            db.query(Venta.estado, func.count(Venta.id), func.sum(Venta.total)), **filtros
+        ).group_by(Venta.estado).all()
+    }
+    cobradas, importe = por_estado.get("confirmada", (0, 0.0))
+    return {
+        "cantidad": sum(c for c, _ in por_estado.values()),
+        "cobradas": cobradas,
+        "importe": round(importe, 2),
+        "pendientes": por_estado.get("pendiente", (0, 0))[0],
+        "anuladas": por_estado.get("anulada", (0, 0))[0],
+    }
+
+
+def facturas_de_ventas(db: Session, venta_ids: List[int]) -> dict:
+    """venta_id -> factura. Si hubo reintentos gana la emitida, y si no la última."""
+    facturas = {}
+    if not venta_ids:
+        return facturas
+    for f in (
+        db.query(FacturaElectronica)
+        .filter(FacturaElectronica.venta_id.in_(venta_ids))
+        .order_by(FacturaElectronica.id)
+        .all()
+    ):
+        previa = facturas.get(f.venta_id)
+        if previa is None or previa.estado != "emitida":
+            facturas[f.venta_id] = f
+    return facturas
+
+
+def listar_ventas(
+    db: Session,
+    estado: Optional[str] = None,
+    cliente_id: Optional[int] = None,
+    page: int = 1,
+    page_size: int = 50,
+    desde: Optional[datetime] = None,
+    hasta: Optional[datetime] = None,
+    medio_pago: Optional[str] = None,
+    factura: Optional[str] = None,
+    buscar: Optional[str] = None,
+) -> Tuple[List[Venta], int]:
+    """Lista ventas con filtros y paginación.
+
+    `desde` y `hasta` recortan por `Venta.fecha` (la fecha en que se creó la
+    venta, UTC naive como la guarda SQLite): `desde` entra y `hasta` queda
+    fuera. El rango de un día argentino lo arma el router, porque un mismo
+    día local cae en dos días UTC distintos.
+    """
+    query = _filtrar_ventas(
+        db.query(Venta), estado=estado, cliente_id=cliente_id, desde=desde, hasta=hasta,
+        medio_pago=medio_pago, factura=factura, buscar=buscar,
+    )
 
     total = query.count()
     ventas = (
-        query.order_by(Venta.fecha.desc())
+        query.order_by(Venta.fecha.desc(), Venta.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()

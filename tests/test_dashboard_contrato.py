@@ -165,8 +165,8 @@ def test_ningun_archivo_frontend_tiene_mojibake():
 def test_el_banner_de_vencimiento_se_lee_bien():
     """El texto exacto que reportó el usuario, verificado sobre los caracteres."""
     vue = (RAIZ_FRONTS / "views" / "DashboardView.vue").read_text(encoding="utf-8")
-    assert "vence(n) en los próximos 7 días" in vue
-    assert "vence(n) en los próximos 15 días" in vue
+    assert "en los próximos 7 días" in vue
+    assert "en los próximos 15 días" in vue
     # Y que no aparezca la forma rota, que es la que llega al browser.
     assert "prÃ³ximos" not in vue
 

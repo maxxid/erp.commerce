@@ -514,6 +514,15 @@ def resumen(db: Session = Depends(get_db), user: Usuario = Depends(get_current_u
     ventas_hoy_rows = db.query(Venta).filter(Venta.estado == "confirmada", Venta.fecha >= hoy).all()
     ventas_hoy = sum(v.total for v in ventas_hoy_rows)
     cant_ventas_hoy = len(ventas_hoy_rows)
+    por_medio = {}
+    for v in ventas_hoy_rows:
+        medio = v.medio_pago or "efectivo"
+        total_medio, cant_medio = por_medio.get(medio, (0.0, 0))
+        por_medio[medio] = (total_medio + v.total, cant_medio + 1)
+    medios_hoy = [
+        {"medio": m, "total": round(t, 2), "cantidad": c}
+        for m, (t, c) in sorted(por_medio.items(), key=lambda x: -x[1][0])
+    ]
 
     # Ventas del mes
     ventas_mes = db.query(func.coalesce(func.sum(Venta.total), 0)).filter(
@@ -596,6 +605,7 @@ def resumen(db: Session = Depends(get_db), user: Usuario = Depends(get_current_u
                        "stock_minimo": p.stock_minimo, "codigo_barras": p.codigo_barras} for p in criticos]
 
     # Sin stock
+    agotados = stock_service.filtro_agotado(db.query(Producto)).count()
     sin_stock = stock_service.filtro_agotado(db.query(Producto)).order_by(
         Producto.updated_at.desc()
     ).limit(10).all()
@@ -623,7 +633,7 @@ def resumen(db: Session = Depends(get_db), user: Usuario = Depends(get_current_u
         "ventas_hoy": ventas_hoy, "ventas_mes": ventas_mes,
         "cant_ventas_hoy": cant_ventas_hoy, "cant_ventas_mes": cant_ventas_mes,
         "ticket_promedio": ticket_promedio, "tendencia": tendencia,
-        "medio_favorito": medio_favorito,
+        "medio_favorito": medio_favorito, "medios_hoy": medios_hoy,
         "margen_bruto_hoy": margen_hoy, "margen_bruto_mes": margen_mes,
         "margen_pct_hoy": margen_pct_hoy, "margen_pct_mes": margen_pct_mes,
         "margen_bruto_semana": margen_semana, "margen_bruto_trimestre": margen_trimestre,
@@ -633,6 +643,7 @@ def resumen(db: Session = Depends(get_db), user: Usuario = Depends(get_current_u
         "ventas_por_hora": {"labels": horas_labels, "valores": horas_valores},
         "top_productos_mes": top_productos,
         "stock_critico": criticos_lista, "sin_stock": sin_stock_lista,
+        "cant_sin_stock": agotados,
         "vs_hoy": vs_hoy, "vs_mes": vs_mes,
     })
 

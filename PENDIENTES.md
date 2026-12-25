@@ -115,6 +115,13 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ### Modernización de pantallas — plan del 24/12/2026
 - 22 pantallas en 8 etapas, con el estilo de POS 2 y Ajustes. Seguimiento en `PLAN_MODERNIZACION.md`.
+- **Etapa 2 hecha (24/12/2026), Inicio y Ventas:**
+  - Ventas filtra en el servidor (`medio_pago`, `factura`, `buscar`) y pagina de a 50. Antes traía las últimas 50 y buscaba solo ahí. Totales en `GET /api/ventas/resumen`.
+  - Filtros, página y venta abierta viven en la dirección (`composables/useFiltrosUrl.js`; la ruta necesita `meta.conservarVista`).
+  - Detalle al costado desde 1200 px y desde abajo en pantallas chicas (`components/ventas/VentaDetalle.vue`).
+  - Inicio: lo cobrado hoy por medio (`medios_hoy`; antes efectivo y transferencia daban siempre $0), "Para atender" con enlaces, y sin números de ejemplo cuando falla la carga.
+  - Exportar a Excel daba error 500 con cualquier venta con productos, y la hora salía en UTC. Ahora anda y usa los filtros de la pantalla.
+  - Productos acepta `?stock=agotado` y `?vencen=1` además de `?stock=bajo`.
 - **Etapa 1 hecha (24/12/2026), piezas compartidas:**
   - `BaseTable`: filas que entran y se acomodan (hasta 100 filas y 5 cambios), silueta solo en la primera carga, `error` + `@reintentar`, `filtrado` + `@limpiar-filtros`, orden con teclado. Dibuja solo la versión visible (tarjetas o tabla).
   - `BaseModal`: el panel se anima al abrir, Escape cierra solo la ventana de arriba (`composables/pilaModales.js`) y el foco vuelve al botón que la abrió.

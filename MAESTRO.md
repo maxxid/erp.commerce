@@ -151,45 +151,23 @@ No leas el documento completo. Si una tarea toca un módulo, lee solo su secció
 
 **Ruta:** `/dashboard` — **Componente:** `DashboardView.vue` — **Roles:** todos
 
-### Encabezado
-
-| Elemento | Acción |
-|----------|--------|
-| **Título "Dashboard"** | — |
-| **Toggle "Vista simple/completa"** | `simple = !simple` — cambia cantidad de KPIs visibles (solo admin/encargado) |
-| **Botón "Sincronizar"** | `load()` — recarga todos los datos del dashboard |
-
-### KPIs — Vista Completa (6 cards)
-
-| KPI | Descripción |
-|-----|-------------|
-| **Ventas Hoy** | Total vendido hoy ($) |
-| **Efectivo Hoy** | Total cobrado en efectivo ($) |
-| **Transferencia** | Total cobrado por transferencia ($) |
-| **Stock Crítico** | Cantidad de productos con stock <= stock_minimo |
-| **Ventas Mes** | Total del mes actual (solo en modo simple: 4 cards) |
-| **Ticket Promedio** | Promedio por ticket (solo en modo simple: 4 cards) |
-| **Recargas Hoy** | Solo aparece si hubo recargas: monto cargado hoy ($) + cantidad y ganancia del adicional. Viene de `recargas_hoy` en `GET /api/dashboard/resumen` |
-| **Stock Total** | Unidades en stock (solo en modo simple) |
-| **Tendencia** | Variación vs período anterior (solo en modo simple) |
-
-### Gráficos
-
-| Sección | Tipo | Descripción |
-|---------|------|-------------|
-| **Ventas — Últimos 7 Días** | Barras | 7 barras con tooltip al hover |
-| **Picos por Hora (Hoy)** | Barras | Horas 8-20 con badge "24hs" |
-
-### Listas
+### Secciones
 
 | Sección | Descripción |
 |---------|-------------|
-| **Top Productos del Mes** | Lista numerada rankeada por cantidad vendida |
-| **Alertas de Stock** | Dos sub-secciones: críticos + sin stock |
+| **Actualizar** | `load()`. Al lado, la hora del último dato. Si falla y ya había datos, los conserva y avisa |
+| **Ver solo lo de hoy / Ver todo** | Deja "Vendido hoy" y "Para atender". Se recuerda en el equipo (admin y encargado) |
+| **Vendido hoy** | Total, ventas, promedio, ganancia, avance contra todo el día de ayer y lo cobrado por medio. Cada medio abre Ventas filtrada |
+| **Para atender** | Lotes vencidos o por vencer, sin stock, bajo mínimo y productos sin costo. Cada aviso lleva a donde se arregla |
+| **El mes** | Vendido y ganancia del mes, semana y trimestre, y mercadería a precio de venta |
+| **Gráficos** | Ventas por período, por hora y por categoría (se despliega por producto) |
+| **Stock** | Más vendidos, falta de stock, se agota pronto y datos a corregir. Tocar un producto lo abre para editar |
+
+Los períodos elegidos quedan en la dirección (`ventas`, `horas`, `categorias`, `medida`, `ritmo`, `datos`).
 
 ### API
 - `GET /api/dashboard/resumen` → KPIs, márgenes, tendencia semanal, ventas diarias, picos por hora, top productos, stock crítico
-- Fallback a `mockData` si la API falla
+- Si falla se muestra el error con "Reintentar", nunca números de ejemplo
 
 ---
 
@@ -855,49 +833,34 @@ Cada medio se concilia por separado: se registra un `cierre_parcial` con `medio_
 
 **Ruta:** `/ventas` — **Componente:** `VentasView.vue` — **Roles:** todos
 
-### Encabezado
-
-| Elemento | Acción |
-|----------|--------|
-| **Título "Ventas"** | — |
-| **Filtro por fecha** | Input date, filtra por prefijo de fecha |
-| **Botón "Sincronizar"** | `syncData()` — recarga ventas |
-
-### Tabla de Ventas (expandible)
-
-| Columna | Descripción |
-|---------|-------------|
-| Ticket | Número de venta (V-XXXXX) |
-| Fecha | Fecha y hora |
-| Cliente | Nombre del cliente o "Consumidor Final" |
-| Medio de Pago | Badge del método |
-| Total | Monto formateado |
-| Estado | Badge: Completada (verde), Pendiente (amarillo), Anulada (rojo) |
-| Acciones | Expandir 🔽, Ver 👁, Anular 🚫 (solo en "Completada") |
-
-### Detalle Expandido (por fila)
+### Lista
 
 | Elemento | Descripción |
 |----------|-------------|
-| **Tabla de productos** | Producto, Cantidad, Precio Unitario, Subtotal |
-| **Resumen** | Total, Descuento, Medio de Pago |
+| **Total** | Importe y cantidad de todas las ventas cobradas que cumplen los filtros, no solo de la página |
+| **Período** | Todo, Hoy, Ayer, 7 días, Este mes, o fechas a mano |
+| **Buscar** | Ticket, cliente, CUIT o importe exacto |
+| **Estado, Medio, Factura** | Filtran en el servidor |
+| **Exportar** | Excel con los mismos filtros |
+| **Páginas** | De a 50 |
 
-| Elemento | Acción |
-|----------|--------|
-| **Botón 🔽** | `toggleRow(id)` — expande/colapsa detalle |
-| **Botón "Ver"** | `toggleRow(id)` — mismo comportamiento |
-| **Botón "Anular"** | `confirmAnular(row)` — abre modal de confirmación |
+Los filtros, la página y la venta abierta quedan en la dirección.
 
-### Modal: Anular Venta
+### Detalle (`VentaDetalle.vue`)
 
-| Elemento | Acción |
-|----------|--------|
-| Mensaje de advertencia | "¿Anular venta N° XXXX?" |
-| **Botón "Cancelar"** | `anularTarget = null` |
-| **Botón "Anular"** | `executeAnular()` → PUT `/api/ventas/{id}/anular` |
+Al tocar una venta se abre al costado (desde 1200 px) o desde abajo. Escape lo cierra.
+
+| Botón | Acción |
+|-------|--------|
+| **Cobrar en efectivo** | Solo sin cobrar. PUT `/api/ventas/{id}/confirmar` |
+| **Emitir / Ver factura** | Emitir: admin y encargado |
+| **Ver ticket** | `TicketModal` |
+| **Corregir medio** | PUT `/api/ventas/{id}/medio-pago` |
+| **Anular venta** | Pide confirmación. PUT `/api/ventas/{id}/anular` |
 
 ### API
-- `GET /api/ventas` — listar ventas (filtro: estado, cliente_id)
+- `GET /api/ventas` — listar (filtros: estado, cliente_id, fecha_desde, fecha_hasta, medio_pago, factura, buscar)
+- `GET /api/ventas/resumen` — cantidad e importe con los mismos filtros
 
 ---
 

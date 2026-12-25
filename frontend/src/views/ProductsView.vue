@@ -473,10 +473,12 @@ watch(() => route.path, async (path) => {
 })
 watch(() => route.query.editar, abrirDesdeQuery)
 
-// La campana de avisos manda ?stock=bajo: abre Productos con el filtro de
-// bajo mínimo puesto, así el aviso lleva al lugar donde se arregla.
+// La campana de avisos e Inicio mandan ?stock=bajo, ?stock=agotado o ?vencen=1:
+// abre Productos con ese filtro puesto, así el aviso lleva a donde se arregla.
 function aplicarFiltrosDesdeQuery() {
   filterStockBajo.value = route.query.stock === 'bajo'
+  filterSinStock.value = route.query.stock === 'agotado'
+  filterPorVencer.value = route.query.vencen === '1'
 }
 
 // El dashboard manda ?editar=<id> cuando desplegás una categoría y tocás un

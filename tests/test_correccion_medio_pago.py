@@ -307,7 +307,7 @@ class TestLaPantallaDeVentas:
 
     def test_anular_le_pega_al_backend(self):
         texto = self._texto()
-        bloque = re.search(r"async function executeAnular\(\) \{.*?\n\}", texto, re.S)
+        bloque = re.search(r"async function executeAnular\([^)]*\) \{.*?\n\}", texto, re.S)
         assert bloque, "desapareció executeAnular"
         cuerpo = bloque.group(0)
 

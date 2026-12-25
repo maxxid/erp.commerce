@@ -1,7 +1,7 @@
 """Router de Ventas: crear, items, confirmar, anular, listar."""
 
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
@@ -43,6 +43,12 @@ def _rango_de_dias(
     desde = _inicio(fecha_desde) if fecha_desde else None
     hasta = _inicio(fecha_hasta) + timedelta(days=1) if fecha_hasta else None
     return desde, hasta
+
+
+def _factura_corta(f) -> Optional[dict]:
+    if f is None:
+        return None
+    return {"id": f.id, "estado": f.estado, "cae": f.cae}
 
 
 def _venta_to_dict(v: Venta) -> dict:
@@ -134,10 +140,16 @@ def listar(
     ),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
+    medio_pago: Optional[str] = None,
+    factura: Optional[Literal["emitida", "pendiente", "sin_factura"]] = None,
+    buscar: Optional[str] = None,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
     """Lista ventas con filtros.
+
+    `buscar` mira ticket, cliente, CUIT e importe exacto. Cada venta trae su
+    `factura` (o null).
 
     `fecha_desde`/`fecha_hasta` son días en hora Argentina (el negocio): el POS
     los usa para mostrar "Últimas transacciones" sólo del día de hoy.
@@ -146,12 +158,37 @@ def listar(
     ventas, total = venta_service.listar_ventas(
         db, estado=estado, cliente_id=cliente_id,
         desde=desde, hasta=hasta, page=page, page_size=page_size,
+        medio_pago=medio_pago, factura=factura, buscar=buscar,
     )
+    facturas = venta_service.facturas_de_ventas(db, [v.id for v in ventas])
     return RespuestaLista(
-        data=[_venta_to_dict(v) for v in ventas],
+        data=[
+            {**_venta_to_dict(v), "factura": _factura_corta(facturas.get(v.id))}
+            for v in ventas
+        ],
         total=total, page=page, page_size=page_size,
         message=f"{total} venta(s)"
     )
+
+
+@router.get("/resumen", response_model=RespuestaData)
+def resumen(
+    estado: Optional[str] = None,
+    cliente_id: Optional[int] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
+    medio_pago: Optional[str] = None,
+    factura: Optional[Literal["emitida", "pendiente", "sin_factura"]] = None,
+    buscar: Optional[str] = None,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(get_current_user),
+):
+    """Cantidad e importe de todas las ventas que cumplen los mismos filtros de la lista."""
+    desde, hasta = _rango_de_dias(fecha_desde, fecha_hasta)
+    return RespuestaData(data=venta_service.resumen_ventas(
+        db, estado=estado, cliente_id=cliente_id, desde=desde, hasta=hasta,
+        medio_pago=medio_pago, factura=factura, buscar=buscar,
+    ))
 
 
 @router.get("/exportar")
@@ -160,6 +197,9 @@ def exportar_ventas(
     cliente_id: Optional[int] = Query(None),
     fecha_desde: Optional[str] = Query(None),
     fecha_hasta: Optional[str] = Query(None),
+    medio_pago: Optional[str] = None,
+    factura: Optional[Literal["emitida", "pendiente", "sin_factura"]] = None,
+    buscar: Optional[str] = None,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
@@ -174,6 +214,7 @@ def exportar_ventas(
     ventas, total = venta_service.listar_ventas(
         db, estado=estado, cliente_id=cliente_id,
         desde=desde, hasta=hasta, page=1, page_size=100000,
+        medio_pago=medio_pago, factura=factura, buscar=buscar,
     )
 
     wb = Workbook()
@@ -194,11 +235,11 @@ def exportar_ventas(
 
     for row_idx, v in enumerate(ventas, start=2):
         items_txt = " | ".join(
-            f"{it.producto_nombre} x{it.cantidad} @ {it.precio_unitario}"
+            f"{it.producto.nombre if it.producto else 'Producto borrado'} x{it.cantidad} @ {it.precio_unitario}"
             for it in (v.items or [])
         )
         ws.cell(row=row_idx, column=1, value=v.numero)
-        ws.cell(row=row_idx, column=2, value=v.fecha.isoformat() if v.fecha else None)
+        ws.cell(row=row_idx, column=2, value=(v.fecha - _OFFSET_LOCAL).strftime("%Y-%m-%d %H:%M") if v.fecha else None)
         ws.cell(row=row_idx, column=3, value=v.cliente.nombre if v.cliente else "Consumidor Final")
         ws.cell(row=row_idx, column=4, value=v.comprador_cuit)
         ws.cell(row=row_idx, column=5, value=v.medio_pago)
@@ -238,7 +279,10 @@ def obtener(
     venta = venta_service.obtener_venta(db, venta_id)
     if not venta:
         raise HTTPException(status_code=404, detail="Venta no encontrada")
-    return RespuestaData(data=_venta_to_dict(venta))
+    facturas = venta_service.facturas_de_ventas(db, [venta.id])
+    return RespuestaData(data={
+        **_venta_to_dict(venta), "factura": _factura_corta(facturas.get(venta.id)),
+    })
 
 
 @router.post("", response_model=RespuestaData)

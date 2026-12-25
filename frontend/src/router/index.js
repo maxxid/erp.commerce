@@ -8,7 +8,7 @@ let loadTimer = null
 const routes = [
   { path: '/', redirect: '/dashboard' },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { guest: true } },
-  { path: '/dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
+  { path: '/dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { conservarVista: true } },
   { path: '/pos', name: 'pos', component: () => import('@/views/POSView.vue') },
   { path: '/pos2', name: 'pos2', component: () => import('@/views/POS2View.vue'), meta: { pantallaCompleta: true } },
   { path: '/cobrar', name: 'cobrar', component: () => import('@/views/CobroMovilView.vue'), meta: { bare: true, mobile: true } },
@@ -16,7 +16,7 @@ const routes = [
   { path: '/etiquetas-precios', name: 'etiquetas-precios', component: () => import('@/views/EtiquetasPreciosView.vue') },
   { path: '/recategorizar', name: 'recategorizar', component: () => import('@/views/RecategorizarView.vue'), meta: { roles: ['admin', 'encargado'] } },
   { path: '/caja', name: 'caja', component: () => import('@/views/CajaView.vue'), meta: { roles: ['admin', 'cajero'] } },
-  { path: '/ventas', name: 'ventas', component: () => import('@/views/VentasView.vue') },
+  { path: '/ventas', name: 'ventas', component: () => import('@/views/VentasView.vue'), meta: { conservarVista: true, barraFija: true } },
   { path: '/calendario', name: 'calendario', component: () => import('@/views/CalendarioView.vue') },
   { path: '/compras', name: 'compras', component: () => import('@/views/ComprasView.vue'), meta: { roles: ['admin', 'encargado', 'repositor'] } },
   { path: '/cargar-mercaderia', name: 'cargar-mercaderia', component: () => import('@/views/ComprasMovilView.vue'), meta: { bare: true, mobile: true, roles: ['admin', 'encargado', 'repositor'] } },

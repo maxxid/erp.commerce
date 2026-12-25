@@ -145,7 +145,7 @@ Una por ruta. Principales: `POSView`, `CajaView`, `ProductsView`, `VentasView`, 
 
 ### 3.4 Composables (`frontend/src/composables/`)
 
-`useUtils` (formatCurrency, formatDate...), `useConfirmar` (reemplaza a confirm()), `pilaModales`, `useSounds`, `useConfetti`, `useKeyboardShortcuts`, `useBarcodeScanner`, `useRefrescoPeriodico`, `useOfflineSync`, `useOfflineSales`, `useOfflineCaja`, `cajaCuentas`.
+`useUtils` (formatCurrency, formatDate...), `useConfirmar` (reemplaza a confirm()), `pilaModales`, `useFiltrosUrl` (filtros en la dirección), `mediosPago`, `useSounds`, `useConfetti`, `useKeyboardShortcuts`, `useBarcodeScanner`, `useRefrescoPeriodico`, `useOfflineSync`, `useOfflineSales`, `useOfflineCaja`, `cajaCuentas`.
 
 ### 3.5 Services (`frontend/src/services/`)
 

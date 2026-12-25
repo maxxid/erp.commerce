@@ -26,7 +26,7 @@ Con "reducir movimiento" activado en el sistema, todo aparece sin animación.
   - Ventana: animación de entrada del panel; revisar, porque por el código hoy solo aparecería el fondo.
   - Diálogo que reemplaza los 12 `confirm()` del navegador (Caja 4, POS 4, Backups 2, Ajustes 1, Etiquetas 1).
   - Quitar el velo "Cargando..." que tapa la pantalla 300 ms en cada cambio de página, aunque ya esté cargada.
-- [ ] **2. Inicio y Ventas.** Dashboard: jerarquía de números y avisos accionables. Ventas: filtros en la dirección y detalle en panel lateral.
+- [x] **2. Inicio y Ventas.** (24/12/2026) Dashboard: jerarquía de números y avisos accionables. Ventas: filtros en la dirección y detalle en panel lateral.
 - [ ] **3. Productos.** Productos, Etiquetas, Recategorizar y Precios online. Edición por secciones, como Ajustes, en vez de una ventana larga.
 - [ ] **4. Caja.** Sola, porque maneja plata: abrir, arqueo, retiros y cierre como pasos claros. Los cálculos no se tocan.
 - [ ] **5. Compras, Proveedores y Clientes.**

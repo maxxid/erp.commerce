@@ -1,10 +1,12 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { formatCurrency as fc, formatCurrencyShort as fcCorto } from '@/composables/useUtils'
+import { formatCurrency as fc, formatCurrencyShort as fcCorto, formatTimeShort, fechaLocalAR } from '@/composables/useUtils'
+import { useFiltrosUrl } from '@/composables/useFiltrosUrl'
+import { etiquetaMedio } from '@/composables/mediosPago'
 import api from '@/services/api'
-import KpiCard from '@/components/ui/KpiCard.vue'
+import AnimatedNumber from '@/components/ui/AnimatedNumber.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -13,49 +15,85 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
-const simple = ref(false)
+// "Vista simple" deja lo de hoy y lo que hay que atender. Se recuerda en este equipo.
+const CLAVE_SIMPLE = 'apex-inicio-simple'
+const simple = ref(localStorage.getItem(CLAVE_SIMPLE) === '1')
+watch(simple, v => { localStorage.setItem(CLAVE_SIMPLE, v ? '1' : '0') })
+
 const loading = ref(true)
-const alertas = ref([])
-const data = ref({})
-const alertasLotes = ref({})
-// true cuando la API falló y estamos mostrando el mockData: los números de
-// abajo son de ejemplo y el template avisa con un banner.
-const datosDemo = ref(false)
+const data = ref(null)
+const alertasLotes = ref(null)
+const errorCarga = ref(false)
+const actualizado = ref('')
 
-const mockData = {
-  total_productos: 3, valor_stock: 450000, stock_bajo: 1,
-  ventas_hoy: 22000, cant_ventas_hoy: 5,
-  ventas_mes: 22000, cant_ventas_mes: 5,
-  ticket_promedio: 4400, medio_favorito: 'efectivo',
-  tendencia: 12, margen_bruto_hoy: 8000, margen_bruto_mes: 8000,
-  margen_pct_hoy: 36, margen_pct_mes: 36,
-  margen_bruto_semana: 24000, margen_bruto_trimestre: 65000,
-  margen_pct_semana: 34, margen_pct_trimestre: 33,
-  // ventas_por_hora no va acá: el gráfico por hora tiene su propio endpoint con
-  // rango propio, así que el fallback no lo necesita.
-  top_productos_mes: [
-    { id: 1, nombre: 'Coca Cola 2.25L', cantidad_vendida: 24, total_vendido: 60000 },
-    { id: 2, nombre: 'Yerba Mate Playadito 1kg', cantidad_vendida: 15, total_vendido: 48000 },
-  ],
-  stock_critico: [{ id: 3, nombre: 'Aceite de Girasol Natura 1.5L', stock_actual: 2, stock_minimo: 8 }],
-  sin_stock: [],
-  efectivo_hoy: 12000, transferencia_hoy: 5500,
-  // vs_hoy/vs_mes: los KPIs muestran la flecha de variación. Sin esto, el
-  // fallback los deja sin delta, que es el dato más útil del card.
-  vs_hoy: { ventas: { actual: 0, anterior: 0, pct: null }, margen: { actual: 0, anterior: 0, pct: null }, ticket: { actual: 0, anterior: 0, pct: null } },
-  vs_mes: { ventas: { actual: 0, anterior: 0, pct: null }, margen: { actual: 0, anterior: 0, pct: null } }
+const { filtros, cambiar } = useFiltrosUrl({
+  ventas: '7dias', horas: 'hoy', categorias: 'mes', medida: 'importe', ritmo: '30', datos: 'mes',
+}, {
+  ventas: ['7dias', 'semana', 'semana_anterior', 'mes', 'mes_anterior', 'mes_por_dia', 'mes_anterior_por_dia'],
+  horas: ['hoy', '7dias', 'semana', 'semana_anterior', 'mes', 'mes_anterior'],
+  categorias: ['hoy', 'semana', 'mes', 'trimestre'],
+  medida: ['importe', 'ganancia', 'cantidad', 'margen_pct'],
+  ritmo: ['7', '30', '90'],
+  datos: ['hoy', 'semana', 'mes', 'trimestre'],
+})
+
+// --- Hoy ---
+const mediosHoy = computed(() => data.value?.medios_hoy || [])
+const ayer = computed(() => data.value?.vs_hoy?.ventas?.anterior || 0)
+// Se compara contra el día entero de ayer. Como flecha, a la mañana daría siempre
+// una caída enorme: se muestra cuánto se lleva hecho.
+const pctDeAyer = computed(() => (ayer.value ? Math.round((data.value.ventas_hoy / ayer.value) * 100) : 0))
+
+function verVentasDeHoy(medio) {
+  const hoy = fechaLocalAR(new Date())
+  router.push({ name: 'ventas', query: { desde: hoy, hasta: hoy, ...(medio ? { medio } : {}) } })
 }
 
-// --- "vs. período anterior" ---
-// El backend ya devuelve actual/anterior/pct por KPI. Acá solo se formatea.
-function delta(que, metrica) {
-  return data.value[que]?.[metrica]?.pct ?? null
+// --- El mes ---
+const cifrasMes = computed(() => {
+  const d = data.value
+  if (!d) return []
+  return [
+    { etiqueta: 'Vendido en el mes', valor: d.ventas_mes, pct: d.vs_mes?.ventas?.pct, nota: plural(d.cant_ventas_mes, 'venta') },
+    { etiqueta: 'Ganancia del mes', valor: d.margen_bruto_mes, pct: d.vs_mes?.margen?.pct, nota: `${num(d.margen_pct_mes)}% de margen` },
+    { etiqueta: 'Ganancia de la semana', valor: d.margen_bruto_semana, nota: `${num(d.margen_pct_semana)}% de margen` },
+    { etiqueta: 'Ganancia del trimestre', valor: d.margen_bruto_trimestre, nota: `${num(d.margen_pct_trimestre)}% de margen` },
+    { etiqueta: 'Mercadería a precio de venta', valor: d.valor_stock, nota: plural(d.total_productos, 'producto') },
+  ]
+})
+// El servidor compara contra la misma cantidad de días justo antes, no contra el
+// mes calendario anterior.
+const diasDelMes = computed(() => Number(fechaLocalAR(new Date()).slice(8)))
+
+const num = n => Number(n || 0).toLocaleString('es-AR')
+
+function plural(n, uno, varios = `${uno}s`) {
+  return `${Number(n || 0).toLocaleString('es-AR')} ${Number(n) === 1 ? uno : varios}`
 }
 
-function textoDelta(que) {
-  if (que === 'vs_hoy') return 'vs ayer'
-  if (que === 'vs_mes') return 'vs mes anterior'
-  return 'vs período anterior'
+// --- Para atender ---
+const pendientes = computed(() => {
+  const lotes = alertasLotes.value?.totales || {}
+  const d = data.value || {}
+  const lista = []
+  if (lotes.vencidos) lista.push({ id: 'vencidos', grave: true, icono: 'fa-calendar-xmark', titulo: `${plural(lotes.vencidos, 'lote vencido', 'lotes vencidos')} con stock`, texto: 'Retiralos antes de seguir vendiendo', query: { vencen: '1' } })
+  if (lotes.por_vencer_7d) lista.push({ id: 'vencen', grave: true, icono: 'fa-hourglass-half', titulo: `${plural(lotes.por_vencer_7d, 'lote vence', 'lotes vencen')} en los próximos 7 días`, texto: 'Ponelos en oferta o adelante', query: { vencen: '1' } })
+  else if (lotes.por_vencer_15d) lista.push({ id: 'vencen', icono: 'fa-hourglass-half', titulo: `${plural(lotes.por_vencer_15d, 'lote vence', 'lotes vencen')} en los próximos 15 días`, texto: 'Ponelos en oferta o adelante', query: { vencen: '1' } })
+  if (d.cant_sin_stock) lista.push({ id: 'agotados', grave: true, icono: 'fa-box-open', titulo: `${plural(d.cant_sin_stock, 'producto')} sin stock`, texto: 'Ver cuáles hay que reponer', query: { stock: 'agotado' } })
+  if (d.stock_bajo) lista.push({ id: 'bajo', icono: 'fa-arrow-down-short-wide', titulo: `${plural(d.stock_bajo, 'producto')} en el mínimo o por debajo`, texto: 'Ver cuáles conviene pedir', query: { stock: 'bajo' } })
+  if (sucioData.value?.sin_costo?.length) lista.push({ id: 'costo', icono: 'fa-tag', titulo: 'Hay productos vendidos sin costo cargado', texto: 'La ganancia que ves es mayor que la real', ancla: true })
+  return lista
+})
+
+const seccionDatos = ref(null)
+function atender(p) {
+  if (!p.ancla) {
+    router.push({ name: 'products', query: p.query })
+    return
+  }
+  simple.value = false
+  suciosAbiertos.value = true
+  requestAnimationFrame(() => seccionDatos.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 }
 
 const maxBar = computed(() => {
@@ -67,7 +105,7 @@ const tendSinDatos = computed(() => tendVals.value.length > 0 && tendVals.value.
 // --- Gráfico de ventas por período ---
 // Antes el backend clavaba "últimos 7 días" y el front no tenía por dónde
 // mirar la semana ni el mes anterior.
-const tendPeriodo = ref('7dias')
+const tendPeriodo = computed(() => filtros.ventas)
 const tendData = ref(null)
 const tendLoading = ref(false)
 const RANGOS = [
@@ -93,17 +131,19 @@ function rangoActual(cual) {
 }
 
 async function loadTendencia() {
+  const pedido = filtros.ventas
   tendLoading.value = true
   try {
     // Ojo: api.get(path, params) recibe los params sueltos, no un { params: {...} }.
     // Envueltos salían como ?params[periodo]=7dias y el backend los ignoraba.
-    tendData.value = await api.get('/api/dashboard/ventas-periodo', {
+    const resp = await api.get('/api/dashboard/ventas-periodo', {
       periodo: tendPeriodo.value,
     })
+    if (pedido === filtros.ventas) tendData.value = resp
   } catch {
-    tendData.value = null
+    if (pedido === filtros.ventas) tendData.value = null
   } finally {
-    tendLoading.value = false
+    if (pedido === filtros.ventas) tendLoading.value = false
   }
 }
 
@@ -126,7 +166,7 @@ const maxHour = computed(() => {
 // Estaba clavado en "hoy" dentro de /resumen. Mirar un solo día esconde el
 // patrón del local: si siempre se vende de 9 a 13, la hora promedio cacarea y
 // el resto del día parece que no vende nada.
-const horaPeriodo = ref('hoy')
+const horaPeriodo = computed(() => filtros.horas)
 const horaData = ref(null)
 const horaLoading = ref(false)
 const RANGOS_HORA = [
@@ -139,19 +179,21 @@ const RANGOS_HORA = [
 ]
 
 async function loadHoras() {
+  const pedido = filtros.horas
   horaLoading.value = true
   try {
-    horaData.value = await api.get('/api/dashboard/por-hora', { periodo: horaPeriodo.value })
+    const resp = await api.get('/api/dashboard/por-hora', { periodo: horaPeriodo.value })
+    if (pedido === filtros.horas) horaData.value = resp
   } catch {
-    horaData.value = null
+    if (pedido === filtros.horas) horaData.value = null
   } finally {
-    horaLoading.value = false
+    if (pedido === filtros.horas) horaLoading.value = false
   }
 }
 
 // --- Ventas por categoría ---
-const catMetrica = ref('importe')
-const catPeriodo = ref('mes')
+const catMetrica = computed(() => filtros.medida)
+const catPeriodo = computed(() => filtros.categorias)
 const catLoading = ref(false)
 const catData = ref(null)
 
@@ -182,7 +224,7 @@ function fmtMetrica(r) {
   const m = metricaActual.value
   if (m.money) return fc(r[m.value] || 0)
   if (m.value === 'cantidad') return (r.cantidad || 0) + ' u'
-  return (r.margen_pct || 0) + '%'
+  return num(r.margen_pct) + '%'
 }
 
 function catAbierta(clave) {
@@ -190,6 +232,7 @@ function catAbierta(clave) {
 }
 
 async function loadCategorias() {
+  const pedido = filtros.categorias + filtros.medida
   catLoading.value = true
   try {
     const resp = await api.get('/api/dashboard/por-categoria', {
@@ -197,11 +240,11 @@ async function loadCategorias() {
       periodo: catPeriodo.value,
       limite: 10,
     })
-    catData.value = resp
+    if (pedido === filtros.categorias + filtros.medida) catData.value = resp
   } catch {
-    catData.value = null
+    if (pedido === filtros.categorias + filtros.medida) catData.value = null
   } finally {
-    catLoading.value = false
+    if (pedido === filtros.categorias + filtros.medida) catLoading.value = false
   }
 }
 
@@ -212,17 +255,10 @@ function resetDesplegado() {
   catProductos.value = {}
 }
 
-function setCatPeriodo(p) {
-  catPeriodo.value = p
+watch([catPeriodo, catMetrica], () => {
   resetDesplegado()
   loadCategorias()
-}
-
-function setCatMetrica(m) {
-  catMetrica.value = m
-  resetDesplegado()
-  loadCategorias()
-}
+})
 
 // --- Drill-down de categorías ---
 // Por cada clave: 'cargando' | 'listo' | 'error'
@@ -261,23 +297,25 @@ function irAProducto(p) {
 // El "stock crítico" clásico compara contra un mínimo estático que alguien cargó
 // a mano, y ese mínimo no sabe si un producto sale 2 o 50 por día. Acá se cruza
 // con el ritmo real de venta, que es lo que dice qué comprar hoy.
-const velDias = ref(30)
+const velDias = computed(() => Number(filtros.ritmo))
 const velData = ref(null)
 const velLoading = ref(false)
 const velTodos = ref(false)
 
 async function loadVelocidad() {
+  const pedido = filtros.ritmo + velTodos.value
   velLoading.value = true
   try {
-    velData.value = await api.get('/api/dashboard/stock-por-velocidad', {
+    const resp = await api.get('/api/dashboard/stock-por-velocidad', {
       dias: velDias.value,
       solo_criticos: !velTodos.value,
       limite: 12,
     })
+    if (pedido === filtros.ritmo + velTodos.value) velData.value = resp
   } catch {
-    velData.value = null
+    if (pedido === filtros.ritmo + velTodos.value) velData.value = null
   } finally {
-    velLoading.value = false
+    if (pedido === filtros.ritmo + velTodos.value) velLoading.value = false
   }
 }
 
@@ -293,59 +331,49 @@ function diasLegibles(d) {
 // --- Datos sucios ---
 // Falta de costo infla el margen; falta de categoría saca el producto del
 // gráfico. Con el importe afectado se ve si vale la pena ir a corregirlo.
-const sucioPeriodo = ref('mes')
+const sucioPeriodo = computed(() => filtros.datos)
 const sucioData = ref(null)
 const sucioLoading = ref(false)
 const suciosAbiertos = ref(false)
 
 async function loadSucios() {
+  const pedido = filtros.datos
   sucioLoading.value = true
   try {
-    sucioData.value = await api.get('/api/dashboard/datos-sucios', {
+    const resp = await api.get('/api/dashboard/datos-sucios', {
       periodo: sucioPeriodo.value,
     })
+    if (pedido === filtros.datos) sucioData.value = resp
   } catch {
-    sucioData.value = null
+    if (pedido === filtros.datos) sucioData.value = null
   } finally {
-    sucioLoading.value = false
+    if (pedido === filtros.datos) sucioLoading.value = false
   }
 }
 
-function setSucioPeriodo(p) {
-  sucioPeriodo.value = p
-  loadSucios()
-}
+watch(tendPeriodo, () => loadTendencia())
+watch(horaPeriodo, () => loadHoras())
+watch(velDias, () => loadVelocidad())
+watch(sucioPeriodo, () => loadSucios())
 
 onMounted(() => load())
 
 async function load() {
   loading.value = true
-  alertas.value = []
-  try {
-    const [resp, lotesAlert] = await Promise.all([
-      api.get('/api/dashboard/resumen').catch(() => null),
-      api.get('/api/dashboard/alertas-lotes').catch(() => null),
-    ])
-    // Ojo: antes se chequeaba `resp.total_productos`, que es 0 en una
-    // instalación recién vacía, y eso mandaba al mockData con la API
-    // funcionando. Alcanza con que la respuesta exista.
-    if (resp) {
-      data.value = resp
-      datosDemo.value = false
-    } else {
-      Object.assign(data.value, mockData)
-      datosDemo.value = true
-    }
-    if (lotesAlert) alertasLotes.value = lotesAlert
-    buildLoteAlerts()
-  } catch {
-    Object.assign(data.value, mockData)
-    datosDemo.value = true
-  } finally {
-    loading.value = false
+  const [resp, lotes] = await Promise.all([
+    api.get('/api/dashboard/resumen').catch(() => null),
+    api.get('/api/dashboard/alertas-lotes').catch(() => null),
+  ])
+  // Si falla se conserva lo último que se trajo, avisando la hora. Nunca se
+  // rellena con números de ejemplo: parecían ventas reales.
+  errorCarga.value = !resp
+  if (resp) {
+    data.value = resp
+    actualizado.value = formatTimeShort(new Date())
   }
-  // Los tres gráficos son independientes: si uno de estos endpoints falla, el
-  // resto del dashboard sigue funcionando igual.
+  if (lotes) alertasLotes.value = lotes
+  loading.value = false
+  // Son independientes: si uno falla, el resto de la pantalla sigue igual.
   loadCategorias()
   loadTendencia()
   loadHoras()
@@ -358,138 +386,182 @@ async function load() {
 function skeletonHeight(n, base = 60) {
   return `${20 + ((n * 37) % base)}%`
 }
-
-function buildLoteAlerts() {
-  const a = alertasLotes.value
-  if (!a || !a.totales) return
-  const t = a.totales
-  if (t.vencidos > 0) {
-    alertas.value.push({
-      tipo: 'lotes_vencidos',
-      nivel: 'danger',
-      mensaje: `${t.vencidos} lote(s) vencido(s) con stock. Revisá el stock antes de seguir vendiendo.`,
-    })
-  }
-  if (t.por_vencer_7d > 0) {
-    alertas.value.push({
-      tipo: 'lotes_por_vencer_7d',
-      nivel: 'danger',
-      mensaje: `${t.por_vencer_7d} lote(s) vence(n) en los próximos 7 días.`,
-    })
-  } else if (t.por_vencer_15d > 0) {
-    alertas.value.push({
-      tipo: 'lotes_por_vencer_15d',
-      nivel: 'warning',
-      mensaje: `${t.por_vencer_15d} lote(s) vence(n) en los próximos 15 días.`,
-    })
-  }
-}
 </script>
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">KPIs en tiempo real</p>
-      </div>
-      <div class="flex items-center gap-3">
+    <div class="flex items-center justify-between gap-3">
+      <p class="text-sm text-slate-500 dark:text-slate-400" role="status">
+        {{ actualizado ? `Actualizado ${actualizado}` : loading ? 'Trayendo los números…' : '' }}
+      </p>
+      <div class="flex items-center gap-2">
         <button
           v-if="auth.isAdmin || auth.isEncargado"
           type="button"
-          class="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 transition flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+          class="text-xs font-semibold text-slate-600 dark:text-slate-300 px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           @click="simple = !simple"
         >
-          <i :class="simple ? 'fa-toggle-off' : 'fa-toggle-on'" class="fa-solid text-base"></i>
-          {{ simple ? 'Vista simple' : 'Vista completa' }}
+          {{ simple ? 'Ver todo' : 'Ver solo lo de hoy' }}
         </button>
         <BaseButton variant="secondary" size="sm" :loading="loading" @click="load">
-          <i class="fa-solid fa-arrows-rotate" :class="loading ? 'animate-spin' : ''"></i>
-          Sincronizar
+          <i class="fa-solid fa-arrows-rotate"></i>
+          Actualizar
         </BaseButton>
       </div>
     </div>
 
-    <!-- Datos de ejemplo: sin esto, un fallo de red muestra "$22.000" como si fuera real -->
     <div
-      v-if="datosDemo"
-      class="px-4 py-3 rounded-xl border text-xs font-semibold flex items-start gap-2.5 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800/50 text-red-700 dark:text-red-300"
+      v-if="errorCarga && data"
+      role="alert"
+      class="px-4 py-3 rounded-xl text-sm flex items-center gap-2.5 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200"
     >
-      <i class="fa-solid fa-triangle-exclamation text-red-500 mt-0.5"></i>
-      <span>
-        No se pudo sincronizar con el servidor. Los números de abajo son
-        <strong>datos de ejemplo, no ventas reales</strong>. Revisá la conexión y
-        volvé a tocar <em>Sincronizar</em>.
-      </span>
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      No se pudo actualizar. Estos son los números de las {{ actualizado }}.
     </div>
 
-    <!-- Alertas -->
-    <TransitionGroup
-      v-if="alertas.length"
-      tag="div"
-      class="space-y-2"
-      enter-active-class="transition duration-300 ease-out-expo"
-      enter-from-class="opacity-0 -translate-x-2"
-      enter-to-class="opacity-100 translate-x-0"
-      leave-active-class="transition duration-200 ease-in"
-      leave-from-class="opacity-100 translate-x-0"
-      leave-to-class="opacity-0 translate-x-2"
-    >
-      <div
-        v-for="a in alertas"
-        :key="a.tipo"
-        class="px-4 py-3 rounded-xl border text-xs font-semibold flex items-center gap-2.5"
-        :class="a.nivel === 'danger'
-          ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800/50 text-red-700 dark:text-red-300'
-          : 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/50 text-amber-700 dark:text-amber-300'"
-      >
-        <i :class="a.nivel === 'danger' ? 'fa-solid fa-circle-exclamation text-red-500' : 'fa-solid fa-triangle-exclamation text-amber-500'"></i>
-        <span>{{ a.mensaje }}</span>
-      </div>
-    </TransitionGroup>
-
-    <!-- KPIs -->
-    <div v-if="simple" class="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <KpiCard label="Ventas Hoy" :value="data.ventas_hoy || 0" prefix="$" :loading="loading" icon="fa-sack-dollar" icon-color="success" :trend="delta('vs_hoy', 'ventas')" trend-label="vs ayer" :sublabel="(data.cant_ventas_hoy || 0) + ' tickets'" />
-      <KpiCard label="Ganancia Hoy" :value="data.margen_bruto_hoy || 0" prefix="$" :loading="loading" :trend="delta('vs_hoy', 'margen')" trend-label="vs ayer" :sublabel="(data.margen_pct_hoy || 0) + '% de margen'" icon="fa-coins" icon-color="warning" />
-      <KpiCard label="Efectivo Hoy" :value="data.efectivo_hoy || 0" prefix="$" :loading="loading" icon="fa-money-bill-wave" icon-color="brand" />
-      <KpiCard label="Transferencia" :value="data.transferencia_hoy || 0" prefix="$" :loading="loading" icon="fa-mobile-screen-button" icon-color="info" />
-      <KpiCard label="Stock Crítico" :value="data.stock_bajo || 0" :loading="loading" icon="fa-triangle-exclamation" icon-color="danger" sublabel="bajo mínimo" />
-    </div>
-
-    <div v-else class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-      <KpiCard label="Ventas Hoy" :value="data.ventas_hoy || 0" prefix="$" :loading="loading" icon="fa-sack-dollar" icon-color="success" :trend="delta('vs_hoy', 'ventas')" trend-label="vs ayer" :sublabel="(data.cant_ventas_hoy || 0) + ' tickets'" />
-      <KpiCard label="Ventas Mes" :value="data.ventas_mes || 0" prefix="$" :loading="loading" icon="fa-chart-line" icon-color="brand" :trend="delta('vs_mes', 'ventas')" trend-label="vs mes anterior" :sublabel="(data.cant_ventas_mes || 0) + ' tickets'" />
-      <KpiCard label="Ganancia Hoy" :value="data.margen_bruto_hoy || 0" prefix="$" :loading="loading" :trend="delta('vs_hoy', 'margen')" trend-label="vs ayer" :sublabel="(data.margen_pct_hoy || 0) + '% de margen'" icon="fa-coins" icon-color="warning" />
-      <KpiCard label="Ganancia Semana" :value="data.margen_bruto_semana || 0" prefix="$" :loading="loading" :sublabel="(data.margen_pct_semana || 0) + '% de margen'" icon="fa-coins" icon-color="warning" />
-      <KpiCard label="Ganancia Mes" :value="data.margen_bruto_mes || 0" prefix="$" :loading="loading" :trend="delta('vs_mes', 'margen')" trend-label="vs mes anterior" :sublabel="(data.margen_pct_mes || 0) + '% de margen'" icon="fa-coins" icon-color="warning" />
-      <KpiCard label="Ganancia Trim." :value="data.margen_bruto_trimestre || 0" prefix="$" :loading="loading" :sublabel="(data.margen_pct_trimestre || 0) + '% de margen'" icon="fa-coins" icon-color="warning" />
-      <KpiCard label="Ticket Prom." :value="data.ticket_promedio || 0" prefix="$" :loading="loading" icon="fa-receipt" icon-color="info" :trend="delta('vs_hoy', 'ticket')" trend-label="vs ayer" :sublabel="'Medio: ' + (data.medio_favorito || '—')" />
-      <KpiCard label="Stock" :value="data.valor_stock || 0" prefix="$" :loading="loading" icon="fa-boxes-stacked" icon-color="warning" :sublabel="(data.total_productos || 0) + ' productos'" />
-      <KpiCard label="Stock Crítico" :value="data.stock_bajo || 0" :loading="loading" icon="fa-triangle-exclamation" icon-color="danger" sublabel="bajo mínimo" />
-      <KpiCard label="Tendencia" :value="data.tendencia || 0" suffix="%" :trend="data.tendencia || 0" trend-label="vs semana anterior" :loading="loading" icon="fa-arrow-trend-up" icon-color="success" />
-      <KpiCard
-        v-if="data.recargas_hoy && data.recargas_hoy.recargas"
-        label="Recargas Hoy"
-        :value="data.recargas_hoy.monto_cargado || 0"
-        prefix="$"
-        :loading="loading"
-        icon="fa-mobile-screen-button"
-        icon-color="brand"
-        :sublabel="(data.recargas_hoy.recargas || 0) + ' recargas · +$' + (data.recargas_hoy.ganancia || 0)"
+    <BaseCard v-if="errorCarga && !data && !loading" padding="lg" role="alert">
+      <EmptyState
+        icon="fa-triangle-exclamation"
+        title="No se pudieron traer los números"
+        text="Revisá la conexión con el servidor."
+        action-text="Reintentar"
+        @action="load"
       />
+    </BaseCard>
+
+    <!-- Hoy y lo que hay que atender -->
+    <div v-else class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+      <section class="tarjeta lg:col-span-3" aria-labelledby="t-hoy">
+        <div v-if="!data" class="space-y-4">
+          <BaseSkeleton class="h-4 w-28" />
+          <BaseSkeleton class="h-12 w-60" />
+          <BaseSkeleton class="h-2 w-full" />
+          <BaseSkeleton v-for="n in 3" :key="n" class="h-9 w-full" />
+        </div>
+        <div v-else class="datos-listos">
+          <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+            <div>
+              <h2 id="t-hoy" class="text-sm text-slate-500 dark:text-slate-400">Vendido hoy</h2>
+              <p class="mt-1 text-4xl sm:text-5xl font-bold text-slate-900 dark:text-white leading-none">
+                <AnimatedNumber :value="data.ventas_hoy" prefix="$ " />
+              </p>
+            </div>
+            <dl class="flex gap-6 sm:gap-8">
+              <div>
+                <dt class="text-xs text-slate-500 dark:text-slate-400">Ventas</dt>
+                <dd class="mt-0.5 text-lg font-semibold"><AnimatedNumber :value="data.cant_ventas_hoy" /></dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500 dark:text-slate-400">Promedio</dt>
+                <dd class="mt-0.5 text-lg font-semibold"><AnimatedNumber :value="data.ticket_promedio" prefix="$ " /></dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500 dark:text-slate-400">Ganancia</dt>
+                <dd class="mt-0.5 text-lg font-semibold text-emerald-700 dark:text-emerald-400"><AnimatedNumber :value="data.margen_bruto_hoy" prefix="$ " /></dd>
+              </div>
+            </dl>
+          </div>
+
+          <div v-if="ayer" class="mt-5">
+            <div class="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
+              <div class="barra-x h-full rounded-full" :class="pctDeAyer >= 100 ? 'bg-emerald-500' : 'bg-brand-500'" :style="{ width: `${Math.min(pctDeAyer, 100)}%` }"></div>
+            </div>
+            <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {{ pctDeAyer >= 100 ? 'Ya superaste lo de ayer en todo el día' : `${pctDeAyer}% de lo vendido ayer en todo el día` }} ({{ fc(ayer) }})
+            </p>
+          </div>
+
+          <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <p v-if="!mediosHoy.length" class="text-sm text-slate-500 dark:text-slate-400">
+              Todavía no hay ventas cobradas hoy.
+            </p>
+            <template v-else>
+              <button
+                v-for="m in mediosHoy"
+                :key="m.medio"
+                type="button"
+                class="fila-link"
+                :aria-label="`Ver ventas de hoy con ${etiquetaMedio(m.medio)}, ${fc(m.total)}`"
+                @click="verVentasDeHoy(m.medio)"
+              >
+                <span class="w-32 sm:w-40 shrink-0 truncate text-sm text-slate-700 dark:text-slate-200">{{ etiquetaMedio(m.medio) }}</span>
+                <span class="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden hidden sm:block">
+                  <span class="barra-x block h-full rounded-full bg-brand-500" :style="{ width: `${data.ventas_hoy ? (m.total / data.ventas_hoy) * 100 : 0}%` }"></span>
+                </span>
+                <span class="ml-auto shrink-0 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{{ fc(m.total) }}</span>
+                <i class="fa-solid fa-chevron-right text-[10px] text-slate-400" aria-hidden="true"></i>
+              </button>
+            </template>
+            <p v-if="data.recargas_hoy?.recargas" class="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              Incluye {{ plural(data.recargas_hoy.recargas, 'recarga') }} por {{ fc(data.recargas_hoy.monto_cargado) }}, con {{ fc(data.recargas_hoy.ganancia) }} de ganancia.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="tarjeta lg:col-span-2" aria-labelledby="t-atender">
+        <h2 id="t-atender" class="titulo">Para atender</h2>
+        <div v-if="!data" class="mt-4 space-y-3">
+          <BaseSkeleton v-for="n in 3" :key="n" class="h-12 w-full" />
+        </div>
+        <TransitionGroup v-else-if="pendientes.length" name="fila" tag="ul" class="relative mt-2 -mx-2">
+          <li v-for="p in pendientes" :key="p.id">
+            <button type="button" class="fila-link !py-3" @click="atender(p)">
+              <span
+                class="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center"
+                :class="p.grave ? 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'"
+              ><i class="fa-solid" :class="p.icono" aria-hidden="true"></i></span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-semibold text-slate-800 dark:text-slate-100">{{ p.titulo }}</span>
+                <span class="block text-xs text-slate-500 dark:text-slate-400">{{ p.texto }}</span>
+              </span>
+              <i class="fa-solid fa-chevron-right text-[10px] text-slate-400" aria-hidden="true"></i>
+            </button>
+          </li>
+        </TransitionGroup>
+        <EmptyState v-else icon="fa-circle-check" title="Nada pendiente" text="No hay vencimientos ni faltantes de stock." compact />
+      </section>
     </div>
+
+    <Transition name="ventana">
+    <div v-if="!simple && !(errorCarga && !data)" class="space-y-6">
+    <!-- El mes -->
+    <section class="tarjeta" aria-label="Este mes">
+      <div v-if="!data" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-6">
+        <BaseSkeleton v-for="n in 5" :key="n" class="h-14" />
+      </div>
+      <dl v-else class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-x-6 gap-y-5">
+        <div v-for="c in cifrasMes" :key="c.etiqueta" class="min-w-0">
+          <dt class="text-xs text-slate-500 dark:text-slate-400">{{ c.etiqueta }}</dt>
+          <dd class="mt-1 text-lg sm:text-xl whitespace-nowrap font-bold text-slate-900 dark:text-white"><AnimatedNumber :value="c.valor || 0" prefix="$ " /></dd>
+          <dd class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <span
+              v-if="c.pct != null"
+              class="font-semibold"
+              :class="c.pct >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'"
+              :title="`Comparado con los ${diasDelMes} días anteriores`"
+            >{{ c.pct >= 0 ? '+' : '−' }}{{ num(Math.abs(c.pct)) }}%</span>
+            {{ c.nota }}
+          </dd>
+        </div>
+      </dl>
+      <p v-if="data && cifrasMes.some(c => c.pct != null)" class="mt-4 text-xs text-slate-500 dark:text-slate-400">
+        Los porcentajes comparan con los {{ diasDelMes }} días anteriores al mes.
+      </p>
+    </section>
 
     <!-- Charts -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <BaseCard padding="lg">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <h3 class="font-bold text-slate-900 dark:text-white text-sm">Ventas</h3>
+          <h2 class="titulo">Ventas</h2>
           <div class="flex items-center gap-2">
             <BaseBadge variant="brand" size="xs">{{ fc(tendData?.total || 0) }} total</BaseBadge>
             <select
-              v-model="tendPeriodo"
-              class="text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-1.5 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 max-w-[150px]"
-              @change="loadTendencia"
+              :value="tendPeriodo"
+              aria-label="Período de ventas"
+              class="selector"
+              @change="cambiar({ ventas: $event.target.value })"
             >
               <option v-for="r in RANGOS" :key="r.value" :value="r.value">{{ r.label }}</option>
             </select>
@@ -498,18 +570,20 @@ function buildLoteAlerts() {
         <!-- Las fechas del rango: al 1º del mes "Semana" arranca el lunes
              anterior y puede dar más que "Mes". Mostrarlas evita que el número
              parezca un error de cálculo. -->
-        <p v-if="tendData?.desde" class="text-[10px] text-slate-400 dark:text-slate-500 -mt-3 mb-3">
+        <p v-if="tendData?.desde" class="text-xs text-slate-500 dark:text-slate-400 -mt-3 mb-3">
           {{ tendData.desde }} &ndash; {{ tendData.hasta }}
         </p>
-        <div v-if="tendLoading" class="h-40 flex items-end gap-3">
+        <div v-if="tendLoading && !tendData" class="h-40 flex items-end gap-3">
           <BaseSkeleton v-for="n in 7" :key="n" class="flex-1 rounded-t-lg" :style="{ height: skeletonHeight(n, 60) }" />
         </div>
         <EmptyState
           v-else-if="!tendLabels.length"
-          icon="fa-chart-line"
-          title="Sin datos de ventas"
-          text="No se pudo obtener la serie para este período."
+          icon="fa-triangle-exclamation"
+          title="No se pudo cargar"
+          text="El resto de la pantalla está al día."
+          action-text="Reintentar"
           compact
+          @action="loadTendencia"
         />
         <EmptyState
           v-else-if="tendSinDatos"
@@ -518,24 +592,21 @@ function buildLoteAlerts() {
         :text="`No hay ventas confirmadas para ${rangoActual('venta').label.toLowerCase()}. Probá con un rango más amplio.`"
           compact
         />
-        <div v-else class="h-40 flex items-stretch gap-3">
+        <div v-else class="h-40 flex items-stretch gap-3 max-sm:!gap-1 transition-opacity" :class="{ 'opacity-60': tendLoading }">
           <div
             v-for="(v, i) in tendVals"
             :key="i"
             class="flex-1 flex flex-col items-center gap-1 group min-w-0 h-full"
           >
             <span
-              class="text-[9px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums truncate w-full text-center leading-none"
+              class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums truncate w-full text-center leading-none"
               :title="fc(v)"
-            >{{ fcCorto(v) }}</span>
+            >{{ fcCorto(v).replace('$ ', '') }}</span>
             <div class="w-full flex-1 min-h-0 bg-slate-100 dark:bg-slate-800 rounded-t-lg relative overflow-hidden">
               <div
                 class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-brand-600 to-brand-400 rounded-t-lg transition-all duration-500 ease-out-expo group-hover:from-brand-500 group-hover:to-brand-300"
                 :style="{ height: `${(v / maxBar) * 100}%` }"
               ></div>
-              <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap bg-white dark:bg-slate-800 px-2 py-1 rounded-md shadow-sm border border-slate-100 dark:border-slate-700 pointer-events-none">
-                {{ fc(v) }}
-              </div>
             </div>
             <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate w-full text-center">{{ tendLabels[i] }}</span>
           </div>
@@ -544,24 +615,34 @@ function buildLoteAlerts() {
 
     <BaseCard padding="lg">
       <div class="flex items-center justify-between mb-5">
-        <h3 class="font-bold text-slate-900 dark:text-white text-sm">Picos por Hora</h3>
+        <h2 class="titulo">A qué hora se vende</h2>
         <BaseBadge variant="success" size="xs">{{ horasConVenta.length || 0 }} hs</BaseBadge>
       </div>
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <span class="text-[10px] text-slate-400 dark:text-slate-500">
+        <span class="text-xs text-slate-500 dark:text-slate-400">
           Horario local<template v-if="horaData?.desde"> &middot; {{ horaData.desde }} &ndash; {{ horaData.hasta }}</template>
         </span>
         <select
           :value="horaPeriodo"
-          class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 focus:ring-brand-500"
-          @change="horaPeriodo = $event.target.value; loadHoras()"
+          aria-label="Período de los horarios"
+          class="selector"
+          @change="cambiar({ horas: $event.target.value })"
         >
           <option v-for="r in RANGOS_HORA" :key="r.value" :value="r.value">{{ r.label }}</option>
         </select>
       </div>
-      <div v-if="loading || horaLoading" class="h-40 flex items-end gap-1">
+      <div v-if="horaLoading && !horaData" class="h-40 flex items-end gap-1">
         <BaseSkeleton v-for="n in 12" :key="n" class="flex-1 rounded-t-sm" :style="{ height: skeletonHeight(n, 50) }" />
       </div>
+      <EmptyState
+        v-else-if="!horaData"
+        icon="fa-triangle-exclamation"
+        title="No se pudo cargar"
+        text="El resto de la pantalla está al día."
+        action-text="Reintentar"
+        compact
+        @action="loadHoras"
+      />
       <EmptyState
         v-else-if="!horasConVenta.length"
         icon="fa-clock"
@@ -569,26 +650,23 @@ function buildLoteAlerts() {
         :text="`No hay ventas registradas para ${rangoActual('hora').label.toLowerCase()}. Probá con un rango más amplio.`"
         compact
       />
-      <div v-else class="h-40 flex items-stretch gap-1">
+      <div v-else class="h-40 flex items-stretch gap-1 transition-opacity" :class="{ 'opacity-60': horaLoading }">
         <div
           v-for="h in horasConVenta"
           :key="h.label"
           class="flex-1 flex flex-col items-center gap-1 group min-w-0 h-full"
         >
           <span
-            class="text-[9px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums truncate w-full text-center leading-none"
+            class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums truncate w-full text-center leading-none"
             :title="fc(h.valor)"
-          >{{ fcCorto(h.valor) }}</span>
+          >{{ fcCorto(h.valor).replace('$ ', '') }}</span>
           <div class="w-full flex-1 min-h-0 bg-slate-100 dark:bg-slate-800 rounded-t-sm relative overflow-hidden">
             <div
               class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-emerald-500 to-emerald-300 rounded-t-sm transition-all duration-500 ease-out-expo group-hover:from-emerald-400 group-hover:to-emerald-200"
               :style="{ height: `${(h.valor / maxHour) * 100}%` }"
             ></div>
-              <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap bg-white dark:bg-slate-800 px-2 py-1 rounded-md shadow-sm border border-slate-100 dark:border-slate-700 pointer-events-none">
-                {{ fc(h.valor) }}
-              </div>
             </div>
-            <span class="text-[9px] font-medium text-slate-500 dark:text-slate-400">{{ h.label.replace(':00', '') }}</span>
+            <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400">{{ h.label.replace(':00', '') }}</span>
           </div>
         </div>
       </BaseCard>
@@ -597,10 +675,9 @@ function buildLoteAlerts() {
     <!-- Ventas por categoría -->
     <BaseCard padding="lg">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-        <h3 class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-          <i class="fa-solid fa-layer-group text-brand-500"></i>
-          Ventas por Categoría
-        </h3>
+        <h2 class="titulo flex items-center gap-2">
+          Ventas por categoría
+        </h2>
         <div class="flex items-center gap-2 flex-wrap">
           <div class="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
             <button
@@ -611,27 +688,38 @@ function buildLoteAlerts() {
               :class="catPeriodo === p.value
                 ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
-              @click="setCatPeriodo(p.value)"
+              :aria-pressed="catPeriodo === p.value"
+              @click="cambiar({ categorias: p.value })"
             >
               {{ p.label }}
             </button>
           </div>
           <select
             :value="catMetrica"
-            class="text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2.5 py-1.5 focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
-            @change="setCatMetrica($event.target.value)"
+            aria-label="Medida"
+            class="selector"
+            @change="cambiar({ medida: $event.target.value })"
           >
             <option v-for="m in METRICAS" :key="m.value" :value="m.value">{{ m.label }}</option>
           </select>
         </div>
       </div>
-      <p v-if="catData?.desde" class="text-[10px] text-slate-400 dark:text-slate-500 -mt-3 mb-3">
+      <p v-if="catData?.desde" class="text-xs text-slate-500 dark:text-slate-400 -mt-3 mb-3">
         {{ catData.desde }} &ndash; {{ catData.hasta }}
       </p>
 
-      <div v-if="catLoading" class="space-y-3">
+      <div v-if="catLoading && !catData" class="space-y-3">
         <BaseSkeleton v-for="n in 5" :key="n" class="h-8 rounded-lg" />
       </div>
+      <EmptyState
+        v-else-if="!catData"
+        icon="fa-triangle-exclamation"
+        title="No se pudo cargar"
+        text="El resto de la pantalla está al día."
+        action-text="Reintentar"
+        compact
+        @action="loadCategorias"
+      />
       <EmptyState
         v-else-if="!catFilas.length"
         icon="fa-layer-group"
@@ -649,13 +737,14 @@ function buildLoteAlerts() {
             type="button"
             class="w-full text-left px-3 py-2.5"
             :class="r.clave === 'otras' ? 'cursor-default' : 'cursor-pointer'"
+            :aria-expanded="r.clave === 'otras' ? undefined : catAbierta(r.clave)"
             @click="toggleCategoria(r)"
           >
             <div class="flex items-center justify-between gap-3 mb-1.5">
               <span class="text-xs font-medium text-slate-700 dark:text-slate-200 truncate flex items-center gap-1.5">
                 <i
                   v-if="r.clave !== 'otras'"
-                  class="fa-solid text-[9px] text-slate-400 dark:text-slate-500 transition-transform"
+                  class="fa-solid fa-chevron-right text-[9px] text-slate-400 dark:text-slate-500 transition-transform"
                   :class="catAbierta(r.clave) ? 'rotate-90' : ''"
                 ></i>
                 <i v-else class="fa-solid fa-ellipsis text-[9px] text-slate-400 dark:text-slate-500"></i>
@@ -666,7 +755,7 @@ function buildLoteAlerts() {
                   :title="`${r.items_sin_costo} producto(s) sin costo cargado: la ganancia de esta categoría no es exacta`"
                 ></i>
               </span>
-              <span class="text-xs font-mono-data font-semibold text-slate-800 dark:text-slate-100 shrink-0">
+              <span class="text-xs font-semibold text-slate-800 dark:text-slate-100 shrink-0">
                 {{ fmtMetrica(r) }}
               </span>
             </div>
@@ -693,7 +782,7 @@ function buildLoteAlerts() {
                 <p v-if="catAbiertas[r.clave] === 'error'" class="text-[11px] text-red-500 py-2">
                   No se pudieron cargar los productos.
                 </p>
-                <p v-else-if="!(catProductos[r.clave] || []).length" class="text-[11px] text-slate-400 dark:text-slate-500 py-2">
+                <p v-else-if="!(catProductos[r.clave] || []).length" class="text-xs text-slate-500 dark:text-slate-400 py-2">
                   Sin productos para mostrar.
                 </p>
                 <button
@@ -707,7 +796,7 @@ function buildLoteAlerts() {
                     <span class="block text-xs font-medium text-slate-700 dark:text-slate-200 truncate">
                       {{ p.nombre }}
                     </span>
-                    <span class="block text-[10px] text-slate-400 dark:text-slate-500 truncate">
+                    <span class="block text-xs text-slate-500 dark:text-slate-400 truncate">
                       {{ p.categoria }}
                       <i
                         v-if="p.items_sin_costo > 0"
@@ -716,10 +805,10 @@ function buildLoteAlerts() {
                       ></i>
                     </span>
                   </span>
-                  <span class="text-[10px] font-mono-data text-slate-500 dark:text-slate-400 shrink-0">
+                  <span class="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
                     {{ p.cantidad }} u
                   </span>
-                  <span class="text-xs font-mono-data font-semibold text-slate-800 dark:text-slate-100 shrink-0 w-20 text-right">
+                  <span class="text-xs font-semibold text-slate-800 dark:text-slate-100 shrink-0 w-20 text-right">
                     {{ fmtMetrica(p) }}
                   </span>
                   <i class="fa-solid fa-pen text-[9px] text-slate-300 dark:text-slate-600 group-hover:text-brand-500 transition-colors shrink-0"></i>
@@ -728,7 +817,7 @@ function buildLoteAlerts() {
             </div>
           </div>
         </div>
-        <p v-if="catData?.categorias?.some((r) => r.clave === 'otras')" class="text-[10px] text-slate-400 dark:text-slate-500 pt-1 px-3">
+        <p v-if="catData?.categorias?.some((r) => r.clave === 'otras')" class="text-xs text-slate-500 dark:text-slate-400 pt-1 px-3">
           {{ catData.cantidad_categorias }} categorías con ventas; las últimas están agrupadas en "Otras".
         </p>
       </div>
@@ -738,24 +827,23 @@ function buildLoteAlerts() {
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <BaseCard padding="lg">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-            <i class="fa-solid fa-trophy text-amber-500"></i>
-            Top Productos del Mes
-          </h3>
+          <h2 class="titulo flex items-center gap-2">
+            Más vendidos del mes
+          </h2>
         </div>
-        <div v-if="loading" class="space-y-3">
+        <div v-if="!data" class="space-y-3">
           <BaseSkeleton v-for="n in 3" :key="n" class="h-10 rounded-lg" />
         </div>
-        <div v-else-if="(data.top_productos_mes || []).length" class="space-y-2">
+        <div v-else-if="(data?.top_productos_mes || []).length" class="space-y-2">
           <div
-            v-for="(p, idx) in (data.top_productos_mes || [])"
+            v-for="(p, idx) in (data?.top_productos_mes || [])"
             :key="p.id"
             class="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl text-sm transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <span class="w-6 h-6 flex items-center justify-center rounded-lg bg-white dark:bg-slate-700 text-xs font-bold text-slate-500 dark:text-slate-300 shadow-sm">{{ idx + 1 }}</span>
             <span class="flex-1 font-medium text-slate-800 dark:text-slate-100 truncate">{{ p.nombre }}</span>
             <span class="text-xs text-slate-500 dark:text-slate-400">{{ p.cantidad_vendida }} u</span>
-            <span class="font-mono-data font-semibold text-emerald-600 dark:text-emerald-400">{{ fc(p.total_vendido) }}</span>
+            <span class="font-semibold text-emerald-600 dark:text-emerald-400">{{ fc(p.total_vendido) }}</span>
           </div>
         </div>
         <EmptyState v-else icon="fa-cart-arrow-down" title="Sin ventas este mes" text="Aún no hay productos destacados." compact />
@@ -763,28 +851,27 @@ function buildLoteAlerts() {
 
       <BaseCard padding="lg">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-            <i class="fa-solid fa-triangle-exclamation text-red-500"></i>
-            Alertas de Stock
-          </h3>
+          <h2 class="titulo flex items-center gap-2">
+            Falta de stock
+          </h2>
         </div>
-        <div v-if="loading" class="space-y-3">
+        <div v-if="!data" class="space-y-3">
           <BaseSkeleton v-for="n in 3" :key="n" class="h-10 rounded-lg" />
         </div>
-        <div v-else-if="(data.stock_critico || []).length || (data.sin_stock || []).length" class="space-y-4">
-          <div v-if="(data.stock_critico || []).length">
-            <p class="text-[10px] font-bold text-red-500 uppercase tracking-wider mb-2">Críticos (bajo mínimo)</p>
-            <div v-for="p in data.stock_critico" :key="'c'+p.id" class="flex justify-between text-sm p-3 bg-red-50 dark:bg-red-900/20 rounded-xl mb-2">
+        <div v-else-if="(data?.stock_critico || []).length || (data?.sin_stock || []).length" class="space-y-4">
+          <div v-if="(data?.stock_critico || []).length">
+            <p class="text-xs font-semibold text-red-500 mb-2">Críticos (bajo mínimo)</p>
+            <button v-for="p in data?.stock_critico" :key="'c'+p.id" type="button" class="w-full text-left gap-3 hover:brightness-95 dark:hover:brightness-125 transition flex justify-between text-sm p-3 bg-red-50 dark:bg-red-900/20 rounded-xl mb-2" @click="irAProducto(p)">
               <span class="font-medium truncate flex-1 text-slate-800 dark:text-slate-100">{{ p.nombre }}</span>
-              <span class="font-mono-data font-semibold text-red-600 dark:text-red-300">{{ p.stock_actual }} / {{ p.stock_minimo }}</span>
-            </div>
+              <span class="font-semibold text-red-600 dark:text-red-300">{{ p.stock_actual }} / {{ p.stock_minimo }}</span>
+            </button>
           </div>
-          <div v-if="(data.sin_stock || []).length">
-            <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Sin stock</p>
-            <div v-for="p in data.sin_stock" :key="'s'+p.id" class="flex justify-between text-sm p-3 bg-slate-100 dark:bg-slate-800 rounded-xl mb-2">
+          <div v-if="(data?.sin_stock || []).length">
+            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">Sin stock</p>
+            <button v-for="p in data?.sin_stock" :key="'s'+p.id" type="button" class="w-full text-left gap-3 hover:brightness-95 dark:hover:brightness-125 transition flex justify-between text-sm p-3 bg-slate-100 dark:bg-slate-800 rounded-xl mb-2" @click="irAProducto(p)">
               <span class="font-medium truncate flex-1 text-slate-800 dark:text-slate-100">{{ p.nombre }}</span>
-              <span class="font-mono-data text-slate-500 dark:text-slate-400">{{ p.codigo_barras }}</span>
-            </div>
+              <span class="text-slate-500 dark:text-slate-400">{{ p.codigo_barras }}</span>
+            </button>
           </div>
         </div>
         <EmptyState v-else icon="fa-check-circle" title="Todo en orden" text="No hay alertas de stock activas." compact />
@@ -792,15 +879,14 @@ function buildLoteAlerts() {
     </div>
 
     <!-- Qué comprar: stock real cruzado con el ritmo de venta -->
-    <BaseCard padding="lg" class="mt-6">
+    <BaseCard padding="lg">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-        <h3 class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-          <i class="fa-solid fa-gauge-high text-brand-500"></i>
+        <h2 class="titulo flex items-center gap-2">
           Se agota pronto
           <span v-if="velData?.total_criticos" class="text-[10px] font-bold text-red-500 bg-red-50 dark:bg-red-900/30 px-1.5 py-0.5 rounded-full">
             {{ velData.total_criticos }}
           </span>
-        </h3>
+        </h2>
         <div class="flex items-center gap-2">
           <label class="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
             <input v-model="velTodos" type="checkbox" class="rounded border-slate-300" @change="loadVelocidad" />
@@ -808,8 +894,9 @@ function buildLoteAlerts() {
           </label>
           <select
             :value="velDias"
-            class="text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-1.5"
-            @change="velDias = +$event.target.value; loadVelocidad()"
+            aria-label="Ritmo de venta"
+            class="selector"
+            @change="cambiar({ ritmo: $event.target.value })"
           >
             <option :value="7">Ritmo 7 días</option>
             <option :value="30">Ritmo 30 días</option>
@@ -818,7 +905,7 @@ function buildLoteAlerts() {
         </div>
       </div>
 
-      <div v-if="velLoading" class="space-y-2">
+      <div v-if="velLoading && !velData" class="space-y-2">
         <BaseSkeleton v-for="n in 4" :key="n" class="h-11 rounded-lg" />
       </div>
       <template v-else-if="velData?.productos?.length">
@@ -839,20 +926,29 @@ function buildLoteAlerts() {
               </p>
             </div>
             <span
-              class="text-xs font-bold font-mono-data shrink-0"
+              class="text-xs font-bold shrink-0"
               :class="p.urgente ? 'text-red-600 dark:text-red-300' : 'text-amber-600 dark:text-amber-300'"
             >
               {{ diasLegibles(p.dias_stock) }}
             </span>
-            <BaseButton size="xs" variant="ghost" @click="irAProducto(p)">
+            <BaseButton size="xs" variant="ghost" :aria-label="`Editar ${p.nombre}`" @click="irAProducto(p)">
               <i class="fa-solid fa-pen"></i>
             </BaseButton>
           </div>
         </div>
-        <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-3">
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-3">
           Calculado con las ventas de los últimos {{ velData.dias }} días.
         </p>
       </template>
+      <EmptyState
+        v-else-if="!velData"
+        icon="fa-triangle-exclamation"
+        title="No se pudo cargar"
+        text="El resto de la pantalla está al día."
+        action-text="Reintentar"
+        compact
+        @action="loadVelocidad"
+      />
       <EmptyState
         v-else
         icon="fa-check-circle"
@@ -865,16 +961,17 @@ function buildLoteAlerts() {
     </BaseCard>
 
     <!-- Calidad de datos: lo que hace que los números de arriba mientan -->
-    <BaseCard padding="lg" class="mt-6">
+    <div ref="seccionDatos" class="scroll-mt-20">
+    <BaseCard padding="lg">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-        <h3 class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-          <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
+        <h2 class="titulo flex items-center gap-2">
           Datos a corregir
-        </h3>
+        </h2>
         <select
           :value="sucioPeriodo"
-          class="text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-1.5"
-          @change="setSucioPeriodo($event.target.value)"
+          aria-label="Período de los datos a corregir"
+          class="selector"
+          @change="cambiar({ datos: $event.target.value })"
         >
           <option value="hoy">Hoy</option>
           <option value="semana">Semana</option>
@@ -883,7 +980,7 @@ function buildLoteAlerts() {
         </select>
       </div>
 
-      <div v-if="sucioLoading" class="space-y-2">
+      <div v-if="sucioLoading && !sucioData" class="space-y-2">
         <BaseSkeleton v-for="n in 3" :key="n" class="h-10 rounded-lg" />
       </div>
       <template v-else-if="sucioData?.cantidad">
@@ -893,7 +990,7 @@ function buildLoteAlerts() {
             <strong>{{ sucioData.cantidad }}</strong> producto{{ sucioData.cantidad === 1 ? '' : 's' }}
             con datos incompletos representa{{ sucioData.cantidad === 1 ? '' : 'n' }}
             <strong>{{ fc(sucioData.importe_afectado) }}</strong>
-            ({{ sucioData.pct_afectado }}% de lo vendido en el período).
+            ({{ num(sucioData.pct_afectado) }}% de lo vendido en el período).
           </p>
         </div>
 
@@ -907,7 +1004,7 @@ function buildLoteAlerts() {
 
         <div v-if="suciosAbiertos" class="space-y-3">
           <div v-if="sucioData.sin_costo.length">
-            <p class="text-[10px] font-bold text-red-500 uppercase tracking-wider mb-1.5">
+            <p class="text-xs font-semibold text-red-500 mb-1.5">
               Sin costo cargado (margen inflado)
             </p>
             <div
@@ -916,12 +1013,12 @@ function buildLoteAlerts() {
               class="flex items-center justify-between gap-2 text-sm p-2.5 bg-red-50 dark:bg-red-900/20 rounded-lg mb-1.5"
             >
               <span class="font-medium truncate flex-1 text-slate-800 dark:text-slate-100">{{ p.nombre }}</span>
-              <span class="font-mono-data text-xs text-red-600 dark:text-red-300 shrink-0">{{ fc(p.importe) }}</span>
-              <BaseButton size="xs" variant="ghost" @click="irAProducto(p)"><i class="fa-solid fa-pen"></i></BaseButton>
+              <span class="text-xs text-red-600 dark:text-red-300 shrink-0">{{ fc(p.importe) }}</span>
+              <BaseButton size="xs" variant="ghost" :aria-label="`Editar ${p.nombre}`" @click="irAProducto(p)"><i class="fa-solid fa-pen"></i></BaseButton>
             </div>
           </div>
           <div v-if="sucioData.sin_categoria.length">
-            <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
+            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
               Sin categoría (no aparece en el gráfico)
             </p>
             <div
@@ -930,12 +1027,21 @@ function buildLoteAlerts() {
               class="flex items-center justify-between gap-2 text-sm p-2.5 bg-slate-100 dark:bg-slate-800 rounded-lg mb-1.5"
             >
               <span class="font-medium truncate flex-1 text-slate-800 dark:text-slate-100">{{ p.nombre }}</span>
-              <span class="font-mono-data text-xs text-slate-500 dark:text-slate-400 shrink-0">{{ fc(p.importe) }}</span>
-              <BaseButton size="xs" variant="ghost" @click="irAProducto(p)"><i class="fa-solid fa-pen"></i></BaseButton>
+              <span class="text-xs text-slate-500 dark:text-slate-400 shrink-0">{{ fc(p.importe) }}</span>
+              <BaseButton size="xs" variant="ghost" :aria-label="`Editar ${p.nombre}`" @click="irAProducto(p)"><i class="fa-solid fa-pen"></i></BaseButton>
             </div>
           </div>
         </div>
       </template>
+      <EmptyState
+        v-else-if="!sucioData"
+        icon="fa-triangle-exclamation"
+        title="No se pudo cargar"
+        text="El resto de la pantalla está al día."
+        action-text="Reintentar"
+        compact
+        @action="loadSucios"
+      />
       <EmptyState
         v-else
         icon="fa-check-circle"
@@ -944,5 +1050,16 @@ function buildLoteAlerts() {
         compact
       />
     </BaseCard>
+    </div>
+    </div>
+    </Transition>
   </div>
 </template>
+
+<style scoped>
+.tarjeta { @apply bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-700/70 p-5 sm:p-6; }
+.titulo { @apply text-base font-semibold text-slate-900 dark:text-white; }
+.fila-link { @apply w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors; }
+.selector { @apply text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2.5 py-2 max-w-[170px]; }
+.barra-x { transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1); }
+</style>
