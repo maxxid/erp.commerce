@@ -85,7 +85,8 @@ watch(mostrarBorrados, async (encendido) => {
   loading.value = true
   try {
     const data = await api.get('/api/productos?solo_activos=false&page_size=100000')
-    borrados.value = Array.isArray(data?.data) ? data.data : []
+    // `solo_activos=false` trae todos, no sólo los borrados.
+    borrados.value = (Array.isArray(data) ? data : []).filter(p => !p.activo)
   } catch {
     borrados.value = []
     toast.error('No se pudieron cargar los productos borrados')
@@ -676,6 +677,8 @@ async function saveProduct() {
     // BaseSelect emite string (o '' al elegir "Sin sector"): normalizar a int|null.
     payload.sector_id = form.sector_id === '' ? null : form.sector_id
     payload.controla_stock = form.controla_stock !== false
+    // Un campo de fecha vacío manda '': el servidor espera null para quitarla.
+    payload.fecha_vencimiento = form.fecha_vencimiento || null
     if (form.tipo_venta === 'kilo') {
       payload.precio_por_kilo = form.precio_venta
       payload.precio_venta = null
@@ -723,20 +726,19 @@ function confirmDelete(product) {
 async function executeDelete() {
   if (!deleteTarget.value) return
 
+  const { id, nombre } = deleteTarget.value
   deleting.value = true
   try {
-    try {
-      await api.delete(`/api/productos/${deleteTarget.value.id}`)
-    } catch { /* local fallback */ }
-
-    products.value = products.value.filter(p => p.id !== deleteTarget.value.id)
+    await api.delete(`/api/productos/${id}`)
+    productosStore.productos = productosStore.productos.filter(p => p.id !== id)
     toast.success('Producto eliminado')
     productosStore.refreshProductos()
-  } catch {
-    toast.error('Error al eliminar')
+    deleteTarget.value = null
+  } catch (e) {
+    toast.error(`No se eliminó "${nombre}": ${e.message || 'error desconocido'}`)
+  } finally {
+    deleting.value = false
   }
-  deleteTarget.value = null
-  deleting.value = false
 }
 
 function openCreateOfertaModal(productoId = null) {
@@ -1374,6 +1376,7 @@ function formatFecha(fechaStr) {
             <i class="fa-solid fa-pen text-[10px]"></i>
           </button>
           <button
+            v-if="!mostrarBorrados"
             type="button"
             aria-label="Eliminar"
             class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 flex items-center justify-center transition"

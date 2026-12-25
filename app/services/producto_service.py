@@ -273,6 +273,10 @@ def actualizar_producto(db: Session, producto: Producto, data: dict) -> Producto
     if "sector_id" in data:
         producto.sector_id = data["sector_id"]
 
+    # Igual que el sector: un null explícito quita la fecha de vencimiento.
+    if "fecha_vencimiento" in data:
+        producto.fecha_vencimiento = data["fecha_vencimiento"]
+
     producto.stock_actual = _suma_lotes_activos(db, producto.id)
 
     db.commit()

@@ -310,9 +310,9 @@ async function confirmarAplicar() {
     const creadas = []
     for (const lote of partirEnLotes(cambios, 500)) {
       const resp = await api.post('/api/productos/aplicar-sugerencias', { cambios: lote })
-      aplicados += resp?.data?.aplicados || 0
-      errores.push(...(resp?.data?.errores || []))
-      creadas.push(...(resp?.data?.categorias_creadas || []))
+      aplicados += resp?.aplicados || 0
+      errores.push(...(resp?.errores || []))
+      creadas.push(...(resp?.categorias_creadas || []))
     }
     toast.success(`${aplicados} producto(s) recategorizado(s)`)
     if (errores.length) toast.warning(`${errores.length} producto(s) no se pudieron aplicar`)

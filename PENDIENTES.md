@@ -113,6 +113,13 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Cuatro errores de Productos y Recategorizar — 24/12/2026
+- **Borrados** mostraba siempre la lista vacía; ahora trae los productos borrados (y ahí no ofrece borrar de nuevo).
+- Borrar un producto decía "Producto eliminado" aunque el servidor lo rechazara; ahora muestra el motivo y deja la ventana abierta.
+- Se puede **quitar la fecha de vencimiento** de un producto (un null explícito la borra; no mandar el campo la conserva).
+- Recategorizar anunciaba siempre 0 cambios; ahora informa los reales, los fallidos y las categorías creadas.
+- **Falta:** un botón para recuperar un producto borrado.
+
 ### POS de Ventas 1 en el celular — 24/12/2026
 - Debajo de 768 px `/pos` muestra la misma barra inferior que POS 2 (`components/pos/BarraCarrito.vue`): cantidad, total, último producto y **Cobrar**. Antes había que bajar todo el catálogo para llegar al carrito.
 - El carrito y el cobro se abren desde abajo; Cobrar lleva directo al total y los medios de pago. Es la misma columna de siempre, no una copia.
