@@ -3,6 +3,7 @@ import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
+import { confirmar } from '@/composables/useConfirmar'
 import { useProductosStore } from '@/stores/productos'
 import api from '@/services/api'
 import { colorDeCategoria } from '@/services/categorias'
@@ -620,7 +621,12 @@ async function guardarDenominaciones() {
 }
 
 async function restaurarDefaultsDenominaciones() {
-  if (!confirm('¿Restaurar la lista original de billetes y monedas? Se reemplaza la lista actual y no se puede deshacer.')) return
+  if (!await confirmar({
+    titulo: '¿Restaurar la lista original de billetes y monedas?',
+    texto: 'Se reemplaza la lista actual y no se puede deshacer.',
+    aceptar: 'Restaurar lista',
+    peligro: true,
+  })) return
   guardandoDenoms.value = true
   try {
     await api.post('/api/denominaciones/restaurar-defaults')

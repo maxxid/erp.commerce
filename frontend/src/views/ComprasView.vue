@@ -30,6 +30,9 @@
           { key: 'acciones', label: 'Acciones', align: 'center' }
         ]"
         :rows="compras"
+        :loading="cargandoCompras"
+        :error="errorCompras"
+        @reintentar="fetchCompras"
         empty-title="Sin órdenes de compra"
         empty-text="No hay órdenes de compra registradas."
         empty-icon="fa-inbox"
@@ -860,6 +863,8 @@ const sectorQuickItem = ref(null)
 let _itemCounter = 0
 
 const compras = ref([])
+const cargandoCompras = ref(true)
+const errorCompras = ref('')
 
 const showModalCompra = ref(false)
 const showReceiveModal = ref(false)
@@ -1262,6 +1267,8 @@ onUnmounted(() => {
 })
 
 async function fetchCompras() {
+  cargandoCompras.value = true
+  errorCompras.value = ''
   try {
     const data = await api.get('/api/compras')
     if (data && data.length) {
@@ -1292,7 +1299,10 @@ async function fetchCompras() {
         }
       })
     }
-  } catch { /* fallback to mock */ }
+  } catch {
+    errorCompras.value = 'No se pudieron traer las órdenes de compra.'
+  }
+  cargandoCompras.value = false
 }
 
 async function fetchProveedores() {

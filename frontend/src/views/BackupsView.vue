@@ -45,6 +45,9 @@
         <BaseTable
           :columns="[{ key: 'name', label: 'Nombre' }, { key: 'size', label: 'Tamaño' }, { key: 'date', label: 'Fecha' }, { key: 'actions', label: 'Acciones' }]"
           :rows="localBackups"
+          :loading="cargando"
+          :error="errorCarga"
+          @reintentar="fetchAll"
           empty-title="No hay backups locales"
           empty-text="No se encontraron archivos de respaldo locales."
           empty-icon="fa-database"
@@ -92,6 +95,9 @@
         <BaseTable
           :columns="[{ key: 'name', label: 'Nombre' }, { key: 'size', label: 'Tamaño' }, { key: 'date', label: 'Fecha' }, { key: 'actions', label: 'Acciones' }]"
           :rows="r2Backups"
+          :loading="cargando"
+          :error="errorR2"
+          @reintentar="fetchAll"
           empty-title="No hay backups en la nube"
           empty-text="No se encontraron respaldos en R2 Cloud."
           empty-icon="fa-cloud"
@@ -191,6 +197,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import api, { getToken } from '@/services/api'
 import { useToastStore } from '@/stores/toasts'
+import { confirmar } from '@/composables/useConfirmar'
 import { formatDateTime } from '@/composables/useUtils'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -203,6 +210,9 @@ import KpiCard from '@/components/ui/KpiCard.vue'
 const toast = useToastStore()
 
 const localBackups = ref([])
+const cargando = ref(true)
+const errorCarga = ref('')
+const errorR2 = ref('')
 const r2Backups = ref([])
 
 const creatingBackup = ref(false)
@@ -269,6 +279,9 @@ function clearHighlight() {
 
 async function fetchAll() {
   let r2Ok = false
+  cargando.value = true
+  errorCarga.value = ''
+  errorR2.value = ''
   try {
     const [estado, locales] = await Promise.all([
       api.get('/api/backups/estado'),
@@ -284,6 +297,7 @@ async function fetchAll() {
   } catch (e) {
     if (e?.status === 401) authError.value = true
     else toast.error('Error al cargar backups')
+    errorCarga.value = 'No se pudo leer la lista de backups del equipo.'
   }
   try {
     if (r2Ok) {
@@ -293,8 +307,9 @@ async function fetchAll() {
       }
     }
   } catch {
-    // R2 no configurado o error de red — se ignora
+    errorR2.value = 'No se pudo leer la lista de backups de la nube.'
   }
+  cargando.value = false
   fetchCatalogoStatus()
 }
 
@@ -383,7 +398,13 @@ async function downloadFromR2(backup) {
 }
 
 async function deleteBackup(backup) {
-  if (!confirm(`¿Eliminar "${backup.name}" (${backup.size}) del equipo local? Esta acción no se puede deshacer.`)) return
+  if (!await confirmar({
+    titulo: '¿Eliminar este backup del equipo local?',
+    detalle: [{ etiqueta: backup.name, valor: backup.size }],
+    texto: 'No se puede deshacer.',
+    aceptar: 'Eliminar backup',
+    peligro: true,
+  })) return
   deletingFile.value[backup.name] = true
   try {
     const resp = await api.delete(`/api/backups/local/${encodeURIComponent(backup.name)}`)
@@ -396,7 +417,13 @@ async function deleteBackup(backup) {
 }
 
 async function deleteR2Backup(backup) {
-  if (!confirm(`¿Eliminar "${backup.name}" (${backup.size}) de la nube R2? Esta acción no se puede deshacer.`)) return
+  if (!await confirmar({
+    titulo: '¿Eliminar este backup de la nube R2?',
+    detalle: [{ etiqueta: backup.name, valor: backup.size }],
+    texto: 'No se puede deshacer.',
+    aceptar: 'Eliminar backup',
+    peligro: true,
+  })) return
   deletingR2File.value[backup.name] = true
   try {
     const resp = await api.delete(`/api/backups/r2/${encodeURIComponent(backup.name)}`)

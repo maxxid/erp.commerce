@@ -145,7 +145,7 @@ Una por ruta. Principales: `POSView`, `CajaView`, `ProductsView`, `VentasView`, 
 
 ### 3.4 Composables (`frontend/src/composables/`)
 
-`useUtils` (formatCurrency, formatDate...), `useSounds`, `useConfetti`, `useKeyboardShortcuts`, `useBarcodeScanner`, `useRefrescoPeriodico`, `useOfflineSync`, `useOfflineSales`, `useOfflineCaja`, `cajaCuentas`.
+`useUtils` (formatCurrency, formatDate...), `useConfirmar` (reemplaza a confirm()), `pilaModales`, `useSounds`, `useConfetti`, `useKeyboardShortcuts`, `useBarcodeScanner`, `useRefrescoPeriodico`, `useOfflineSync`, `useOfflineSales`, `useOfflineCaja`, `cajaCuentas`.
 
 ### 3.5 Services (`frontend/src/services/`)
 
@@ -153,7 +153,7 @@ Una por ruta. Principales: `POSView`, `CajaView`, `ProductsView`, `VentasView`, 
 
 ### 3.6 Componentes (`frontend/src/components/`)
 
-- `ui/`: BaseButton, BaseInput, BaseSelect, BaseModal, BaseTable, BaseCard, BaseBadge, BaseSkeleton, BaseToggle, EmptyState, KpiCard, AnimatedNumber, Kbd.
+- `ui/`: BaseButton, BaseInput, BaseSelect, BaseModal, BaseTable, BaseCard, BaseBadge, BaseSkeleton, BaseToggle, ConfirmDialog, EmptyState, KpiCard, AnimatedNumber, Kbd.
 - `layout/`: TheHeader, TheSidebar, TheFooter, TheBreadcrumbs, CommandPalette, HelpModal, KeyboardShortcutsModal, SidebarLink, SyncIndicator, OfflineIndicator, ToastContainer, NotificationBell, TicketModal, FacturaDetalleModal.
 - `caja/`: AperturaCajaModal, ArqueoMedios, ContadorBilletesModal, ContadorTransferenciasModal.
 - `pos/`: QuickCreateModal.

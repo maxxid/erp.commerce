@@ -85,9 +85,14 @@
           { key: 'alert', label: 'Alerta' }
         ]"
         :rows="filteredLogs"
+        :loading="syncing && !logs.length"
+        :error="logs.length ? '' : errorCarga"
+        :filtrado="logs.length > 0"
+        @reintentar="refreshLogs"
+        @limpiar-filtros="activeFilter = 'todo'; activeState = 'todo'"
         :row-class="rowBgClass"
         empty-title="Sin registros"
-        empty-text="No hay registros que coincidan con los filtros seleccionados."
+        empty-text="Todavía no hay movimientos para auditar."
         empty-icon="fa-inbox"
       >
         <template #timestamp="{ row }">
@@ -230,6 +235,7 @@ const toast = useToastStore()
 // Sin datos mock: si la API falla o no hay eventos, la tabla queda vacía. Antes
 // el fallback mostraba 20 movimientos de demo que no existían en la base.
 const logs = ref([])
+const errorCarga = ref('')
 
 const activeFilter = ref('todo')
 const autoRefresh = ref(false)
@@ -384,6 +390,7 @@ function rowBgClass(log) {
 
 async function refreshLogs() {
   syncing.value = true
+  errorCarga.value = ''
   try {
     const data = await api.get('/api/auditoria')
     if (Array.isArray(data)) {
@@ -416,7 +423,10 @@ async function refreshLogs() {
         subtotal_change: e.detalle?.subtotal_change || 0,
       }))
     }
-  } catch { /* sin red: se mantiene lo último que se pudo leer */ }
+  } catch {
+    // Con registros a la vista se mantiene lo último que se pudo leer.
+    errorCarga.value = 'No se pudo traer la auditoría.'
+  }
   lastRefresh.value = new Date().toLocaleTimeString()
   syncing.value = false
 }

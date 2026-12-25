@@ -1212,8 +1212,10 @@ function formatFecha(fechaStr) {
       :rows="tableRows"
       :loading="loading"
       :row-class="row => highlightedIds.has(row.id) ? 'bg-amber-100/40 dark:bg-amber-900/20' : ''"
-      empty-title="No se encontraron productos"
-      empty-text="Probá limpiar los filtros o ajustá la búsqueda."
+      empty-title="Sin productos"
+      empty-text="Todavía no hay productos cargados."
+      :filtrado="activeFilterCount > 0 || hasSearch"
+      @limpiar-filtros="clearAllFilters"
       empty-icon="fa-box-open"
     >
       <template #image="{ row }">

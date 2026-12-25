@@ -34,6 +34,9 @@
           { key: 'actions', label: 'Acciones', align: 'right' },
         ]"
         :rows="clients"
+        :loading="cargando"
+        :error="errorCarga"
+        @reintentar="cargarClientes"
         empty-title="Sin clientes"
         empty-text="No hay clientes registrados."
         empty-icon="fa-users-slash"
@@ -343,6 +346,8 @@ const syncing = ref(false)
 const saving = ref(false)
 
 const clients = ref([])
+const cargando = ref(true)
+const errorCarga = ref('')
 
 function apiToClient(item) {
   return {
@@ -418,21 +423,25 @@ function toggleTicket(id) {
   expandedTickets.value = next
 }
 
-onMounted(async () => {
+async function cargarClientes() {
+  cargando.value = true
+  errorCarga.value = ''
   try {
     const resp = await api.get('/api/clientes')
     const items = resp?.data || resp || []
     if (Array.isArray(items)) clients.value = items.map(apiToClient)
-  } catch { /* sin datos */ }
-})
+  } catch {
+    errorCarga.value = 'No se pudo traer la lista de clientes.'
+  }
+  cargando.value = false
+}
+
+onMounted(cargarClientes)
 
 async function syncClients() {
   syncing.value = true
-  try {
-    const resp = await api.get('/api/clientes')
-    const items = resp?.data || resp || []
-    if (Array.isArray(items)) clients.value = items.map(apiToClient)
-  } catch { /* sin datos */ }
+  await cargarClientes()
+  if (errorCarga.value) toast.error(errorCarga.value)
   syncing.value = false
 }
 

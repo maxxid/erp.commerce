@@ -21,7 +21,7 @@ Con "reducir movimiento" activado en el sistema, todo aparece sin animación.
 
 ## Etapas
 
-- [ ] **1. Piezas compartidas.** `BaseTable` (la usan 13 pantallas), `BaseModal`, un diálogo de confirmación propio y las transiciones comunes.
+- [x] **1. Piezas compartidas.** (24/12/2026) `BaseTable` (la usan 13 pantallas), `BaseModal`, un diálogo de confirmación propio y las transiciones comunes.
   - Tabla: filas animadas, error con "Reintentar", "sin resultados" distinto de "vacío", orden con teclado.
   - Ventana: animación de entrada del panel; revisar, porque por el código hoy solo aparecería el fondo.
   - Diálogo que reemplaza los 12 `confirm()` del navegador (Caja 4, POS 4, Backups 2, Ajustes 1, Etiquetas 1).

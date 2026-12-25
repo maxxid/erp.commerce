@@ -17,7 +17,7 @@
     </div>
 
     <BaseCard padding="none">
-      <BaseTable :columns="columns" :rows="users">
+      <BaseTable :columns="columns" :rows="users" :loading="cargando" :error="errorCarga" @reintentar="cargarUsuarios">
         <template #username="{ row }">
           <div class="flex items-center gap-3">
             <div class="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-500">
@@ -282,15 +282,9 @@ const columns = [
   { key: 'actions', label: 'Acciones' }
 ]
 
-const users = ref([
-   { id: 1, username: 'admin.sistema', nombre: 'Administrador Sistema', role: 'admin', permisos: [], active: true, lastAccess: '2026-06-20 18:45' },
-   { id: 2, username: 'maria.gomez', nombre: 'María Gómez', role: 'encargado', permisos: [], active: true, lastAccess: '2026-06-20 16:30' },
-   { id: 3, username: 'carlos.lopez', nombre: 'Carlos López', role: 'cajero', permisos: [], active: true, lastAccess: '2026-06-20 14:15' },
-   { id: 4, username: 'laura.diaz', nombre: 'Laura Díaz', role: 'cajero', permisos: [], active: true, lastAccess: '2026-06-20 12:00' },
-   { id: 5, username: 'pedro.sanchez', nombre: 'Pedro Sánchez', role: 'repositor', permisos: [], active: false, lastAccess: '2026-06-10 09:20' },
-   { id: 6, username: 'ana.ruiz', nombre: 'Ana Ruiz', role: 'encargado', permisos: [], active: true, lastAccess: '2026-06-19 20:30' },
-   { id: 7, username: 'jorge.fernandez', nombre: 'Jorge Fernández', role: 'repositor', permisos: [], active: true, lastAccess: '2026-06-20 08:00' },
-])
+const users = ref([])
+const cargando = ref(true)
+const errorCarga = ref('')
 
 const showModal = ref(false)
 const editingUser = ref(null)
@@ -440,11 +434,20 @@ async function toggleUser(user) {
   toggling.value[user.id] = false
 }
 
-onMounted(async () => {
-  cargarMatriz()
+async function cargarUsuarios() {
+  cargando.value = true
+  errorCarga.value = ''
   try {
     const data = await api.get('/api/usuarios', { solo_activos: false, page_size: 200 })
-    if (data && data.length) users.value = data.map(aFila)
-  } catch { /* fallback to mock */ }
+    users.value = (data || []).map(aFila)
+  } catch {
+    errorCarga.value = 'No se pudo traer la lista de usuarios.'
+  }
+  cargando.value = false
+}
+
+onMounted(() => {
+  cargarMatriz()
+  cargarUsuarios()
 })
 </script>

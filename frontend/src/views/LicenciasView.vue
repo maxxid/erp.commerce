@@ -20,6 +20,9 @@
       <BaseTable
         :columns="columnas"
         :rows="licenses"
+        :loading="cargando"
+        :error="errorCarga"
+        @reintentar="loadLicenses"
         :row-class="row => row.daysUntilExpiry <= 7 && row.active ? 'bg-rose-50/30 dark:bg-rose-900/20' : ''"
         empty-icon="fa-key"
         empty-title="Sin licencias"
@@ -165,14 +168,9 @@ import KpiCard from '@/components/ui/KpiCard.vue'
 
 const toast = useToastStore()
 
-const licenses = ref([
-  { id: 1, clave: 'LIC-A7B3-9F2C-4D8E', client: 'Supermercado La Esquina', machineId: 'MACH-1928-3F4A', expirationDate: '2026-12-31', daysUntilExpiry: 194, active: true },
-  { id: 2, clave: 'LIC-C2D9-1E5F-8A3B', client: 'Distribuidora Norte SRL', machineId: 'MACH-3847-9B2C', expirationDate: '2026-09-15', daysUntilExpiry: 87, active: true },
-  { id: 3, clave: 'LIC-E5F8-7B1D-3C9A', client: 'Carnicería Don Pedro', machineId: 'MACH-5561-7D3E', expirationDate: '2026-07-01', daysUntilExpiry: 11, active: true },
-  { id: 4, clave: 'LIC-9G2H-4I6J-1K8L', client: 'Almacén El Gaucho', machineId: 'MACH-7739-1F5B', expirationDate: '2026-06-25', daysUntilExpiry: 5, active: true },
-  { id: 5, clave: 'LIC-M3N5-8O7P-2Q9R', client: 'Kiosco 24hs Centro', machineId: 'MACH-1029-6A4D', expirationDate: '2026-04-15', daysUntilExpiry: -66, active: false },
-  { id: 6, clave: 'LIC-S6T8-1U2V-5W3X', client: 'Librería Papel y Tinta', machineId: 'MACH-8821-4C8F', expirationDate: '2027-03-10', daysUntilExpiry: 263, active: true },
-])
+const licenses = ref([])
+const cargando = ref(true)
+const errorCarga = ref('')
 
 const showGenerateModal = ref(false)
 const generating = ref(false)
@@ -282,9 +280,11 @@ function copyKey() {
 }
 
 async function loadLicenses() {
+  cargando.value = true
+  errorCarga.value = ''
   try {
     const data = await api.get('/api/licencia/historial')
-    if (data && data.length) {
+    if (Array.isArray(data)) {
       licenses.value = data.map(l => ({
         id: l.id,
         clave: l.clave,
@@ -296,7 +296,10 @@ async function loadLicenses() {
         active: !!l.activa,
       }))
     }
-  } catch { /* fallback to mock */ }
+  } catch {
+    errorCarga.value = 'No se pudo traer el historial de licencias.'
+  }
+  cargando.value = false
 }
 
 async function loadPlanes() {

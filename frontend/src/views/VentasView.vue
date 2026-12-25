@@ -27,6 +27,7 @@ const syncing = ref(false)
 const anullingId = ref(null)
 const confirmingId = ref(null)
 const loading = ref(true)
+const errorCarga = ref('')
 const anularTarget = ref(null)
 const confirmTarget = ref(null)
 // Corrección del medio de pago de una venta ya cobrada: qué venta se está
@@ -161,11 +162,14 @@ onMounted(async () => {
 
 async function fetchVentas() {
   loading.value = true
+  errorCarga.value = ''
   try {
     const data = await api.get('/api/ventas')
     if (data && data.length) sales.value = data
     await fetchFacturas()
-  } catch { /* fallback to mock */ }
+  } catch {
+    errorCarga.value = 'No se pudieron traer las ventas.'
+  }
   loading.value = false
 }
 
@@ -252,9 +256,8 @@ async function syncData() {
   syncing.value = true
   try {
     await fetchVentas()
-    toast.success('Datos sincronizados')
-  } catch {
-    toast.warning('Error al sincronizar')
+    if (errorCarga.value) toast.warning('Error al sincronizar')
+    else toast.success('Datos sincronizados')
   } finally {
     syncing.value = false
   }
@@ -465,6 +468,10 @@ async function executeConfirm() {
         :columns="tableColumns"
         :rows="tableRows"
         :loading="loading"
+        :error="sales.length ? '' : errorCarga"
+        :filtrado="sales.length > 0"
+        @reintentar="fetchVentas"
+        @limpiar-filtros="clearFilters"
         :expanded-rows="expandedRows"
         empty-title="Sin ventas"
         empty-text="No hay ventas para mostrar en este período."

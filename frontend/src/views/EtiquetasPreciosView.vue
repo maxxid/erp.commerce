@@ -1,7 +1,8 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useToastStore } from '@/stores/toasts'
-import { formatCurrency, formatDateShort, formatDateTime } from '@/composables/useUtils'
+import { confirmar } from '@/composables/useConfirmar'
+import { formatCurrency, formatCurrency as fc, formatDateShort, formatDateTime } from '@/composables/useUtils'
 import api from '@/services/api'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -716,11 +717,12 @@ async function imprimirPendientes(soloSeleccionados = false) {
   // etiqueta que se pega en góndola mentiría para esa variante: se avisa antes
   // de imprimir en vez de forzarlo en silencio.
   const conPreciosDistintos = elegidas.filter(f => f.precios_distintos)
-  if (conPreciosDistintos.length && !confirm(
-    `${conPreciosDistintos.length} grupo(s) tienen variantes con precios distintos:\n` +
-    conPreciosDistintos.map(f => `  - ${f.nombre}`).join('\n') +
-    '\n\nSe imprime el precio más común. ¿Continuar?'
-  )) return
+  if (conPreciosDistintos.length && !await confirmar({
+    titulo: conPreciosDistintos.length === 1 ? 'Un grupo tiene precios distintos' : `${conPreciosDistintos.length} grupos tienen precios distintos`,
+    detalle: conPreciosDistintos.map(f => ({ etiqueta: f.nombre })),
+    texto: 'La etiqueta del grupo lleva un solo precio: se imprime el más común entre sus variantes.',
+    aceptar: 'Imprimir igual',
+  })) return
 
   imprimiendoPendientes.value = true
   try {
@@ -828,7 +830,7 @@ onMounted(async () => {
             variant="primary"
             size="xs"
             :loading="imprimiendoPendientes"
-            @click="imprimirPendientes"
+            @click="imprimirPendientes(false)"
           >
             <i class="fa-solid fa-print"></i>
             Imprimir todo ({{ pendientes.totales.total }})

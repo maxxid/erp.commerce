@@ -62,6 +62,8 @@
         :columns="columns"
         :rows="suppliers"
         :loading="loading"
+        :error="errorCarga"
+        @reintentar="fetchProveedores"
       >
         <template #nombre="{ row }">
           <span class="font-medium text-slate-900 dark:text-slate-100">{{ row.nombre }}</span>
@@ -300,6 +302,7 @@ const syncing = ref(false)
 const saving = ref(false)
 const togglingId = ref(null)
 const loading = ref(true)
+const errorCarga = ref('')
 const descargandoId = ref(null)
 const descargandoGlobal = ref(false)
 
@@ -336,11 +339,12 @@ const ultimoAgregado = computed(() => {
 
 async function fetchProveedores() {
   loading.value = true
+  errorCarga.value = ''
   try {
     const data = await api.get('/api/proveedores?page_size=100000')
     suppliers.value = Array.isArray(data) ? data : []
   } catch (e) {
-    toast.error('No se pudieron cargar los proveedores')
+    errorCarga.value = 'No se pudo traer la lista de proveedores.'
     suppliers.value = []
   } finally {
     loading.value = false

@@ -115,6 +115,13 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ### Modernización de pantallas — plan del 24/12/2026
 - 22 pantallas en 8 etapas, con el estilo de POS 2 y Ajustes. Seguimiento en `PLAN_MODERNIZACION.md`.
+- **Etapa 1 hecha (24/12/2026), piezas compartidas:**
+  - `BaseTable`: filas que entran y se acomodan (hasta 100 filas y 5 cambios), silueta solo en la primera carga, `error` + `@reintentar`, `filtrado` + `@limpiar-filtros`, orden con teclado. Dibuja solo la versión visible (tarjetas o tabla).
+  - `BaseModal`: el panel se anima al abrir, Escape cierra solo la ventana de arriba (`composables/pilaModales.js`) y el foco vuelve al botón que la abrió.
+  - `confirmar({ titulo, texto, detalle, aceptar, peligro })` de `composables/useConfirmar.js` reemplaza a `confirm()`. No usar más el del navegador.
+  - Se sacó el velo "Cargando..." de cada cambio de página; la barra de arriba aparece solo si tarda más de 150 ms.
+  - Usuarios y Licencias mostraban datos inventados si fallaba la carga: ahora muestran el error.
+  - Etiquetas: la bandeja de sugerencias no se dibujaba (`fc` sin importar) e "Imprimir todo" solo miraba los seleccionados.
 
 ### Campana de avisos: error 500 al limpiar los viejos — 24/12/2026
 - Los avisos de más de 30 días que alguien había leído no se podían borrar (clave foránea de `notificaciones_leidas`) y `GET /api/notificaciones` fallaba entero. Ahora se borran primero sus lecturas. Test con claves foráneas activas.
