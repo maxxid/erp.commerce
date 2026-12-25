@@ -1,22 +1,27 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
 import { useProductosStore } from '@/stores/productos'
 import api from '@/services/api'
 import { colorDeCategoria } from '@/services/categorias'
 import { formatCurrency as fc } from '@/composables/useUtils'
-import BaseCard from '@/components/ui/BaseCard.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseToggle from '@/components/ui/BaseToggle.vue'
 import LaboratorioQr from '@/components/ajustes/LaboratorioQr.vue'
 import AyudaMercadoPago from '@/components/ajustes/AyudaMercadoPago.vue'
+import AjustesIndice from '@/components/ajustes/AjustesIndice.vue'
+import AjusteBloque from '@/components/ajustes/AjusteBloque.vue'
+import AjusteNota from '@/components/ajustes/AjusteNota.vue'
+import { SECCIONES, PROVINCIAS } from '@/components/ajustes/secciones'
 
 const toast = useToastStore()
 
 const saving = ref(false)
-const loading = ref(true)
 const generando = ref(false)
 const subiendo = ref(false)
 const csrGenerado = ref(false)
@@ -24,28 +29,12 @@ const csrContent = ref('')
 const claveContent = ref('')
 const certInfo = ref(null)
 const certUpload = ref('')
-const showGuide = ref(false)
-const certContent = ref('')
-const keyUpload = ref('')
-const pemUpload = ref('')
-const afipExpanded = ref(false)
-const facturacionExpanded = ref(false)
-const bancariosExpanded = ref(false)
-const mercadopagoExpanded = ref(false)
-const qrInteropExpanded = ref(false)
-const qrLaboratorioExpanded = ref(false)
 
 // Laboratorio de QR: oculto a pedido del usuario. El componente, los endpoints
 // y qr_interop_service.py siguen en el repo. Revertir a `true` para volver a
 // mostrarlo (los QR generados por el propio ERP no son aceptados por las
 // billeteras: ver notas de diagnostico).
 const MOSTRAR_LABORATORIO_QR = false
-const ventasExpanded = ref(false)
-const denominacionesExpanded = ref(false)
-const recargasExpanded = ref(false)
-const cajaExpanded = ref(false)
-const posExpanded = ref(false)
-const iaExpanded = ref(false)
 const iaProbando = ref(false)
 const iaConfig = ref(null)
 const iaKeyNueva = ref('')
@@ -53,11 +42,11 @@ const iaLimiteTexto = ref('')
 
 const ESTADO_IA = computed(() => {
   const c = iaConfig.value
-  if (!c) return { texto: 'Cargando…', clase: 'text-slate-400', icono: 'fa-solid fa-circle-notch animate-spin' }
-  if (!c.plan_incluye_ia) return { texto: `Plan ${c.plan}: sin IA`, clase: 'text-violet-600 dark:text-violet-400', icono: 'fa-solid fa-lock' }
-  if (c.configure_key) return { texto: 'Sin API key', clase: 'text-amber-500', icono: 'fa-solid fa-key' }
-  if (!c.habilitada) return { texto: 'Deshabilitada', clase: 'text-slate-500', icono: 'fa-solid fa-circle-minus' }
-  return { texto: 'Activa', clase: 'text-green-600 dark:text-green-400', icono: 'fa-solid fa-circle-check' }
+  if (!c) return { texto: 'Cargando…' }
+  if (!c.plan_incluye_ia) return { texto: `Plan ${c.plan}: sin IA` }
+  if (c.configure_key) return { texto: 'Sin API key' }
+  if (!c.habilitada) return { texto: 'Deshabilitada' }
+  return { texto: 'Activa' }
 })
 
 const USO_IA = computed(() => {
@@ -76,13 +65,9 @@ const USO_IA = computed(() => {
 })
 
 async function loadIaConfig() {
-  try {
-    iaConfig.value = await api.get('/api/ia/config')
-    const crudo = iaConfig.value.limite_configurado
-    iaLimiteTexto.value = (crudo === null || crudo === undefined || crudo === '') ? '' : String(crudo)
-  } catch {
-    iaConfig.value = null
-  }
+  iaConfig.value = await api.get('/api/ia/config')
+  const crudo = iaConfig.value.limite_configurado
+  iaLimiteTexto.value = (crudo === null || crudo === undefined || crudo === '') ? '' : String(crudo)
 }
 
 function onIaProviderChange(valor) {
@@ -99,7 +84,7 @@ async function guardarIaConfig({ silencioso = false } = {}) {
   if (!cfg) return false
   saving.value = true
   try {
-    const limite = iaLimiteTexto.value.trim()
+    const limite = String(iaLimiteTexto.value ?? '').trim()
     const cambios = {
       habilitada: cfg.habilitada,
       provider: cfg.provider,
@@ -110,6 +95,7 @@ async function guardarIaConfig({ silencioso = false } = {}) {
     if (iaKeyNueva.value.trim()) cambios.api_key = iaKeyNueva.value.trim()
     iaConfig.value = { ...cfg, ...(await api.put('/api/ia/config', cambios)) }
     iaKeyNueva.value = ''
+    marcarGuardada('ia')
     if (!silencioso) toast.success('Configuración de IA guardada')
   } catch (e) {
     toast.error(e.message || 'No se pudo guardar la configuración de IA')
@@ -138,7 +124,7 @@ async function probarIa() {
     const r = await api.post('/api/ia/probar')
     if (r.ok) toast.success(r.detalle)
     else toast.error(r.detalle)
-    await loadIaConfig()
+    await cargar(CARGAS.ia)
   } catch (e) {
     toast.error(e.status === 402
       ? (e.message || 'Tu plan no incluye IA. Actualizá la licencia para usarla.')
@@ -148,14 +134,26 @@ async function probarIa() {
 }
 
 const MEDIOS_PAGO_POS = [
-  { value: 'efectivo', label: 'Efectivo', icon: 'fa-money-bill-wave' },
-  { value: 'transferencia', label: 'Transferencia', icon: 'fa-mobile-screen-button' },
-  { value: 'mercadopago_qr', label: 'MercadoPago QR', icon: 'fa-brands fa-cc-mastercard' },
-  { value: 'qr_interop', label: 'QR BCRA', icon: 'fa-wallet' },
-  { value: 'mercadopago_pos', label: 'MercadoPago POS', icon: 'fa-solid fa-mobile-button' },
-  { value: 'smartpoint', label: 'SmartPoint', icon: 'fa-solid fa-cash-register' },
-  { value: 'cta_corriente', label: 'Cuenta Corriente', icon: 'fa-file-invoice-dollar' },
+  { value: 'efectivo', label: 'Efectivo' },
+  { value: 'transferencia', label: 'Transferencia' },
+  { value: 'mercadopago_qr', label: 'MercadoPago QR' },
+  { value: 'mercadopago_pos', label: 'MercadoPago Point' },
+  { value: 'qr_interop', label: 'QR para cualquier billetera' },
+  { value: 'smartpoint', label: 'Smart Point' },
+  { value: 'cta_corriente', label: 'Cuenta corriente' },
 ]
+
+const MEDIOS_FACTURA = [
+  { value: 'efectivo', label: 'Efectivo' },
+  { value: 'debito', label: 'Débito' },
+  { value: 'credito', label: 'Crédito' },
+  { value: 'transferencia', label: 'Transferencia' },
+  { value: 'cta_corriente', label: 'Cuenta corriente' },
+  { value: 'mercadopago_qr', label: 'MercadoPago QR' },
+  { value: 'mercadopago_pos', label: 'MercadoPago Point' },
+]
+
+const HORAS = Array.from({ length: 24 }, (_, i) => ({ value: i, label: `${String(i).padStart(2, '0')}:00` }))
 
 const posConfig = ref({
   showStatsPanel: false,
@@ -164,16 +162,13 @@ const posConfig = ref({
 })
 
 async function loadPosConfig() {
-  try {
-    const data = await api.get('/api/config/pos')
-    if (data) {
-      posConfig.value.showStatsPanel = data.showStatsPanel ?? false
-      posConfig.value.productViewMode = data.productViewMode || 'grilla'
-      if (Array.isArray(data.enabledPaymentMethods)) {
-        posConfig.value.enabledPaymentMethods = data.enabledPaymentMethods
-      }
-    }
-  } catch { }
+  const data = await api.get('/api/config/pos')
+  if (!data) return
+  posConfig.value.showStatsPanel = data.showStatsPanel ?? false
+  posConfig.value.productViewMode = data.productViewMode || 'grilla'
+  if (Array.isArray(data.enabledPaymentMethods)) {
+    posConfig.value.enabledPaymentMethods = data.enabledPaymentMethods
+  }
 }
 
 async function savePosConfig() {
@@ -184,11 +179,10 @@ async function savePosConfig() {
       productViewMode: posConfig.value.productViewMode,
       enabledPaymentMethods: posConfig.value.enabledPaymentMethods
     })
-    // Recargar para confirmar que se guardó en el servidor
-    await loadPosConfig()
-    toast.success('Configuración POS guardada')
+    toast.success('Pantalla de venta guardada')
+    return true
   } catch (e) {
-    toast.error(e?.response?.data?.detail || 'No se pudo guardar la configuración')
+    toast.error(e?.message || 'No se pudo guardar la configuración')
   } finally {
     saving.value = false
   }
@@ -210,13 +204,10 @@ const cajaConfig = ref({
 })
 
 async function loadCajaConfig() {
-  try {
-    const data = await api.get('/api/caja/config')
-    if (data) {
-      cajaConfig.value.caja_cierre_automatico = data.caja_cierre_automatico ?? true
-      cajaConfig.value.caja_cierre_automatico_hora = data.caja_cierre_automatico_hora ?? 6
-    }
-  } catch { /* la card queda con el default */ }
+  const data = await api.get('/api/caja/config')
+  if (!data) return
+  cajaConfig.value.caja_cierre_automatico = data.caja_cierre_automatico ?? true
+  cajaConfig.value.caja_cierre_automatico_hora = data.caja_cierre_automatico_hora ?? 6
 }
 
 async function saveCajaConfig() {
@@ -226,9 +217,10 @@ async function saveCajaConfig() {
       caja_cierre_automatico: cajaConfig.value.caja_cierre_automatico,
       caja_cierre_automatico_hora: cajaConfig.value.caja_cierre_automatico_hora
     })
-    toast.success('Configuración de caja guardada')
+    toast.success('Cierre automático guardado')
+    return true
   } catch (e) {
-    toast.error(e?.response?.data?.detail || 'No se pudo guardar la configuración')
+    toast.error(e?.message || 'No se pudo guardar la configuración')
   } finally {
     saving.value = false
   }
@@ -249,8 +241,6 @@ const MEDIOS_CARGA = [
   { value: 'transferencia', label: 'Transferencia' },
   { value: 'efectivo', label: 'Efectivo' },
 ]
-const mediosCarga = computed(() => MEDIOS_CARGA)
-const productosSinStock = computed(() => productosRecarga.value)
 const recargaPrecioUnitario = computed(() => {
   const base = recargas.value.monto_base || 0
   const pct = recargas.value.adicional_pct || 0
@@ -258,27 +248,26 @@ const recargaPrecioUnitario = computed(() => {
 })
 
 async function loadRecargas() {
-  try {
-    const [cfg, prods] = await Promise.all([
-      api.get('/api/recargas/config'),
-      api.get('/api/productos?page_size=500').catch(() => null),
-    ])
-    if (cfg) {
-      recargas.value = {
-        monto_base: cfg.monto_base ?? 1000,
-        adicional_pct: cfg.adicional_pct ?? 10,
-        medio_pago_carga: cfg.medio_pago_carga || 'smartpoint',
-        producto_id: cfg.producto_id ?? null,
-        genera_egreso: cfg.genera_egreso ?? true,
-      }
+  const [cfg, prods] = await Promise.all([
+    api.get('/api/recargas/config'),
+    api.get('/api/productos?page_size=500').catch(() => null),
+  ])
+  if (cfg) {
+    recargas.value = {
+      monto_base: cfg.monto_base ?? 1000,
+      adicional_pct: cfg.adicional_pct ?? 10,
+      medio_pago_carga: cfg.medio_pago_carga || 'smartpoint',
+      // Sin uno elegido, el servidor usa el que esté marcado como recarga.
+      producto_id: cfg.producto_id ?? cfg.producto?.id ?? null,
+      genera_egreso: cfg.genera_egreso ?? true,
     }
-    const lista = prods?.data || prods || []
-    if (Array.isArray(lista)) {
-      productosRecarga.value = lista
-        .filter(p => p.controla_stock === false)
-        .map(p => ({ id: p.id, nombre: p.nombre, precio_venta: p.precio_venta }))
-    }
-  } catch { /* la card queda con los defaults */ }
+  }
+  const lista = prods?.data || prods || []
+  if (Array.isArray(lista)) {
+    productosRecarga.value = lista
+      .filter(p => p.controla_stock === false)
+      .map(p => ({ id: p.id, nombre: p.nombre, precio_venta: p.precio_venta }))
+  }
 }
 
 async function saveRecargas() {
@@ -294,9 +283,10 @@ async function saveRecargas() {
     if (data) {
       recargas.value = { ...recargas.value, ...data }
     }
-    toast.success('Configuración de recargas guardada')
+    toast.success('Recargas guardadas')
+    return true
   } catch (e) {
-    toast.error(e?.response?.data?.detail || 'No se pudo guardar la configuración')
+    toast.error(e?.message || 'No se pudo guardar la configuración')
   } finally {
     savingRecargas.value = false
   }
@@ -305,13 +295,11 @@ async function saveRecargas() {
 const denominaciones = ref([])
 const denominacionesEliminadas = ref([])
 const guardandoDenoms = ref(false)
-const cargandoDenoms = ref(false)
 
 // Carritos del POS por defecto ("Mostrador", "Mesa 1", ...). Se guardan como
 // JSON en la config pos_carritos_default y el POS los respeta por nombre.
 const carritosDefault = ref([])
 const nombreCarritoDefault = ref('')
-const carritosDefaultExpanded = ref(false)
 
 const TIPOS_DENOM = [
   { value: 'billete', label: 'Billete' },
@@ -396,32 +384,21 @@ const facturaAuto = ref({
 })
 
 async function loadConfig() {
-  loading.value = true
-  try {
-    const data = await api.get('/api/config/ajustes')
-    if (data) {
-      for (const key of Object.keys(config.value)) {
-        if (data[key]) config.value[key] = data[key].valor || ''
-      }
-      try {
-        const lista = JSON.parse(config.value.pos_carritos_default || '[]')
-        carritosDefault.value = (Array.isArray(lista) ? lista : []).map(n => String(n).trim()).filter(Boolean)
-      } catch {
-        carritosDefault.value = []
-      }
-      const medios = ['efectivo', 'debito', 'credito', 'transferencia', 'cta_corriente', 'mercadopago_qr', 'mercadopago_pos']
-      for (const medio of medios) {
-        const configKey = `factura_auto_${medio}`
-        if (data[configKey]) {
-          facturaAuto.value[medio] = data[configKey].valor === 'true'
-        }
-      }
-    }
-    await loadCertInfo()
-  } catch {
-    toast.warning('No se pudieron cargar ajustes')
+  const data = await api.get('/api/config/ajustes')
+  if (!data) return
+  for (const key of Object.keys(config.value)) {
+    if (data[key]) config.value[key] = data[key].valor || ''
   }
-  loading.value = false
+  try {
+    const lista = JSON.parse(config.value.pos_carritos_default || '[]')
+    carritosDefault.value = (Array.isArray(lista) ? lista : []).map(n => String(n).trim()).filter(Boolean)
+  } catch {
+    carritosDefault.value = []
+  }
+  for (const { value: medio } of MEDIOS_FACTURA) {
+    const guardado = data[`factura_auto_${medio}`]
+    if (guardado) facturaAuto.value[medio] = guardado.valor === 'true'
+  }
 }
 
 async function loadCertInfo() {
@@ -435,7 +412,6 @@ async function loadCertInfo() {
     const pemResp = await api.get('/api/facturacion/afip/certificado-pem')
     if (pemResp && pemResp.cert_pem) {
       certUpload.value = pemResp.cert_pem
-      certContent.value = pemResp.cert_pem
     }
   } catch {
     // no saved cert
@@ -454,7 +430,8 @@ async function loadCertInfo() {
 const AFIP_BASIC_KEYS = ['afip_mode', 'facturacion_provider', 'afip_cuit', 'afip_pto_vta']
 const BANCOS_KEYS = ['banco_nombre', 'banco_titular', 'banco_alias']
 const EMISOR_KEYS = ['empresa_nombre', 'empresa_domicilio', 'empresa_condicion_iva', 'empresa_ingresos_brutos', 'empresa_fecha_inicio']
-const AFIP_ALL_KEYS = [...AFIP_BASIC_KEYS, ...EMISOR_KEYS]
+const AVISOS_KEYS = ['avisos_lectura', 'avisos_granularidad']
+const TELEGRAM_KEYS = ['stock_aviso_enabled', 'stock_aviso_hora', 'telegram_bot_token', 'telegram_chat_id', 'telegram_bot_interactivo', 'telegram_alertas_proactivas', 'alerta_resumen_diario']
 
 const descs = {
   afip_mode: 'Entorno AFIP: testing | production',
@@ -522,10 +499,11 @@ async function saveConfig(keys = null) {
         await api.put('/api/config/ajustes', { clave, valor, descripcion: descs[clave] || '' })
       }
     }
-    toast.success('Configuración guardada')
+    if (keys) marcarClavesGuardadas(keys)
+    toast.success('Cambios guardados')
     return true
-  } catch {
-    toast.error('Error al guardar configuración')
+  } catch (e) {
+    toast.error(`No se pudo guardar: ${e?.message || 'probá de nuevo'}`)
     return false
   } finally {
     saving.value = false
@@ -534,15 +512,17 @@ async function saveConfig(keys = null) {
 
 const probando = ref(false)
 
-// Manda un mensaje de prueba al canal, sin esperar a la hora del aviso.
+// Manda un mensaje de prueba al canal, sin esperar a la hora del aviso. Guarda
+// antes porque el servidor prueba con lo guardado, no con lo que hay en pantalla.
 async function probarEnvio() {
+  if (!await saveConfig(TELEGRAM_KEYS)) return
   probando.value = true
   try {
     const resp = await api.post('/api/avisos/probar', {})
     if (resp?.ok === false) toast.error(resp?.message || resp?.data?.detalle || 'No se pudo enviar el mensaje')
     else toast.success('Mensaje de prueba enviado a Telegram')
   } catch (e) {
-    toast.error(e?.data?.detail || 'No se pudo enviar el mensaje')
+    toast.error(e?.message || 'No se pudo enviar el mensaje')
   }
   probando.value = false
 }
@@ -551,7 +531,7 @@ function agregarCarritoDefault() {
   const nombre = nombreCarritoDefault.value.trim().slice(0, 40)
   if (!nombre) return
   if (carritosDefault.value.includes(nombre)) {
-    toast.warning(`"${nombre}" ya esta en la lista`)
+    toast.warning(`"${nombre}" ya está en la lista`)
     return
   }
   carritosDefault.value.push(nombre)
@@ -571,23 +551,19 @@ async function saveCarritosDefault() {
       descripcion: 'Lista de carritos por defecto del POS (JSON)',
     })
     config.value.pos_carritos_default = JSON.stringify(carritosDefault.value)
-    toast.success('Carritos por defecto guardados')
-  } catch {
-    toast.error('Error al guardar la configuración')
+    toast.success('Carritos fijos guardados')
+    return true
+  } catch (e) {
+    toast.error(e?.message || 'No se pudieron guardar los carritos')
+  } finally {
+    saving.value = false
   }
-  saving.value = false
 }
 
 async function loadDenominaciones() {
-  cargandoDenoms.value = true
-  try {
-    const resp = await api.get('/api/denominaciones?incluir_inactivas=true')
-    denominaciones.value = (resp || []).map(d => ({ ...d }))
-    denominacionesEliminadas.value = []
-  } catch {
-    toast.warning('No se pudieron cargar las denominaciones')
-  }
-  cargandoDenoms.value = false
+  const resp = await api.get('/api/denominaciones?incluir_inactivas=true')
+  denominaciones.value = (resp || []).map(d => ({ ...d }))
+  denominacionesEliminadas.value = []
 }
 
 function agregarDenominacion() {
@@ -616,18 +592,9 @@ function formatearDenominacion(valor) {
 
 async function guardarDenominaciones() {
   const lista = denominaciones.value
-  if (lista.length === 0) {
-    toast.warning('Debe haber al menos una denominación')
-    return
-  }
-  if (lista.some(d => !(Number(d.valor) > 0))) {
-    toast.warning('Todas las denominaciones necesitan un valor mayor a 0')
-    return
-  }
-  const valores = lista.map(d => Number(d.valor))
-  if (new Set(valores).size !== valores.length) {
-    toast.warning('No puede haber dos denominaciones con el mismo valor')
-    return
+  if (!lista.length) {
+    toast.warning('Tiene que haber al menos un valor')
+    return false
   }
   guardandoDenoms.value = true
   try {
@@ -639,22 +606,26 @@ async function guardarDenominaciones() {
       if (d.id) await api.put(`/api/denominaciones/${d.id}`, body)
       else await api.post('/api/denominaciones', body)
     }
-    toast.success('Denominaciones guardadas')
-    await loadDenominaciones()
+    toast.success('Billetes y monedas guardados')
+    await cargar(CARGAS.efectivo)
+    return true
   } catch (e) {
-    toast.error(e?.message || 'Error al guardar las denominaciones')
-    await loadDenominaciones()
+    toast.error(e?.message || 'No se pudieron guardar los billetes y monedas')
+    // Pudo haberse guardado una parte: se muestra lo que quedó en el servidor.
+    await cargar(CARGAS.efectivo)
+    return false
+  } finally {
+    guardandoDenoms.value = false
   }
-  guardandoDenoms.value = false
 }
 
 async function restaurarDefaultsDenominaciones() {
-  if (!confirm('¿Restaurar las denominaciones por defecto? Se pierden los valores, tipos y estados actuales.')) return
+  if (!confirm('¿Restaurar la lista original de billetes y monedas? Se reemplaza la lista actual y no se puede deshacer.')) return
   guardandoDenoms.value = true
   try {
     await api.post('/api/denominaciones/restaurar-defaults')
-    toast.success('Denominaciones restauradas')
-    await loadDenominaciones()
+    toast.success('Lista original restaurada')
+    await cargar(CARGAS.efectivo)
   } catch {
     toast.error('Error al restaurar las denominaciones')
   }
@@ -743,14 +714,14 @@ async function crearCajaMp() {
 }
 
 async function generarCsr() {
-  if (!config.value.afip_cuit || config.value.afip_cuit.length !== 11) {
+  if (soloDigitos(config.value.afip_cuit).length !== 11) {
     toast.warning('Ingresá un CUIT de 11 dígitos primero')
     return
   }
   generando.value = true
   try {
     const resp = await api.post('/api/facturacion/afip/generar-csr', {
-      cuit: config.value.afip_cuit,
+      cuit: soloDigitos(config.value.afip_cuit),
       pto_vta: parseInt(config.value.afip_pto_vta) || 1,
       razon_social: '',
     })
@@ -758,7 +729,7 @@ async function generarCsr() {
     csrGenerado.value = true
     toast.success('CSR generado. Descargalo y subilo a ARCA.')
   } catch (e) {
-    toast.error(e.response?.data?.detail || 'Error al generar CSR')
+    toast.error(e.message || 'Error al generar CSR')
   }
   generando.value = false
 }
@@ -802,11 +773,10 @@ async function subirCertificado() {
       cert_pem: certUpload.value,
     })
     certInfo.value = resp
-    certContent.value = certUpload.value
     certUpload.value = ''
     toast.success(resp.message || resp.mensaje || 'Certificado guardado')
   } catch (e) {
-    toast.error(e.response?.data?.detail || 'Error al subir certificado')
+    toast.error(e.message || 'Error al subir certificado')
   }
   subiendo.value = false
 }
@@ -835,7 +805,7 @@ function cargarCertDesdeArchivo(event) {
   const reader = new FileReader()
   reader.onload = (e) => {
     certUpload.value = e.target.result
-    toast.success('Certificado cargado. Click en Guardar para guardarlo.')
+    toast.success('Certificado cargado. Tocá “Guardar certificado” para terminar.')
   }
   reader.readAsText(file)
 }
@@ -845,12 +815,11 @@ function cargarKeyDesdeArchivo(event) {
   if (!file) return
   const reader = new FileReader()
   reader.onload = async (e) => {
-    keyUpload.value = e.target.result
     try {
       await api.post('/api/facturacion/afip/subir-key', { key_pem: e.target.result })
       toast.success('Clave privada .key guardada')
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Error al guardar clave')
+      toast.error(err.message || 'Error al guardar clave')
     }
   }
   reader.readAsText(file)
@@ -861,13 +830,12 @@ function cargarPemDesdeArchivo(event) {
   if (!file) return
   const reader = new FileReader()
   reader.onload = async (e) => {
-    pemUpload.value = e.target.result
     try {
       await api.post('/api/facturacion/afip/subir-pem', { contenido: e.target.result })
       toast.success('Archivo .pem guardado')
       await loadCertInfo()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Error al guardar .pem')
+      toast.error(err.message || 'Error al guardar .pem')
     }
   }
   reader.readAsText(file)
@@ -886,1409 +854,973 @@ function displayCsr() {
 const productosStore = useProductosStore()
 const categoriasColores = ref([])
 const coloresNuevos = reactive({})
-const guardandoColor = ref(null)
 
 async function cargarCategoriasColores() {
-  try {
-    const data = await api.get('/api/categorias?page_size=500')
-    categoriasColores.value = Array.isArray(data) ? data : (data?.data || [])
-  } catch {
-    categoriasColores.value = []
-  }
+  const data = await api.get('/api/categorias?page_size=500')
+  categoriasColores.value = Array.isArray(data) ? data : (data?.data || [])
 }
 
 function elegirColor(cat, valor) {
   coloresNuevos[cat.id] = valor
 }
 
-async function guardarColor(cat) {
-  guardandoColor.value = cat.id
+async function guardarColores() {
+  saving.value = true
   try {
-    const resp = await api.put(`/api/categorias/${cat.id}`, { color: coloresNuevos[cat.id] })
-    cat.color = resp?.data?.color ?? coloresNuevos[cat.id]
-    delete coloresNuevos[cat.id]
-    // Las otras pantallas leen el color del store: si ya está cargado hay que
-    // actualizarlo ahí, si no se queda con el anterior hasta el próximo reload.
-    const enStore = productosStore.categorias.find(c => c.id === cat.id)
-    if (enStore) enStore.color = cat.color
-    toast.success(`Color de ${cat.nombre} guardado`)
+    for (const cat of categoriasColores.value.filter(c => coloresNuevos[c.id])) {
+      const resp = await api.put(`/api/categorias/${cat.id}`, { color: coloresNuevos[cat.id] })
+      cat.color = resp?.data?.color ?? coloresNuevos[cat.id]
+      delete coloresNuevos[cat.id]
+      // Las otras pantallas leen el color del store: si ya está cargado hay que
+      // actualizarlo ahí, si no se queda con el anterior hasta el próximo reload.
+      const enStore = productosStore.categorias.find(c => c.id === cat.id)
+      if (enStore) enStore.color = cat.color
+    }
+    toast.success('Colores guardados')
+    return true
   } catch (e) {
-    toast.error(e?.message || 'No se pudo guardar el color')
+    toast.error(e?.message || 'No se pudieron guardar los colores')
+    return false
   } finally {
-    guardandoColor.value = null
+    saving.value = false
   }
 }
 
-onMounted(async () => {
-  await loadConfig()
-  await loadDenominaciones()
-  await loadRecargas()
-  await loadCajaConfig()
-  await loadPosConfig()
-  await loadIaConfig()
-  await cargarCategoriasColores()
+// --- Secciones: qué datos tiene cada una, cómo se guardan y de dónde se cargan ---
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+const copia = v => JSON.parse(JSON.stringify(v))
+const soloDigitos = v => String(v ?? '').replace(/\D/g, '')
+
+const deConfig = keys => ({
+  keys,
+  leer: () => Object.fromEntries(keys.map(k => [k, config.value[k]])),
+  poner: v => Object.assign(config.value, v),
+  guardar: () => saveConfig(keys),
 })
+const ordenMedios = MEDIOS_PAGO_POS.map(m => m.value)
+
+const DATOS = {
+  venta: {
+    // El orden de los medios depende de cómo se fueron tildando: no es un cambio.
+    leer: () => ({
+      ...posConfig.value,
+      enabledPaymentMethods: [...posConfig.value.enabledPaymentMethods].sort((a, b) => ordenMedios.indexOf(a) - ordenMedios.indexOf(b)),
+    }),
+    poner: v => { posConfig.value = v },
+    guardar: savePosConfig,
+  },
+  carritos: { leer: () => carritosDefault.value, poner: v => { carritosDefault.value = v }, guardar: saveCarritosDefault },
+  recargas: { leer: () => recargas.value, poner: v => { recargas.value = v }, guardar: saveRecargas },
+  'cierre-caja': { leer: () => cajaConfig.value, poner: v => { cajaConfig.value = v }, guardar: saveCajaConfig },
+  efectivo: {
+    leer: () => ({ lista: denominaciones.value, quitadas: denominacionesEliminadas.value }),
+    poner: v => { denominaciones.value = v.lista; denominacionesEliminadas.value = v.quitadas },
+    guardar: guardarDenominaciones,
+  },
+  mercadopago: deConfig(MP_KEYS),
+  'qr-interoperable': deConfig(QR_INTEROP_KEYS),
+  transferencias: deConfig(BANCOS_KEYS),
+  arca: deConfig(AFIP_BASIC_KEYS),
+  negocio: deConfig(EMISOR_KEYS),
+  'factura-automatica': { leer: () => facturaAuto.value, poner: v => { facturaAuto.value = v }, guardar: () => saveConfig(VENTAS_KEYS) },
+  avisos: deConfig(AVISOS_KEYS),
+  telegram: deConfig(TELEGRAM_KEYS),
+  ia: {
+    leer: () => {
+      const c = iaConfig.value || {}
+      return { habilitada: c.habilitada, provider: c.provider, base_url: c.base_url, modelo: c.modelo, limite: String(iaLimiteTexto.value ?? ''), key: iaKeyNueva.value }
+    },
+    poner: ({ limite, key, ...resto }) => { Object.assign(iaConfig.value, resto); iaLimiteTexto.value = limite; iaKeyNueva.value = key },
+    guardar: () => guardarIaConfig(),
+  },
+  colores: {
+    leer: () => ({ ...coloresNuevos }),
+    poner: v => { for (const k of Object.keys(coloresNuevos)) delete coloresNuevos[k]; Object.assign(coloresNuevos, v) },
+    guardar: guardarColores,
+  },
+}
+
+const CARGAS = {
+  ajustes: { ids: ['carritos', 'mercadopago', 'qr-interoperable', 'transferencias', 'arca', 'negocio', 'factura-automatica', 'avisos', 'telegram'], pedir: loadConfig },
+  venta: { ids: ['venta'], pedir: loadPosConfig },
+  recargas: { ids: ['recargas'], pedir: loadRecargas },
+  caja: { ids: ['cierre-caja'], pedir: loadCajaConfig },
+  efectivo: { ids: ['efectivo'], pedir: loadDenominaciones },
+  ia: { ids: ['ia'], pedir: loadIaConfig },
+  colores: { ids: ['colores'], pedir: cargarCategoriasColores },
+}
+const fuenteDe = id => Object.values(CARGAS).find(c => c.ids.includes(id))
+
+const estadoCarga = reactive(Object.fromEntries(SECCIONES.map(s => [s.id, 'cargando'])))
+// Lo último que se sabe que está en el servidor, por sección.
+const guardadas = reactive({})
+
+function marcarGuardada(id) {
+  guardadas[id] = copia(DATOS[id].leer())
+}
+
+// Algunas acciones guardan solo unas claves (crear la sucursal de MercadoPago):
+// el resto de la sección sigue figurando sin guardar.
+function marcarClavesGuardadas(keys) {
+  for (const [id, d] of Object.entries(DATOS)) {
+    if (!d.keys || !guardadas[id]) continue
+    for (const k of d.keys) if (keys.includes(k)) guardadas[id][k] = config.value[k]
+  }
+}
+
+async function cargar({ ids, pedir }) {
+  for (const id of ids) if (estadoCarga[id] !== 'listo') estadoCarga[id] = 'cargando'
+  try {
+    await pedir()
+    for (const id of ids) { marcarGuardada(id); estadoCarga[id] = 'listo' }
+  } catch {
+    for (const id of ids) estadoCarga[id] = 'error'
+  }
+}
+
+const sinGuardar = computed(() => SECCIONES
+  .map(s => s.id)
+  .filter(id => estadoCarga[id] === 'listo' && JSON.stringify(DATOS[id].leer()) !== JSON.stringify(guardadas[id])))
+
+// --- Sección abierta (vive en la URL: ?seccion=) ---
+const seccionRuta = computed(() => SECCIONES.some(s => s.id === route.query.seccion) ? route.query.seccion : '')
+const seccion = computed(() => seccionRuta.value || SECCIONES[0].id)
+const actual = computed(() => SECCIONES.find(s => s.id === seccion.value))
+const cambiada = computed(() => sinGuardar.value.includes(seccion.value))
+const ocupada = computed(() => saving.value || savingRecargas.value || guardandoDenoms.value)
+const cuandoAplica = computed(() => ['venta', 'carritos'].includes(seccion.value) ? 'Se aplica al recargar el POS' : 'Se aplica apenas guardás')
+
+const titulo = ref(null)
+let scrollIndice = 0
+watch(seccionRuta, async (nueva, anterior) => {
+  const esCelular = !window.matchMedia('(min-width: 1024px)').matches
+  if (!anterior) scrollIndice = window.scrollY
+  visitados.clear()
+  await nextTick()
+  // Al volver al índice en el celular, queda donde estaba.
+  window.scrollTo({ top: esCelular && !nueva ? scrollIndice : 0, behavior: 'instant' })
+  // En el celular el índice se va de la pantalla: el foco pasa al título.
+  if (esCelular && nueva) titulo.value?.focus({ preventScroll: true })
+})
+
+// --- Validación: al salir del campo y al guardar ---
+const visitados = reactive(new Set())
+
+const VALIDAR = {
+  recargas: () => ({
+    monto_base: Number(recargas.value.monto_base) > 0 ? '' : 'Poné un monto mayor a 0, por ejemplo 1000',
+    adicional_pct: recargas.value.adicional_pct !== '' && recargas.value.adicional_pct >= 0 && recargas.value.adicional_pct <= 100 ? '' : 'Poné un porcentaje entre 0 y 100',
+  }),
+  efectivo: () => {
+    const valores = denominaciones.value.map(d => Number(d.valor))
+    return Object.fromEntries(valores.map((v, i) => [
+      `denom-${i}`,
+      !(v > 0) ? 'Poné un valor mayor a 0' : valores.indexOf(v) !== i ? 'Este valor ya está en la lista' : '',
+    ]))
+  },
+  'qr-interoperable': () => ({
+    qr_interop_cuit: errorCuit(config.value.qr_interop_cuit),
+    qr_interop_nombre: config.value.qr_interop_nombre.length > 25 ? `Tiene ${config.value.qr_interop_nombre.length} letras y entran 25` : '',
+    qr_interop_ciudad: config.value.qr_interop_ciudad.length > 15 ? `Tiene ${config.value.qr_interop_ciudad.length} letras y entran 15` : '',
+    qr_interop_mcc: !config.value.qr_interop_mcc || /^\d{4}$/.test(config.value.qr_interop_mcc) ? '' : 'Son 4 dígitos, por ejemplo 9700',
+  }),
+  arca: () => ({
+    afip_cuit: errorCuit(config.value.afip_cuit),
+    afip_pto_vta: /^\d{1,5}$/.test(config.value.afip_pto_vta) ? '' : 'Poné el número del punto de venta, por ejemplo 1',
+  }),
+}
+
+function errorCuit(valor) {
+  const n = soloDigitos(valor).length
+  return !String(valor ?? '').trim() || n === 11 ? '' : `Un CUIT tiene 11 dígitos y este tiene ${n}`
+}
+
+const errores = computed(() => VALIDAR[seccion.value]?.() || {})
+const err = campo => (visitados.has(campo) && errores.value[campo]) || ''
+
+function alSalirDeCampo(e) {
+  const id = e.target?.id || ''
+  if (id.startsWith('campo-')) visitados.add(id.slice(6))
+}
+
+async function guardarActual() {
+  const malos = Object.keys(errores.value).filter(c => errores.value[c])
+  if (malos.length) {
+    malos.forEach(c => visitados.add(c))
+    await nextTick()
+    document.getElementById(`campo-${malos[0]}`)?.focus()
+    return
+  }
+  // El CUIT se puede escribir con guiones; se guarda con los 11 dígitos.
+  if (seccion.value === 'arca') config.value.afip_cuit = soloDigitos(config.value.afip_cuit)
+  if (seccion.value === 'qr-interoperable') config.value.qr_interop_cuit = soloDigitos(config.value.qr_interop_cuit)
+  const id = seccion.value
+  if (await DATOS[id].guardar()) marcarGuardada(id)
+}
+
+function descartar() {
+  DATOS[seccion.value].poner(copia(guardadas[seccion.value]))
+  visitados.clear()
+}
+
+// Los interruptores de `config` se guardan como texto 'true' / 'false'.
+const interruptor = clave => ({
+  modelValue: config.value[clave] === 'true',
+  'onUpdate:modelValue': v => { config.value[clave] = String(v) },
+})
+
+const telegramIncompleto = computed(() => !config.value.telegram_bot_token || !config.value.telegram_chat_id)
+
+// --- Resumen de cada sección en el índice: siempre lo guardado, no lo que se está editando ---
+const hayOtros = (lista, n = 2) => lista.length > n ? `${lista.slice(0, n).join(', ')} y ${lista.length - n} más` : lista.join(', ')
+const RESUMEN = {
+  venta: g => g.enabledPaymentMethods.length ? `${g.enabledPaymentMethods.length} medios de pago` : { falta: 'Sin medios de pago' },
+  carritos: g => g.length ? hayOtros(g) : 'Ninguno',
+  recargas: g => g.producto_id ? `${fc(g.monto_base)} más ${g.adicional_pct}%` : { falta: 'Falta elegir el producto' },
+  'cierre-caja': g => g.caja_cierre_automatico ? `A las ${String(g.caja_cierre_automatico_hora).padStart(2, '0')}:00` : 'Apagado',
+  efectivo: g => `${g.lista.filter(d => d.activo).length} en el contador`,
+  mercadopago: g => {
+    if (g.mercadopago_enabled !== 'true') return 'Apagado'
+    if (!g.mercadopago_access_token) return { falta: 'Falta el Access Token' }
+    return g.mercadopago_mode === 'prod' ? 'Activo' : { falta: 'En modo de pruebas' }
+  },
+  'qr-interoperable': g => {
+    if (!g.qr_interop_cuenta && !g.qr_interop_cuit) return 'Sin configurar'
+    if (!g.qr_interop_cuenta) return { falta: 'Falta la cuenta' }
+    return g.qr_interop_cuit ? g.qr_interop_cuenta : { falta: 'Falta el CUIT' }
+  },
+  transferencias: g => [g.banco_alias, g.banco_nombre].filter(Boolean).join(', ') || 'Sin configurar',
+  arca: g => {
+    if (!g.afip_cuit) return 'Sin configurar'
+    if (g.facturacion_provider === 'afip' && !certInfo.value) return { falta: 'Falta el certificado' }
+    const servicio = g.facturacion_provider === 'afip' ? 'ARCA directo' : 'Sistemas360'
+    return g.afip_mode === 'production' ? servicio : { falta: `${servicio}, en pruebas` }
+  },
+  negocio: g => g.empresa_nombre || 'Sin completar',
+  'factura-automatica': g => {
+    const activos = MEDIOS_FACTURA.filter(m => g[m.value]).map(m => m.label)
+    return activos.length ? hayOtros(activos) : 'Siempre a mano'
+  },
+  avisos: g => g.avisos_lectura === 'global' ? 'Compartida entre todos' : 'Cada persona la suya',
+  telegram: g => {
+    if (!g.telegram_bot_token && !g.telegram_chat_id) return 'Sin configurar'
+    if (!g.telegram_bot_token) return { falta: 'Falta el token' }
+    if (!g.telegram_chat_id) return { falta: 'Falta el chat ID' }
+    return g.stock_aviso_enabled === 'true' ? `Resumen a las ${g.stock_aviso_hora}` : 'Conectado'
+  },
+  ia: () => ESTADO_IA.value.texto,
+  colores: () => `${categoriasColores.value.length} categorías`,
+}
+const resumenes = computed(() => Object.fromEntries(SECCIONES.map(({ id }) => {
+  if (estadoCarga[id] === 'cargando') return [id, { cargando: true }]
+  if (estadoCarga[id] === 'error') return [id, { texto: 'No se pudo cargar', falta: true }]
+  const r = RESUMEN[id](guardadas[id])
+  return [id, typeof r === 'string' ? { texto: r } : { texto: r.falta, falta: true }]
+})))
+
+// --- Salir con cambios sin guardar ---
+const avisoSalida = ref(false)
+let destino = null
+let salidaConfirmada = false
+const nombresSinGuardar = computed(() => sinGuardar.value.map(id => SECCIONES.find(s => s.id === id).titulo).join(', '))
+
+onBeforeRouteLeave((to) => {
+  // Con la sesión cerrada o vencida hay que dejar pasar al login.
+  if (salidaConfirmada || !sinGuardar.value.length || !auth.authenticated) return true
+  destino = to.fullPath
+  avisoSalida.value = true
+  return false
+})
+
+function salirSinGuardar() {
+  salidaConfirmada = true
+  avisoSalida.value = false
+  router.push(destino)
+}
+
+function avisarAlCerrar(e) {
+  if (sinGuardar.value.length) e.preventDefault()
+}
+
+onMounted(() => {
+  window.addEventListener('beforeunload', avisarAlCerrar)
+  Object.values(CARGAS).forEach(cargar)
+  loadCertInfo()
+})
+onUnmounted(() => window.removeEventListener('beforeunload', avisarAlCerrar))
 </script>
 
 <template>
-  <div class="space-y-5">
-    <div>
-      <p class="text-sm text-slate-500 dark:text-slate-400">Configuración del sistema y AFIP</p>
-    </div>
-
-    <BaseCard>
-      <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-        <i class="fa-solid fa-bars-staggered text-brand-600"></i>
-        Personalización del menú lateral
-      </h3>
-      <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        Ahora se ordena desde la misma barra: tocá el lápiz <i class="fa-solid fa-pencil text-xs"></i> que está arriba, al lado del nombre.
-      </p>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="afipExpanded = !afipExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-regular fa-file-lines text-brand-600"></i>
-            Factura Electrónica AFIP / ARCA
-          </h3>
-          <div class="flex items-center gap-3">
-            <span v-if="certInfo" class="text-xs text-green-600 dark:text-green-400">
-              <i class="fa-solid fa-check-circle mr-1"></i>{{ certInfo.subject }} — {{ certInfo.valido_hasta }}
-            </span>
-            <span v-else class="text-xs text-amber-500">
-              <i class="fa-solid fa-circle-xmark mr-1"></i>No configurado
-            </span>
-            <i :class="['fa-solid fa-chevron-down text-xs transition-transform', afipExpanded ? 'rotate-180' : '']"></i>
-          </div>
-        </div>
-      </button>
-
-      <div v-if="afipExpanded" class="mt-4 space-y-4">
-        <div class="space-y-4 max-w-lg">
-          <BaseSelect
-            v-model="config.afip_mode"
-            label="Entorno"
-            :options="[
-              { value: 'testing', label: 'Testing (Homologación)' },
-              { value: 'production', label: 'Producción' }
-            ]"
-            option-value="value"
-            option-label="label"
-          />
-
-          <BaseSelect
-            v-model="config.facturacion_provider"
-            label="Proveedor"
-            :options="[
-              { value: 's360', label: 'Sistemas360 (recomendado - sin certs)' },
-              { value: 'afip', label: 'AFIP directo (requiere cert de producción)' }
-            ]"
-            option-value="value"
-            option-label="label"
-          />
-
-          <BaseInput v-model="config.afip_cuit" label="CUIT" placeholder="20123456789" maxlength="11" hint="11 dígitos sin guiones" />
-
-          <BaseInput v-model="config.afip_pto_vta" label="Punto de Venta" placeholder="1" maxlength="4" hint="Número habilitado en AFIP" />
-
-          <div class="flex items-center gap-3 pt-2">
-            <BaseButton variant="primary" :loading="saving" @click="saveConfig(AFIP_BASIC_KEYS)">
-              <i class="fa-solid fa-floppy-disk"></i> Guardar
-            </BaseButton>
-            <p class="text-[11px] text-slate-400">Los cambios se aplican inmediatamente</p>
-          </div>
-        </div>
-
-        <hr class="border-slate-200 dark:border-slate-700" />
-
-        <div v-if="!csrGenerado">
-          <p class="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Clave RSA y CSR</p>
-          <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded p-3 mb-3">
-            <p class="text-xs text-amber-700 dark:text-amber-300">
-              <i class="fa-solid fa-triangle-exclamation mr-1"></i>
-              <strong>Importante:</strong> Al generar se descarga la clave privada automáticamente. Guardala en lugar seguro. Si la perdés, revocá el certificado en AFIP y generá uno nuevo.
-            </p>
-          </div>
-          <div class="flex gap-3 flex-wrap">
-            <BaseButton variant="secondary" :loading="generando" @click="generarCsr">
-              <i class="fa-solid fa-wand-magic-sparkles"></i> Generar CSR
-            </BaseButton>
-            <label class="cursor-pointer inline-flex items-center gap-2 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
-              <i class="fa-solid fa-upload"></i> Cargar CSR existente
-              <input type="file" accept=".csr,.pem,.txt" class="hidden" @change="cargarCsrDesdeArchivo" />
-            </label>
-          </div>
-        </div>
-
-        <div v-if="csrGenerado">
-          <div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded p-3 mb-3">
-            <p class="text-xs text-red-700 dark:text-red-300">
-              <i class="fa-solid fa-triangle-exclamation mr-1"></i>
-              <strong>Antes de continuar, bajá la clave privada (.key)</strong> — sin ella no vas a poder facturar.
-            </p>
-          </div>
-          <div class="flex gap-2 mb-4">
-            <BaseButton variant="danger" @click="descargarKey">
-              <i class="fa-solid fa-key"></i> Descargar .key
-            </BaseButton>
-          </div>
-
-          <div class="flex items-start justify-between mb-2">
-            <p class="text-xs font-semibold text-slate-700 dark:text-slate-300">CSR</p>
-            <button class="text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 underline" @click="csrGenerado = false">
-              Generar nuevo
-            </button>
-          </div>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
-            Subí este CSR a ARCA. Cuando te devuelvan el certificado .crt, cargalo abajo.
-          </p>
-          <div class="bg-slate-100 dark:bg-slate-800 rounded p-3 mb-3">
-            <pre class="text-[10px] text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-all font-mono">{{ displayCsr() }}</pre>
-          </div>
-          <div class="flex gap-2 mb-4">
-            <BaseButton variant="secondary" @click="copiarCsr">
-              <i class="fa-regular fa-copy"></i> Copiar
-            </BaseButton>
-            <BaseButton variant="secondary" @click="descargarCsr">
-              <i class="fa-solid fa-download"></i> Descargar .csr
-            </BaseButton>
-          </div>
-
-          <hr class="border-slate-200 dark:border-slate-700 mb-4" />
-
-          <p class="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Certificado de ARCA</p>
-          <div class="flex items-center gap-3 mb-3">
-            <label class="cursor-pointer inline-flex items-center gap-2 px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
-              <i class="fa-solid fa-upload"></i> Cargar .crt
-              <input type="file" accept=".crt,.pem,.txt" class="hidden" @change="cargarCertDesdeArchivo" />
-            </label>
-            <label class="cursor-pointer inline-flex items-center gap-2 px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
-              <i class="fa-solid fa-key"></i> Cargar .key
-              <input type="file" accept=".key,.pem,.txt" class="hidden" @change="cargarKeyDesdeArchivo" />
-            </label>
-            <label class="cursor-pointer inline-flex items-center gap-2 px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
-              <i class="fa-solid fa-file-code"></i> Cargar .pem
-              <input type="file" accept=".pem,.txt" class="hidden" @change="cargarPemDesdeArchivo" />
-            </label>
-            <label class="cursor-pointer inline-flex items-center gap-2 px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
-              <i class="fa-solid fa-file-lines"></i> Cargar .csr
-              <input type="file" accept=".csr,.pem,.txt" class="hidden" @change="cargarCsrDesdeArchivo" />
-            </label>
-          </div>
-          <textarea
-            v-model="certUpload"
-            class="w-full border border-slate-300 dark:border-slate-600 rounded px-3 py-2 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            rows="5"
-            placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
-          />
-          <div class="mt-3">
-            <BaseButton variant="primary" :loading="subiendo" @click="subirCertificado">
-              <i class="fa-solid fa-floppy-disk"></i> Guardar Certificado
-            </BaseButton>
-          </div>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="facturacionExpanded = !facturacionExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-file-invoice text-brand-600"></i>
-            Datos de Facturación
-          </h3>
-          <i :class="['fa-solid fa-chevron-down text-xs transition-transform', facturacionExpanded ? 'rotate-180' : '']"></i>
-        </div>
-      </button>
-
-      <div v-if="facturacionExpanded" class="mt-4 space-y-4 max-w-lg">
-        <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded p-3 mb-4">
-          <p class="text-xs text-amber-700 dark:text-amber-300">
-            <i class="fa-solid fa-triangle-exclamation mr-1"></i>
-            <strong>Temporal:</strong> Estos datos se completarán automáticamente desde ARCA en el futuro.
-          </p>
-        </div>
-
-        <BaseInput v-model="config.empresa_nombre" label="Razón Social" placeholder="Nombre de la empresa" />
-
-        <BaseInput v-model="config.empresa_domicilio" label="Domicilio Comercial" placeholder="Dirección fiscal completa" />
-
-        <BaseSelect
-          v-model="config.empresa_condicion_iva"
-          label="Condición frente al IVA"
-          :options="[
-            { value: 'responsable_inscripto', label: 'Responsable Inscripto' },
-            { value: 'monotributista', label: 'Monotributista' },
-            { value: 'exento', label: 'Exento' }
-          ]"
-          option-value="value"
-          option-label="label"
-        />
-
-        <BaseInput v-model="config.empresa_ingresos_brutos" label="Ingresos Brutos" placeholder="1234567 o 'Exento'" />
-
-        <BaseInput v-model="config.empresa_fecha_inicio" label="Fecha de Inicio de Actividades" type="date" />
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="saving" @click="saveConfig(EMISOR_KEYS)">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <p class="text-[11px] text-slate-400">Los cambios se aplican inmediatamente</p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="showGuide = !showGuide">
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <i class="fa-solid fa-circle-info text-sky-600"></i>
-          Guía paso a paso para obtener certificado AFIP / ARCA
-          <i :class="['fa-solid fa-chevron-down text-xs transition-transform', showGuide ? 'rotate-180' : '']"></i>
-        </h3>
-      </button>
-
-      <div v-if="showGuide" class="mt-4 text-xs text-slate-600 dark:text-slate-400 space-y-4">
-        <div>
-          <p class="font-semibold text-slate-700 dark:text-slate-300 mb-1">Paso 1: Generar CSR</p>
-          <p>Expandí la sección <strong>"Factura Electrónica AFIP / ARCA"</strong> arriba, completá CUIT y Pto. Venta, guardá, y click en <strong>"Generar CSR"</strong>. Se descarga automáticamente la clave privada RSA — guardala muy bien.</p>
-        </div>
-        <div>
-          <p class="font-semibold text-slate-700 dark:text-slate-300 mb-1">Paso 2: Subir CSR a ARCA</p>
-          <ul class="list-disc list-inside space-y-0.5">
-            <li>Ingresá a <a href="https://auth.afip.gob.ar/contribuyente_/login.xhtml" target="_blank" class="text-brand-600 underline">auth.afip.gob.ar</a></li>
-            <li>Ir a <strong>Administración de Certificados</strong> (WSASS)</li>
-            <li>Crear un nuevo certificado</li>
-            <li>Pegar el contenido del archivo <code class="bg-slate-200 dark:bg-slate-700 px-1 rounded">.csr</code> descargado</li>
-            <li>Seleccionar servicio: <strong>WSFEV1</strong></li>
-            <li>Confirmar y descargar el <code>.crt</code></li>
-          </ul>
-        </div>
-        <div>
-          <p class="font-semibold text-slate-700 dark:text-slate-300 mb-1">Paso 3: Volver al sistema</p>
-          <p>En la misma sección expandida, cargá o pegá el <code>.crt</code> y guardá. El sistema queda listo para facturar.</p>
-        </div>
-        <div class="border-t border-slate-200 dark:border-slate-700 pt-2">
-          <p class="text-[10px] text-slate-400"><i class="fa-solid fa-triangle-exclamation text-amber-500 mr-1"></i> Guardá la clave privada en un lugar seguro. Sin ella no se puede usar el certificado.</p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="bancariosExpanded = !bancariosExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-building-columns text-brand-600"></i>
-            Datos Bancarios para Transferencias
-          </h3>
-          <div class="flex items-center gap-3">
-            <span v-if="config.banco_nombre" class="text-xs text-green-600 dark:text-green-400">
-              <i class="fa-solid fa-check-circle mr-1"></i>{{ config.banco_nombre }}
-            </span>
-            <span v-else class="text-xs text-amber-500">
-              <i class="fa-solid fa-circle-xmark mr-1"></i>No configurado
-            </span>
-            <i :class="['fa-solid fa-chevron-down text-xs transition-transform', bancariosExpanded ? 'rotate-180' : '']"></i>
-          </div>
-        </div>
-      </button>
-
-      <div v-if="bancariosExpanded" class="mt-4 space-y-4 max-w-lg">
-        <BaseInput v-model="config.banco_nombre" label="Banco" placeholder="Banco Francés, Galicia, etc." />
-
-        <BaseInput v-model="config.banco_titular" label="Titular" placeholder="Nombre completo del titular" />
-
-        <BaseInput v-model="config.banco_alias" label="Alias" placeholder="alias.cbutransferencia" />
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="saving" @click="saveConfig(BANCOS_KEYS)">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <p class="text-[11px] text-slate-400">Los cambios se aplican inmediatamente</p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="carritosDefaultExpanded = !carritosDefaultExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-cash-register text-emerald-600"></i>
-            Carritos del POS
-          </h3>
-          <div class="flex items-center gap-3">
-            <span v-if="carritosDefault.length" class="text-xs text-slate-500 dark:text-slate-400">{{ carritosDefault.length }} carrito(s)</span>
-            <span v-else class="text-xs text-amber-500">
-              <i class="fa-solid fa-circle-xmark mr-1"></i>No configurado
-            </span>
-            <i :class="['fa-solid fa-chevron-down text-xs transition-transform', carritosDefaultExpanded ? 'rotate-180' : '']"></i>
-          </div>
-        </div>
-      </button>
-
-      <div v-if="carritosDefaultExpanded" class="mt-4 space-y-4 max-w-lg">
-        <div class="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded p-3 mb-1">
-          <p class="text-xs text-emerald-700 dark:text-emerald-300">
-            <i class="fa-solid fa-circle-info mr-1"></i>
-            Estos carritos quedan <strong>siempre abiertos</strong> en el POS: si alguien los borra o renombra, se vuelven a crear al recargar. Ejemplos: Mostrador, Mesa 1, Mesa 2...
-          </p>
-        </div>
-
-        <div class="space-y-1.5">
-          <div
-            v-for="nombre in carritosDefault"
-            :key="nombre"
-            class="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-sm text-slate-700 dark:text-slate-200"
-          >
-            <i class="fa-solid fa-receipt text-emerald-500 text-xs"></i>
-            <span class="flex-1 truncate">{{ nombre }}</span>
-            <button
-              type="button"
-              class="shrink-0 w-6 h-6 rounded flex items-center justify-center text-slate-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition"
-              title="Quitar de la lista"
-              @click="quitarCarritoDefault(nombre)"
-            >
-              <i class="fa-solid fa-xmark text-[10px]"></i>
-            </button>
-          </div>
-          <p v-if="!carritosDefault.length" class="text-xs text-slate-400 italic">Sin carritos por defecto. Agregá los que quieras siempre abiertos.</p>
-        </div>
-
-        <div class="flex gap-2">
-          <input
-            v-model="nombreCarritoDefault"
-            type="text"
-            maxlength="40"
-            placeholder="Mostrador, Mesa 1..."
-            class="flex-1 min-w-0 text-sm rounded-lg border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500/40"
-            @keyup.enter="agregarCarritoDefault"
-          />
-          <BaseButton variant="secondary" :disabled="!nombreCarritoDefault.trim()" @click="agregarCarritoDefault">
-            <i class="fa-solid fa-plus"></i> Agregar
-          </BaseButton>
-        </div>
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="saving" @click="saveCarritosDefault">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <p class="text-[11px] text-slate-400">Se aplican al recargar el POS</p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="mercadopagoExpanded = !mercadopagoExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-brands fa-cc-mastercard text-brand-600"></i>
-            MercadoPago (QR y Smart Point)
-          </h3>
-          <div class="flex items-center gap-3">
-            <span v-if="config.mercadopago_enabled === 'true' && config.mercadopago_access_token" class="text-xs text-green-600 dark:text-green-400">
-              <i class="fa-solid fa-check-circle mr-1"></i>Configurado
-            </span>
-            <span v-else class="text-xs text-amber-500">
-              <i class="fa-solid fa-circle-xmark mr-1"></i>No configurado
-            </span>
-            <i :class="['fa-solid fa-chevron-down text-xs transition-transform', mercadopagoExpanded ? 'rotate-180' : '']"></i>
-          </div>
-        </div>
-      </button>
-
-      <div v-if="mercadopagoExpanded" class="mt-4 space-y-4 max-w-lg">
-        <div class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded p-3 mb-4">
-          <p class="text-xs text-blue-700 dark:text-blue-300">
-            <i class="fa-solid fa-circle-info mr-1"></i>
-            Configurá tu Access Token y luego usá los botones de abajo para crear automáticamente la sucursal, caja y QR fijo de MercadoPago.
-          </p>
-          <BaseButton variant="secondary" class="mt-3" @click="abrirAyudaMp('alta')">
-            <i class="fa-solid fa-circle-question"></i> Ayuda: alta y errores
-          </BaseButton>
-        </div>
-        <AyudaMercadoPago v-model="mpAyuda" v-model:vista="mpAyudaVista" />
-
-        <BaseSelect
-          v-model="config.mercadopago_enabled"
-          label="Habilitar MercadoPago"
-          :options="[
-            { value: 'false', label: 'Deshabilitado' },
-            { value: 'true', label: 'Habilitado' }
-          ]"
-          option-value="value"
-          option-label="label"
-        />
-
-        <BaseSelect
-          v-model="config.mercadopago_mode"
-          label="Entorno"
-          :options="[
-            { value: 'sandbox', label: 'Sandbox (Pruebas)' },
-            { value: 'prod', label: 'Producción' }
-          ]"
-          option-value="value"
-          option-label="label"
-        />
-
-        <BaseInput v-model="config.mercadopago_access_token" label="Access Token" type="password" placeholder="APP_USR-..." hint="Lo encontrás en: MercadoPago Dev → Tus integraciones → Credenciales de producción" />
-        <p v-if="mpCuentaToken" class="text-xs text-slate-600 dark:text-slate-300">
-          Este token es de la cuenta <strong>{{ mpCuentaToken }}</strong>.
-        </p>
-
-        <div v-if="config.mercadopago_store_id || config.mercadopago_external_pos_id" class="border border-slate-200 dark:border-slate-700 rounded-lg p-3 text-sm text-slate-600 dark:text-slate-300">
-          <p class="font-semibold text-slate-900 dark:text-white mb-1">Sucursal y caja en uso</p>
-          <p>Sucursal: <strong>{{ config.mercadopago_external_store_id || 'sin crear' }}</strong><span v-if="config.mercadopago_store_id"> (ID {{ config.mercadopago_store_id }})</span></p>
-          <p>Caja: <strong>{{ config.mercadopago_external_pos_id || 'sin crear' }}</strong><span v-if="config.mercadopago_pos_id_qr"> (ID {{ config.mercadopago_pos_id_qr }})</span></p>
-          <div v-if="config.mercadopago_qr_fijo_url" class="mt-2">
-            <img :src="config.mercadopago_qr_fijo_url" alt="QR fijo de la caja" class="w-32 h-32 bg-white rounded p-1" />
-            <a :href="config.mercadopago_qr_fijo_url" target="_blank" rel="noopener noreferrer" class="inline-block py-1 font-semibold text-brand-600 dark:text-brand-400 hover:underline">Abrir el QR para imprimir</a>
-          </div>
-          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Si cambiaste de cuenta, creá de nuevo las dos.</p>
-        </div>
-
-        <hr class="border-slate-200 dark:border-slate-700" />
-
-        <div class="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded p-3">
-          <p class="text-xs text-emerald-700 dark:text-emerald-300">
-            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>
-            <strong>Crear sucursal y caja automáticamente</strong> — Completá los datos abajo y hacemos todo desde acá.
-          </p>
-        </div>
-
-        <details class="border border-slate-200 dark:border-slate-700 rounded-lg">
-          <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
-            <i class="fa-solid fa-store mr-2"></i>Crear Sucursal
-          </summary>
-          <div class="p-4 space-y-3 border-t border-slate-200 dark:border-slate-700">
-            <BaseInput v-model="storeForm.nombre" label="Nombre de la sucursal" placeholder="Ej: Mi Tienda Central" />
-            <BaseInput v-model="storeForm.external_id" label="ID Externo" placeholder="Ej: SUC001" hint="Identificador único para tu sistema" />
-            <BaseInput v-model="storeForm.street_name" label="Calle" placeholder="Nombre de la calle" />
-            <div class="grid grid-cols-2 gap-3">
-              <BaseInput v-model="storeForm.street_number" label="Número" placeholder="123" />
-              <BaseInput v-model="storeForm.city_name" label="Ciudad" placeholder="Ciudad" />
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-              <BaseSelect
-                v-model="storeForm.state_name"
-                label="Provincia"
-                :options="[
-                  { value: 'Buenos Aires', label: 'Buenos Aires' },
-                  { value: 'Capital Federal', label: 'Capital Federal' },
-                  { value: 'Catamarca', label: 'Catamarca' },
-                  { value: 'Chaco', label: 'Chaco' },
-                  { value: 'Chubut', label: 'Chubut' },
-                  { value: 'Corrientes', label: 'Corrientes' },
-                  { value: 'Córdoba', label: 'Córdoba' },
-                  { value: 'Entre Ríos', label: 'Entre Ríos' },
-                  { value: 'Formosa', label: 'Formosa' },
-                  { value: 'Jujuy', label: 'Jujuy' },
-                  { value: 'La Pampa', label: 'La Pampa' },
-                  { value: 'La Rioja', label: 'La Rioja' },
-                  { value: 'Mendoza', label: 'Mendoza' },
-                  { value: 'Misiones', label: 'Misiones' },
-                  { value: 'Neuquén', label: 'Neuquén' },
-                  { value: 'Río Negro', label: 'Río Negro' },
-                  { value: 'Salta', label: 'Salta' },
-                  { value: 'San Juan', label: 'San Juan' },
-                  { value: 'San Luis', label: 'San Luis' },
-                  { value: 'Santa Cruz', label: 'Santa Cruz' },
-                  { value: 'Santa Fe', label: 'Santa Fe' },
-                  { value: 'Santiago del Estero', label: 'Santiago del Estero' },
-                  { value: 'Tierra del Fuego', label: 'Tierra del Fuego' },
-                  { value: 'Tucumán', label: 'Tucumán' }
-                ]"
-                option-value="value"
-                option-label="label"
-              />
-              <BaseInput v-model="storeForm.reference" label="Referencia" placeholder="Cerca de..." />
-            </div>
-            <BaseButton variant="primary" :loading="creandoStore" @click="crearSucursalMp">
-              <i class="fa-solid fa-plus mr-1"></i> Crear Sucursal
-            </BaseButton>
-          </div>
-        </details>
-
-        <details class="border border-slate-200 dark:border-slate-700 rounded-lg" :class="{ 'opacity-50': !config.mercadopago_store_id }">
-          <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" :class="{ 'pointer-events-none': !config.mercadopago_store_id }">
-            <i class="fa-solid fa-desktop mr-2"></i>Crear Caja (POS)
-          </summary>
-          <div class="p-4 space-y-3 border-t border-slate-200 dark:border-slate-700">
-            <BaseInput v-model="cajaForm.nombre" label="Nombre de la caja" placeholder="Ej: Caja Principal" />
-            <BaseInput v-model="cajaForm.external_id" label="ID Externo" placeholder="Ej: CAJA001" hint="Identificador único para tu sistema" />
-            <p class="text-xs text-slate-600 dark:text-slate-400">
-              Se crea en la sucursal <strong>{{ config.mercadopago_external_store_id }}</strong>.
-            </p>
-            <BaseButton variant="primary" :loading="creandoCaja" :disabled="!config.mercadopago_store_id" @click="crearCajaMp">
-              <i class="fa-solid fa-plus mr-1"></i> Crear Caja
-            </BaseButton>
-          </div>
-        </details>
-
-        <hr class="border-slate-200 dark:border-slate-700" />
-
-        <div class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded p-3 mb-3">
-          <p class="text-xs text-blue-700 dark:text-blue-300">
-            <i class="fa-solid fa-info-circle mr-1"></i>
-            <strong>Creado desde MercadoPago:</strong> Completá estos datos si ya tenés la caja creada en el portal de MercadoPago.
-          </p>
-        </div>
-
-        <BaseInput v-model="config.mercadopago_external_pos_id" label="External POS ID" placeholder="Ej: CAJA001" hint="El external_id que asignaste a la caja en MercadoPago" />
-
-        <BaseInput v-model="config.mercadopago_pos_id_qr" label="POS ID (QR)" placeholder="Completá manualmente o crealo desde aquí" hint="ID numérico del POS para QR en MercadoPago" />
-
-        <BaseSelect
-          v-model="config.mercadopago_qr_fijo_modo"
-          label="Modo QR"
-          :options="[
-            { value: 'dinamico', label: 'Dinámico (QR en pantalla)' },
-            { value: 'hibrido', label: 'Híbrido (QR fijo + dinámico)' }
-          ]"
-          option-value="value"
-          option-label="label"
-        />
-
-        <div v-if="config.mercadopago_qr_fijo_modo === 'hibrido'" class="space-y-3">
-          <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded p-3">
-            <p class="text-xs text-amber-700 dark:text-amber-300">
-              <i class="fa-solid fa-triangle-exclamation mr-1"></i>
-              <strong>Modo Híbrido:</strong> Al tocar Cobrar, el importe llega al QR de la pantalla y también al QR impreso de esta caja. El cliente paga con cualquiera de los dos. Una caja cobra de a una venta por vez.
-            </p>
-          </div>
-          <BaseInput v-model="config.mercadopago_qr_fijo_url" label="QR Fijo (URL)" type="textarea" placeholder="Se completa automáticamente o pegá otra URL" hint="URL de la imagen del QR fijo" />
-        </div>
-
-        <BaseInput v-model="config.mercadopago_pos_id_smart" label="ID de la terminal Point" placeholder="NEWLAND_N950__N950NCB801293324" hint="Modelo + __ + número de serie. La terminal tiene que estar en modo PDV (integrado)" />
-
-        <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
-          <p class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-            <i class="fa-solid fa-shield-halved mr-1"></i>Seguridad Webhook
-          </p>
-          <div class="flex items-center gap-2">
-            <BaseInput
-              v-model="config.mercadopago_webhook_secret"
-              label="Webhook Secret"
-              type="password"
-              placeholder="Clave secreta de MP para validar webhooks"
-              hint="Recomendado. Está en el portal de MP Developer > Webhooks. Si no coincide, los avisos se rechazan"
-              class="flex-1"
-            />
-            <button
-              v-if="config.mercadopago_webhook_secret"
-              type="button"
-              class="mt-6 px-3 py-2 text-red-500 hover:text-red-700 dark:hover:text-red-400 transition-colors"
-              title="Borrar clave"
-              @click="config.mercadopago_webhook_secret = ''"
-            >
-              <i class="fa-solid fa-trash-can"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="saving" @click="saveConfig(MP_KEYS)">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <BaseButton variant="secondary" :loading="mpDiagnosticando" @click="diagnosticarMp">
-            <i class="fa-solid fa-stethoscope"></i> Guardar y revisar conexión
-          </BaseButton>
-        </div>
-
-        <div v-if="mpDiagnostico" class="border border-slate-200 dark:border-slate-700 rounded-lg p-3 space-y-3" role="status">
-          <div v-for="p in mpDiagnostico.puntos" :key="p.titulo" class="flex gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <i :class="['fa-solid mt-0.5', { ok: 'fa-circle-check text-emerald-600', aviso: 'fa-triangle-exclamation text-amber-500', error: 'fa-circle-xmark text-red-600' }[p.estado]]"></i>
-            <p><strong>{{ p.titulo }}:</strong> {{ p.detalle }}</p>
-          </div>
-          <BaseButton v-if="mpDiagnostico.puntos.some(p => p.estado === 'error')" variant="secondary" @click="abrirAyudaMp('errores')">
-            <i class="fa-solid fa-circle-question"></i> Cómo resolverlo
-          </BaseButton>
-          <div v-if="mpDiagnostico.ordenes.length" class="pt-2 border-t border-slate-200 dark:border-slate-700">
-            <p class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Últimos cobros según MercadoPago</p>
-            <p v-for="o in mpDiagnostico.ordenes" :key="o.order_id" class="text-xs text-slate-500 dark:text-slate-400">
-              {{ o.venta_numero }} · ${{ o.monto }} · {{ o.estado }}{{ o.detalle ? ` (${o.detalle})` : '' }} {{ o.mensaje }}
-            </p>
-          </div>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="qrInteropExpanded = !qrInteropExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-qrcode text-brand-600"></i>
-            QR Interoperable (todas las billeteras)
-          </h3>
-          <div class="flex items-center gap-3">
-            <span v-if="config.qr_interop_cuit && config.qr_interop_cuenta" class="text-xs text-green-600 dark:text-green-400">
-              <i class="fa-solid fa-check-circle mr-1"></i>Configurado
-            </span>
-            <span v-else class="text-xs text-amber-500">
-              <i class="fa-solid fa-circle-xmark mr-1"></i>No configurado
-            </span>
-            <i :class="['fa-solid fa-chevron-down text-xs transition-transform', qrInteropExpanded ? 'rotate-180' : '']"></i>
-          </div>
-        </div>
-      </button>
-
-      <div v-if="qrInteropExpanded" class="mt-4 space-y-4 max-w-lg">
-        <div class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded p-3">
-          <p class="text-xs text-blue-700 dark:text-blue-300">
-            <i class="fa-solid fa-circle-info mr-1"></i>
-            Este QR sigue el estándar EMVCo QRCPS v1.0 (BCRA Com. "A" 6425).
-            Cualquier billetera interoperable (Brubank, Personal Pay, MODO, MercadoPago, etc.)
-            puede pagarlo: el importe llega por transferencia inmediata a la CBU/CVU que cargués.
-            La venta se cierra cuando confirmás manualmente el pago.
-          </p>
-        </div>
-
-        <BaseInput v-model="config.qr_interop_cuit" label="CUIT/CUIL del comercio *" placeholder="Ej: 20111222333" hint="Debe tener 11 dígitos" />
-
-        <BaseInput v-model="config.qr_interop_cuenta" label="CBU, CVU o alias *" placeholder="Ej: 0000073100000000001234 o maxi@casillas" hint="Cuenta a la que llega el pago. No importa el banco: si la billetera del cliente no es interoperable, no podrá pagarlo." />
-
-        <BaseInput v-model="config.qr_interop_nombre" label="Nombre del comercio *" placeholder="Ej: MI NEGOCIO" hint="Se muestra en el QR. Sin acentos, máx. 25 caracteres" />
-
-        <BaseInput v-model="config.qr_interop_ciudad" label="Ciudad (opcional)" placeholder="Ej: MAR DEL PLATA" hint="Máx. 15 caracteres" />
-
-        <BaseInput v-model="config.qr_interop_mcc" label="MCC (código de categoría) (opcional)" placeholder="Ej: 9700" hint="4 dígitos. Default 9700: comercio sin categoría específica" />
-
-        <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded p-3">
-          <p class="text-xs text-amber-700 dark:text-amber-300">
-            <i class="fa-solid fa-triangle-exclamation mr-1"></i>
-            Probá el primer pago con un monto bajo. El QR cobra a través de transferencia
-            (sin señalar automáticamente la venta en el sistema: confirmás a mano al ver el ingreso).
-          </p>
-        </div>
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="saving" @click="saveConfig(QR_INTEROP_KEYS)">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <p class="text-[11px] text-slate-400">Los cambios se aplican inmediatamente</p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading && MOSTRAR_LABORATORIO_QR">
-      <button class="w-full text-left" @click="qrLaboratorioExpanded = !qrLaboratorioExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-flask text-violet-600"></i>
-            Laboratorio de QR
-          </h3>
-          <div class="flex items-center gap-3">
-            <span class="text-xs text-slate-400">Probar billeteras sin deployar</span>
-            <i :class="['fa-solid fa-chevron-down text-xs transition-transform', qrLaboratorioExpanded ? 'rotate-180' : '']"></i>
-          </div>
-        </div>
-      </button>
-
-      <div v-if="qrLaboratorioExpanded" class="mt-4">
-        <LaboratorioQr
-          :cuit="config.qr_interop_cuit"
-          :cuenta="config.qr_interop_cuenta"
-          :nombre="config.qr_interop_nombre"
-          :ciudad="config.qr_interop_ciudad"
-          :mcc="config.qr_interop_mcc"
-        />
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="ventasExpanded = !ventasExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-receipt text-brand-600"></i>
-            Factura Electrónica Automática por Medio de Pago
-          </h3>
-          <i :class="['fa-solid fa-chevron-down text-xs transition-transform', ventasExpanded ? 'rotate-180' : '']"></i>
-        </div>
-      </button>
-
-      <div v-if="ventasExpanded" class="mt-4 space-y-4 max-w-lg">
-        <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg p-4">
-          <p class="text-xs text-slate-600 dark:text-slate-400 mb-4">
-            Activá o desactivá la emisión automática de facturas electrónicas para cada medio de pago.
-            Cuando está <strong>OFF</strong>, la factura se emite manualmente desde el ticket.
-          </p>
-
-          <div class="space-y-4">
-            <BaseToggle
-              v-model="facturaAuto.efectivo"
-              label="Efectivo"
-              description="Factura automática al cobrar en efectivo"
-              size="sm"
-            />
-            <BaseToggle
-              v-model="facturaAuto.debito"
-              label="Débito"
-              description="Factura automática al cobrar con tarjeta de débito"
-              size="sm"
-            />
-            <BaseToggle
-              v-model="facturaAuto.credito"
-              label="Crédito"
-              description="Factura automática al cobrar con tarjeta de crédito"
-              size="sm"
-            />
-            <BaseToggle
-              v-model="facturaAuto.transferencia"
-              label="Transferencia"
-              description="Factura automática al cobrar por transferencia bancaria"
-              size="sm"
-            />
-            <BaseToggle
-              v-model="facturaAuto.cta_corriente"
-              label="Cuenta Corriente"
-              description="Factura automática al cobrar a cuenta corriente"
-              size="sm"
-            />
-            <BaseToggle
-              v-model="facturaAuto.mercadopago_qr"
-              label="MercadoPago QR"
-              description="Factura automática al cobrar con QR de MercadoPago"
-              size="sm"
-            />
-            <BaseToggle
-              v-model="facturaAuto.mercadopago_pos"
-              label="MercadoPago POS"
-              description="Factura automática al cobrar con Smart Point de MercadoPago"
-              size="sm"
-            />
-          </div>
-        </div>
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="saving" @click="saveConfig(VENTAS_KEYS)">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <p class="text-[11px] text-slate-400">Los cambios se aplican inmediatamente</p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button 
-        type="button" 
-        class="w-full text-left" 
-        @click.prevent.stop="recargasExpanded = !recargasExpanded"
+  <div class="lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)] lg:gap-8 max-w-6xl">
+    <AjustesIndice
+      :class="seccionRuta ? 'hidden lg:block' : ''"
+      :activa="seccion"
+      :resumenes="resumenes"
+      :sin-guardar="sinGuardar"
+    />
+
+    <section
+      aria-labelledby="titulo-seccion"
+      class="min-w-0"
+      :class="seccionRuta ? '' : 'hidden lg:block'"
+    >
+      <router-link
+        :to="{ name: 'ajustes' }"
+        class="lg:hidden inline-flex items-center gap-2 min-h-[44px] mb-1 text-sm font-medium text-brand-700 dark:text-brand-300"
       >
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-mobile-screen-button text-brand-600"></i>
-            Servicio de Recargas
-          </h3>
-          <i :class="['fa-solid fa-chevron-down text-xs transition-transform', recargasExpanded ? 'rotate-180' : '']"></i>
-        </div>
-      </button>
+        <i class="fa-solid fa-chevron-left text-xs" aria-hidden="true"></i>Todos los ajustes
+      </router-link>
 
-      <div v-if="recargasExpanded" class="mt-4 space-y-4">
-        <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg p-4">
-          <p class="text-xs text-slate-600 dark:text-slate-400">
-            Configurá las recargas de saldo (SUBE, etc.): cuánto se carga por unidad, el adicional que cobra el
-            negocio y <strong>de qué cuenta sale el dinero</strong>. Al confirmar la venta, el monto cargado se
-            registra como <strong>egreso real de caja</strong> de esa cuenta y el adicional queda como ganancia.
+      <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+        <header class="px-4 sm:px-6 pt-5 pb-5">
+          <h2 id="titulo-seccion" ref="titulo" tabindex="-1" class="text-xl font-semibold font-display tracking-normal text-slate-900 dark:text-white outline-none">
+            {{ actual.titulo }}
+          </h2>
+          <p class="mt-1 max-w-xl text-sm text-slate-600 dark:text-slate-400">{{ actual.descripcion }}</p>
+        </header>
+
+        <div v-if="estadoCarga[seccion] === 'cargando'" class="px-4 sm:px-6 pb-8 space-y-5 max-w-xl" role="status">
+          <span class="sr-only">Cargando la configuración</span>
+          <div v-for="n in 3" :key="n" class="space-y-2">
+            <div class="skeleton h-3 w-28"></div>
+            <div class="skeleton h-10 w-full"></div>
+          </div>
+        </div>
+
+        <!-- Sin los datos reales no se muestra el formulario: guardar los valores por
+             defecto pisaría la configuración que sí está en el servidor. -->
+        <div v-else-if="estadoCarga[seccion] === 'error'" class="px-4 sm:px-6 pb-8" role="alert">
+          <p class="text-sm text-slate-700 dark:text-slate-300">
+            No se pudo cargar esta configuración. Revisá la conexión y probá de nuevo; lo guardado no cambió.
           </p>
+          <BaseButton variant="secondary" class="mt-4" @click="cargar(fuenteDe(seccion))">Volver a cargar</BaseButton>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
-          <div>
-            <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">
-              Monto base por unidad
-            </label>
-            <div class="relative">
-              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">$</span>
-              <input
-                v-model.number="recargas.monto_base"
-                type="number"
-                min="1"
-                step="100"
-                class="w-full pl-7 pr-3 py-2 text-sm font-mono-data bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none"
-              >
+        <template v-else>
+          <div class="px-4 sm:px-6 pb-6" @focusout="alSalirDeCampo">
+            <!-- Pantalla de venta -->
+            <template v-if="seccion === 'venta'">
+              <AjusteBloque titulo="Al abrir el POS" ayuda="Es el punto de partida: después cada uno puede cambiarlo en su equipo.">
+                <BaseSelect
+                  v-model="posConfig.productViewMode"
+                  label="Cómo se ven los productos"
+                  placeholder=""
+                  :options="[
+                    { value: 'grilla', label: 'Grilla (tarjetas)' },
+                    { value: 'lista', label: 'Lista (compacta)' }
+                  ]"
+                />
+                <BaseToggle
+                  v-model="posConfig.showStatsPanel"
+                  label="Mostrar el panel de estadísticas"
+                  description="Aparece a la derecha del POS"
+                />
+              </AjusteBloque>
+              <AjusteBloque titulo="Medios de pago habilitados" ayuda="Los que desmarques no aparecen al cobrar.">
+                <fieldset class="grid sm:grid-cols-2 gap-x-6">
+                  <legend class="sr-only">Medios de pago habilitados</legend>
+                  <label
+                    v-for="m in MEDIOS_PAGO_POS"
+                    :key="m.value"
+                    class="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-slate-800 dark:text-slate-200"
+                  >
+                    <input
+                      type="checkbox"
+                      class="w-4 h-4 text-brand-600 border-slate-300 rounded"
+                      :checked="posConfig.enabledPaymentMethods.includes(m.value)"
+                      @change="togglePosPaymentMethod(m.value)"
+                    />
+                    {{ m.label }}
+                  </label>
+                </fieldset>
+                <AjusteNota v-if="!posConfig.enabledPaymentMethods.length" tipo="aviso">
+                  Sin ningún medio de pago no se va a poder cobrar en el POS.
+                </AjusteNota>
+              </AjusteBloque>
+            </template>
+
+            <!-- Carritos fijos -->
+            <AjusteBloque v-else-if="seccion === 'carritos'">
+              <ul v-if="carritosDefault.length" class="divide-y divide-slate-200 dark:divide-slate-800 border-y border-slate-200 dark:border-slate-800">
+                <li v-for="nombre in carritosDefault" :key="nombre" class="flex items-center gap-3 min-h-[44px] text-sm text-slate-800 dark:text-slate-200">
+                  <span class="flex-1 truncate">{{ nombre }}</span>
+                  <BaseButton variant="ghost" size="sm" :aria-label="`Quitar ${nombre}`" @click="quitarCarritoDefault(nombre)">Quitar</BaseButton>
+                </li>
+              </ul>
+              <p v-else class="text-sm text-slate-600 dark:text-slate-400">
+                Todavía no hay carritos fijos. Agregá el primero, por ejemplo “Mostrador” o “Mesa 1”.
+              </p>
+              <div class="flex gap-2 items-end">
+                <BaseInput :input-attrs="{ maxlength: '40' }" v-model="nombreCarritoDefault" label="Nombre del carrito" placeholder="Mesa 1" @enter="agregarCarritoDefault" />
+                <BaseButton variant="secondary" class="shrink-0 md:h-[42px]" @click="agregarCarritoDefault">Agregar</BaseButton>
+              </div>
+            </AjusteBloque>
+
+            <!-- Recargas -->
+            <template v-else-if="seccion === 'recargas'">
+              <AjusteBloque titulo="Precio">
+                <div class="grid sm:grid-cols-2 gap-4">
+                  <BaseInput :input-attrs="{ min: '1', step: '100', inputmode: 'numeric' }"
+                    id="campo-monto_base"
+                    v-model.number="recargas.monto_base"
+                    type="number"                     label="Monto por unidad ($)"
+                    hint="Solo se venden múltiplos de este monto"
+                    :error="err('monto_base')"
+                  />
+                  <BaseInput :input-attrs="{ min: '0', max: '100', step: '1', inputmode: 'numeric' }"
+                    id="campo-adicional_pct"
+                    v-model.number="recargas.adicional_pct"
+                    type="number"                     label="Adicional del negocio (%)"
+                    :hint="`El cliente paga ${fc(recargaPrecioUnitario)} por unidad`"
+                    :error="err('adicional_pct')"
+                  />
+                </div>
+              </AjusteBloque>
+              <AjusteBloque titulo="Caja" ayuda="Al vender una recarga, el monto cargado puede registrarse como egreso. El adicional queda como ganancia.">
+                <BaseToggle
+                  v-model="recargas.genera_egreso"
+                  label="Registrar el egreso en la caja"
+                  description="Apagalo si la recarga no tiene que afectar el cierre"
+                />
+                <BaseSelect
+                  v-if="recargas.genera_egreso"
+                  v-model="recargas.medio_pago_carga"
+                  label="De qué cuenta sale el dinero"
+                  placeholder=""
+                  :options="MEDIOS_CARGA"
+                />
+              </AjusteBloque>
+              <AjusteBloque titulo="Producto">
+                <BaseSelect
+                  v-model="recargas.producto_id"
+                  label="Producto que representa la recarga"
+                  placeholder=""
+                  :options="[{ value: null, label: 'Sin elegir' }, ...productosRecarga.map(p => ({ value: p.id, label: `${p.nombre} (${fc(p.precio_venta)})` }))]"
+                  hint="Se listan solo los productos sin control de stock"
+                />
+              </AjusteBloque>
+            </template>
+
+            <!-- Cierre automático -->
+            <AjusteBloque v-else-if="seccion === 'cierre-caja'">
+              <BaseToggle
+                v-model="cajaConfig.caja_cierre_automatico"
+                label="Cerrar la caja si quedó abierta del día anterior"
+                description="Se cierra con el monto calculado y queda para conciliar en el Historial de caja"
+              />
+              <BaseSelect
+                v-if="cajaConfig.caja_cierre_automatico"
+                v-model="cajaConfig.caja_cierre_automatico_hora"
+                label="Hora en que empieza un día nuevo"
+                placeholder=""
+                :options="HORAS"
+                hint="Hora argentina. Si cerrás de madrugada, elegí una hora posterior al cierre"
+              />
+              <AjusteNota v-else tipo="aviso">
+                La caja va a quedar abierta hasta que alguien la cierre, y mientras tanto no se puede abrir la del día siguiente.
+              </AjusteNota>
+            </AjusteBloque>
+
+            <!-- Billetes y monedas -->
+            <AjusteBloque v-else-if="seccion === 'efectivo'">
+              <p v-if="!denominaciones.length" class="text-sm text-slate-600 dark:text-slate-400">
+                No hay ningún valor cargado. Agregá al menos uno o restaurá la lista original.
+              </p>
+              <ul v-else class="divide-y divide-slate-200 dark:divide-slate-800 border-y border-slate-200 dark:border-slate-800">
+                <li v-for="(d, i) in denominaciones" :key="d.id ?? 'nuevo' + i" class="py-3">
+                  <div class="grid grid-cols-2 sm:grid-cols-[1fr_8rem_6rem_auto] gap-x-3 gap-y-2 items-center">
+                    <BaseInput :input-attrs="{ min: '0', step: '1', inputmode: 'numeric' }"
+                      :id="`campo-denom-${i}`"
+                      v-model.number="d.valor"
+                      type="number" size="sm"
+                      :aria-label="`Valor ${i + 1}`"
+                      input-class="text-right tabular-nums"
+                    >
+                      <template #prefix>$</template>
+                    </BaseInput>
+                    <BaseSelect :model-value="d.tipo" :options="TIPOS_DENOM" placeholder="" size="sm" :aria-label="`Tipo del valor ${i + 1}`" @update:model-value="cambiarTipoDenominacion(d, $event)" />
+                    <BaseToggle v-model="d.activo" size="sm" label="Usar" />
+                    <BaseButton variant="ghost" size="sm" class="justify-self-end" :aria-label="`Quitar ${formatearDenominacion(d.valor)}`" @click="quitarDenominacion(d)">Quitar</BaseButton>
+                  </div>
+                  <p v-if="err(`denom-${i}`)" class="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">{{ err(`denom-${i}`) }}</p>
+                </li>
+              </ul>
+              <div class="flex flex-wrap gap-2">
+                <BaseButton variant="secondary" @click="agregarDenominacion">Agregar valor</BaseButton>
+                <BaseButton variant="ghost" :loading="guardandoDenoms" @click="restaurarDefaultsDenominaciones">Restaurar la lista original</BaseButton>
+              </div>
+            </AjusteBloque>
+
+            <!-- MercadoPago -->
+            <template v-else-if="seccion === 'mercadopago'">
+              <AyudaMercadoPago v-model="mpAyuda" v-model:vista="mpAyudaVista" />
+              <AjusteBloque titulo="Tu cuenta">
+                <BaseToggle v-bind="interruptor('mercadopago_enabled')" label="Cobrar con MercadoPago" />
+                <BaseSelect
+                  v-model="config.mercadopago_mode"
+                  label="Entorno"
+                  placeholder=""
+                  :options="[
+                    { value: 'sandbox', label: 'Pruebas (no cobra de verdad)' },
+                    { value: 'prod', label: 'Producción' }
+                  ]"
+                />
+                <BaseInput :input-attrs="{ autocomplete: 'off' }"
+                  v-model="config.mercadopago_access_token"
+                  label="Access Token"
+                  type="password"
+                                    placeholder="APP_USR-..."
+                  :hint="mpCuentaToken ? `Es de la cuenta ${mpCuentaToken}` : 'Está en MercadoPago Developers, Tus integraciones, Credenciales de producción'"
+                />
+                <AjusteNota v-if="config.mercadopago_enabled === 'true' && !config.mercadopago_access_token" tipo="aviso">
+                  Falta el Access Token: sin él no se puede cobrar con MercadoPago.
+                </AjusteNota>
+                <BaseButton variant="secondary" @click="abrirAyudaMp('alta')">Ver el alta paso a paso</BaseButton>
+              </AjusteBloque>
+
+              <AjusteBloque titulo="Sucursal y caja" ayuda="MercadoPago las pide para saber a dónde mandar cada cobro.">
+                <div v-if="config.mercadopago_store_id || config.mercadopago_external_pos_id" class="flex flex-wrap gap-4 text-sm text-slate-700 dark:text-slate-300">
+                  <dl class="flex-1 min-w-[12rem] space-y-2">
+                    <div>
+                      <dt class="text-xs text-slate-500 dark:text-slate-400">Sucursal en uso</dt>
+                      <dd class="font-medium text-slate-900 dark:text-white">{{ config.mercadopago_external_store_id || 'Sin crear' }}<span v-if="config.mercadopago_store_id" class="font-normal text-slate-500 dark:text-slate-400"> (ID {{ config.mercadopago_store_id }})</span></dd>
+                    </div>
+                    <div>
+                      <dt class="text-xs text-slate-500 dark:text-slate-400">Caja en uso</dt>
+                      <dd class="font-medium text-slate-900 dark:text-white">{{ config.mercadopago_external_pos_id || 'Sin crear' }}<span v-if="config.mercadopago_pos_id_qr" class="font-normal text-slate-500 dark:text-slate-400"> (ID {{ config.mercadopago_pos_id_qr }})</span></dd>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Si cambiaste de cuenta, creá de nuevo las dos.</p>
+                  </dl>
+                  <div v-if="config.mercadopago_qr_fijo_url">
+                    <img :src="config.mercadopago_qr_fijo_url" alt="QR fijo de la caja" class="w-28 h-28 bg-white rounded-lg p-1" />
+                    <a :href="config.mercadopago_qr_fijo_url" target="_blank" rel="noopener noreferrer" class="inline-block py-1 text-sm font-medium text-brand-700 dark:text-brand-300 underline">Abrir para imprimir</a>
+                  </div>
+                </div>
+
+                <details class="ajuste-detalle">
+                  <summary>Crear la sucursal</summary>
+                  <div class="space-y-4 pb-4">
+                    <BaseInput v-model="storeForm.nombre" label="Nombre de la sucursal" placeholder="Mi tienda central" />
+                    <BaseInput v-model="storeForm.external_id" label="Código propio" placeholder="SUC001" hint="Un identificador que elegís vos" />
+                    <div class="grid grid-cols-[1fr_6rem] gap-3">
+                      <BaseInput v-model="storeForm.street_name" label="Calle" />
+                      <BaseInput v-model="storeForm.street_number" label="Número" />
+                    </div>
+                    <div class="grid sm:grid-cols-2 gap-4">
+                      <BaseInput v-model="storeForm.city_name" label="Ciudad" />
+                      <BaseSelect v-model="storeForm.state_name" label="Provincia" :options="PROVINCIAS" />
+                    </div>
+                    <BaseInput v-model="storeForm.reference" label="Referencia (opcional)" placeholder="Cerca de la plaza" />
+                    <BaseButton variant="secondary" :loading="creandoStore" @click="crearSucursalMp">Crear sucursal</BaseButton>
+                  </div>
+                </details>
+                <details class="ajuste-detalle !mt-0">
+                  <summary>Crear la caja</summary>
+                  <p v-if="!config.mercadopago_store_id" class="pb-4 text-sm text-slate-600 dark:text-slate-400">
+                    Primero creá la sucursal: la caja se registra dentro de ella.
+                  </p>
+                  <div v-else class="space-y-4 pb-4">
+                    <BaseInput v-model="cajaForm.nombre" label="Nombre de la caja" placeholder="Caja principal" />
+                    <BaseInput v-model="cajaForm.external_id" label="Código propio" placeholder="CAJA001" :hint="`Se crea en la sucursal ${config.mercadopago_external_store_id}`" />
+                    <BaseButton variant="secondary" :loading="creandoCaja" @click="crearCajaMp">Crear caja</BaseButton>
+                  </div>
+                </details>
+                <details class="ajuste-detalle !mt-0">
+                  <summary>Ya tengo la caja creada en MercadoPago</summary>
+                  <div class="space-y-4 pb-4">
+                    <BaseInput v-model="config.mercadopago_external_pos_id" label="Código de la caja (external_id)" placeholder="CAJA001" />
+                    <BaseInput :input-attrs="{ inputmode: 'numeric' }" v-model="config.mercadopago_pos_id_qr" label="ID numérico de la caja (POS ID)" />
+                  </div>
+                </details>
+              </AjusteBloque>
+
+              <AjusteBloque titulo="QR">
+                <BaseSelect
+                  v-model="config.mercadopago_qr_fijo_modo"
+                  label="Dónde paga el cliente"
+                  placeholder=""
+                  :options="[
+                    { value: 'dinamico', label: 'Con el QR de la pantalla' },
+                    { value: 'hibrido', label: 'Con el de la pantalla o el impreso' }
+                  ]"
+                  :hint="config.mercadopago_qr_fijo_modo === 'hibrido' ? 'El importe llega a los dos. Cada caja cobra una venta por vez' : ''"
+                />
+                <BaseInput
+                  v-if="config.mercadopago_qr_fijo_modo === 'hibrido'"
+                  v-model="config.mercadopago_qr_fijo_url"
+                  label="Imagen del QR impreso (URL)"
+                  hint="Se completa sola al crear la caja"
+                />
+              </AjusteBloque>
+
+              <AjusteBloque titulo="Terminal Point">
+                <BaseInput
+                  v-model="config.mercadopago_pos_id_smart"
+                  label="ID de la terminal"
+                  placeholder="NEWLAND_N950__N950NCB801293324"
+                  hint="Modelo, dos guiones bajos y número de serie. La terminal tiene que estar en modo PDV (integrado)"
+                />
+              </AjusteBloque>
+
+              <AjusteBloque titulo="Confirmación de los pagos">
+                <BaseInput :input-attrs="{ autocomplete: 'off' }"
+                  v-model="config.mercadopago_webhook_secret"
+                  label="Clave secreta del webhook"
+                  type="password"
+                                    hint="Recomendada. Está en MercadoPago Developers, Webhooks. Si no coincide, los avisos de pago se rechazan"
+                />
+                <BaseButton v-if="config.mercadopago_webhook_secret" variant="ghost" size="sm" @click="config.mercadopago_webhook_secret = ''">Borrar la clave</BaseButton>
+              </AjusteBloque>
+
+              <AjusteBloque titulo="Revisar la conexión" ayuda="Guarda los cambios y consulta a MercadoPago si la cuenta, la caja y la terminal responden.">
+                <BaseButton variant="secondary" :loading="mpDiagnosticando || saving" @click="diagnosticarMp">Guardar y revisar</BaseButton>
+                <div v-if="mpDiagnostico" class="space-y-3 text-sm text-slate-700 dark:text-slate-300" role="status">
+                  <div v-for="p in mpDiagnostico.puntos" :key="p.titulo" class="flex gap-2.5">
+                    <i :class="['fa-solid mt-1', { ok: 'fa-circle-check text-emerald-600', aviso: 'fa-triangle-exclamation text-amber-500', error: 'fa-circle-xmark text-red-600' }[p.estado]]" aria-hidden="true"></i>
+                    <p><strong>{{ p.titulo }}:</strong> {{ p.detalle }}</p>
+                  </div>
+                  <BaseButton v-if="mpDiagnostico.puntos.some(p => p.estado === 'error')" variant="secondary" @click="abrirAyudaMp('errores')">Ver cómo resolverlo</BaseButton>
+                  <div v-if="mpDiagnostico.ordenes.length" class="pt-3 border-t border-slate-200 dark:border-slate-800">
+                    <p class="font-semibold mb-1">Últimos cobros según MercadoPago</p>
+                    <p v-for="o in mpDiagnostico.ordenes" :key="o.order_id">
+                      {{ o.venta_numero }}, ${{ o.monto }}, {{ o.estado }}{{ o.detalle ? ` (${o.detalle})` : '' }} {{ o.mensaje }}
+                    </p>
+                  </div>
+                </div>
+              </AjusteBloque>
+            </template>
+
+            <!-- QR interoperable -->
+            <template v-else-if="seccion === 'qr-interoperable'">
+              <AjusteBloque>
+                <AjusteNota tipo="aviso">
+                  El sistema no se entera solo de que pagaron: la venta se cierra cuando confirmás a mano que entró el dinero. Probá el primer cobro con un monto bajo.
+                </AjusteNota>
+                <BaseInput id="campo-qr_interop_cuenta" v-model="config.qr_interop_cuenta" label="CBU, CVU o alias" placeholder="mi.negocio.alias" hint="La cuenta donde llega el pago" />
+                <BaseInput :input-attrs="{ inputmode: 'numeric' }" id="campo-qr_interop_cuit" v-model="config.qr_interop_cuit" label="CUIT o CUIL" placeholder="20111222333" :error="err('qr_interop_cuit')" />
+                <BaseInput id="campo-qr_interop_nombre" v-model="config.qr_interop_nombre" label="Nombre del comercio" placeholder="MI NEGOCIO" hint="Es lo que ve el cliente al pagar. Sin acentos, hasta 25 letras" :error="err('qr_interop_nombre')" />
+                <BaseInput id="campo-qr_interop_ciudad" v-model="config.qr_interop_ciudad" label="Ciudad (opcional)" placeholder="MAR DEL PLATA" hint="Hasta 15 letras" :error="err('qr_interop_ciudad')" />
+                <BaseInput :input-attrs="{ inputmode: 'numeric' }" id="campo-qr_interop_mcc" v-model="config.qr_interop_mcc" label="Código de rubro, MCC (opcional)" placeholder="9700" hint="4 dígitos. 9700 es un comercio sin rubro específico" :error="err('qr_interop_mcc')" />
+              </AjusteBloque>
+              <AjusteBloque v-if="MOSTRAR_LABORATORIO_QR" titulo="Laboratorio de QR">
+                <LaboratorioQr
+                  :cuit="config.qr_interop_cuit"
+                  :cuenta="config.qr_interop_cuenta"
+                  :nombre="config.qr_interop_nombre"
+                  :ciudad="config.qr_interop_ciudad"
+                  :mcc="config.qr_interop_mcc"
+                />
+              </AjusteBloque>
+            </template>
+
+            <!-- Transferencias -->
+            <AjusteBloque v-else-if="seccion === 'transferencias'">
+              <BaseInput v-model="config.banco_alias" label="Alias" placeholder="mi.negocio.alias" />
+              <BaseInput v-model="config.banco_titular" label="Titular" placeholder="Nombre completo" />
+              <BaseInput v-model="config.banco_nombre" label="Banco" placeholder="Banco Galicia" />
+            </AjusteBloque>
+
+            <!-- ARCA -->
+            <template v-else-if="seccion === 'arca'">
+              <AjusteBloque>
+                <BaseSelect
+                  v-model="config.facturacion_provider"
+                  label="Servicio de facturación"
+                  placeholder=""
+                  :options="[
+                    { value: 's360', label: 'Sistemas360 (recomendado, sin certificados)' },
+                    { value: 'afip', label: 'ARCA directo (necesita certificado)' }
+                  ]"
+                />
+                <BaseSelect
+                  v-model="config.afip_mode"
+                  label="Entorno"
+                  placeholder=""
+                  :options="[
+                    { value: 'testing', label: 'Pruebas (las facturas no son válidas)' },
+                    { value: 'production', label: 'Producción' }
+                  ]"
+                />
+                <BaseInput :input-attrs="{ inputmode: 'numeric' }" id="campo-afip_cuit" v-model="config.afip_cuit" label="CUIT del negocio" placeholder="20123456789" :error="err('afip_cuit')" />
+                <BaseInput :input-attrs="{ inputmode: 'numeric' }" id="campo-afip_pto_vta" v-model="config.afip_pto_vta" label="Punto de venta" placeholder="1" hint="El número habilitado en ARCA" :error="err('afip_pto_vta')" />
+                <details class="ajuste-detalle !mt-8" :open="config.facturacion_provider === 'afip'">
+                  <summary>Certificado para ARCA directo</summary>
+                  <p class="text-sm text-slate-600 dark:text-slate-400">
+                    <template v-if="certInfo">
+                      <i class="fa-solid fa-circle-check text-emerald-600 mr-1" aria-hidden="true"></i>Cargado: {{ certInfo.subject }}, válido hasta {{ certInfo.valido_hasta }}.
+                    </template>
+                    <template v-else>Todavía no hay certificado. Se consigue en tres pasos.</template>
+                  </p>
+
+                  <ol class="mt-5 pb-4 space-y-6">
+                    <li>
+                      <h4 class="text-sm font-semibold font-sans tracking-normal text-slate-900 dark:text-white">1. Generá el pedido (CSR)</h4>
+                      <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Necesita el CUIT y el punto de venta de arriba, ya guardados.</p>
+                      <div v-if="!csrGenerado" class="mt-3 flex flex-wrap gap-2">
+                        <BaseButton variant="secondary" :loading="generando" @click="generarCsr">Generar pedido</BaseButton>
+                        <label class="btn-secondary btn-archivo">
+                          Cargar uno que ya tengo
+                          <input type="file" accept=".csr,.pem,.txt" class="sr-only" @change="cargarCsrDesdeArchivo" />
+                        </label>
+                      </div>
+                      <div v-else class="mt-3 space-y-3">
+                        <AjusteNota tipo="aviso">
+                          Descargá la clave privada y guardala en un lugar seguro. Sin ella el certificado no sirve y hay que empezar de nuevo.
+                        </AjusteNota>
+                        <pre class="max-h-32 overflow-auto rounded-lg bg-slate-100 dark:bg-slate-800 p-3 text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-all font-mono">{{ displayCsr() }}</pre>
+                        <div class="flex flex-wrap gap-2">
+                          <BaseButton variant="secondary" @click="descargarKey">Descargar clave privada</BaseButton>
+                          <BaseButton variant="secondary" @click="copiarCsr">Copiar pedido</BaseButton>
+                          <BaseButton variant="secondary" @click="descargarCsr">Descargar pedido</BaseButton>
+                          <BaseButton variant="ghost" @click="csrGenerado = false">Generar otro</BaseButton>
+                        </div>
+                      </div>
+                    </li>
+                    <li>
+                      <h4 class="text-sm font-semibold font-sans tracking-normal text-slate-900 dark:text-white">2. Subilo a ARCA</h4>
+                      <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                        Entrá a <a href="https://auth.afip.gob.ar/contribuyente_/login.xhtml" target="_blank" rel="noopener noreferrer" class="font-medium text-brand-700 dark:text-brand-300 underline">auth.afip.gob.ar</a>,
+                        abrí Administración de Certificados (WSASS), creá un certificado nuevo y pegá el pedido.
+                        Elegí el servicio WSFEV1, confirmá y descargá el archivo .crt.
+                      </p>
+                    </li>
+                    <li>
+                      <h4 class="text-sm font-semibold font-sans tracking-normal text-slate-900 dark:text-white">3. Cargá el certificado</h4>
+                      <div class="mt-3 space-y-3">
+                        <label for="campo-certificado" class="sr-only">Contenido del certificado</label>
+                        <textarea
+                          id="campo-certificado"
+                          v-model="certUpload"
+                          rows="4"
+                          class="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                          placeholder="-----BEGIN CERTIFICATE-----"
+                        ></textarea>
+                        <div class="flex flex-wrap gap-2">
+                          <label class="btn-secondary btn-archivo">
+                            Elegir archivo .crt
+                            <input type="file" accept=".crt,.pem,.txt" class="sr-only" @change="cargarCertDesdeArchivo" />
+                          </label>
+                          <BaseButton variant="secondary" :loading="subiendo" @click="subirCertificado">Guardar certificado</BaseButton>
+                        </div>
+                        <p class="pt-2 text-sm text-slate-600 dark:text-slate-400">¿Ya tenías los archivos de antes? Se guardan apenas los elegís.</p>
+                        <div class="flex flex-wrap gap-2">
+                          <label class="btn-secondary btn-archivo">
+                            Cargar clave .key
+                            <input type="file" accept=".key,.pem,.txt" class="sr-only" @change="cargarKeyDesdeArchivo" />
+                          </label>
+                          <label class="btn-secondary btn-archivo">
+                            Cargar .pem completo
+                            <input type="file" accept=".pem,.txt" class="sr-only" @change="cargarPemDesdeArchivo" />
+                          </label>
+                          <label v-if="csrGenerado" class="btn-secondary btn-archivo">
+                            Cargar pedido .csr
+                            <input type="file" accept=".csr,.pem,.txt" class="sr-only" @change="cargarCsrDesdeArchivo" />
+                          </label>
+                        </div>
+                      </div>
+                    </li>
+                  </ol>
+                </details>
+              </AjusteBloque>
+            </template>
+
+            <!-- Datos del negocio -->
+            <AjusteBloque v-else-if="seccion === 'negocio'">
+              <BaseInput :input-attrs="{ autocomplete: 'organization' }" v-model="config.empresa_nombre" label="Razón social" />
+              <BaseInput :input-attrs="{ autocomplete: 'street-address' }" v-model="config.empresa_domicilio" label="Domicilio comercial" placeholder="Calle, número, localidad y provincia" />
+              <BaseSelect
+                v-model="config.empresa_condicion_iva"
+                label="Condición frente al IVA"
+                placeholder=""
+                :options="[
+                  { value: 'responsable_inscripto', label: 'Responsable inscripto' },
+                  { value: 'monotributista', label: 'Monotributista' },
+                  { value: 'exento', label: 'Exento' }
+                ]"
+              />
+              <BaseInput v-model="config.empresa_ingresos_brutos" label="Ingresos Brutos" hint="El número, o “Exento”" />
+              <BaseInput v-model="config.empresa_fecha_inicio" label="Inicio de actividades" type="date" />
+            </AjusteBloque>
+
+            <!-- Factura automática -->
+            <AjusteBloque v-else-if="seccion === 'factura-automatica'">
+              <BaseToggle v-for="m in MEDIOS_FACTURA" :key="m.value" v-model="facturaAuto[m.value]" :label="m.label" />
+            </AjusteBloque>
+
+            <!-- Campana -->
+            <AjusteBloque v-else-if="seccion === 'avisos'">
+              <BaseSelect
+                v-model="config.avisos_lectura"
+                label="Cuando alguien lee un aviso"
+                placeholder=""
+                :options="[
+                  { value: 'usuario', label: 'Se marca leído solo para esa persona' },
+                  { value: 'global', label: 'Se marca leído para todos' }
+                ]"
+              />
+              <BaseSelect
+                v-model="config.avisos_granularidad"
+                label="Avisos de stock bajo"
+                placeholder=""
+                :options="[
+                  { value: 'tipo', label: 'Uno por día, con el listado adentro' },
+                  { value: 'producto', label: 'Uno por producto, para ir tildando' }
+                ]"
+              />
+            </AjusteBloque>
+
+            <!-- Telegram -->
+            <template v-else-if="seccion === 'telegram'">
+              <AjusteBloque titulo="Tu bot" ayuda="Creá un bot con @BotFather, que te da el token, y agregalo a tu canal. El chat ID lo da @userinfobot.">
+                <BaseInput :input-attrs="{ autocomplete: 'off' }" v-model="config.telegram_bot_token" label="Token del bot" type="password" placeholder="123456789:ABCdefGHI..." />
+                <BaseInput v-model="config.telegram_chat_id" label="Chat ID o canal" placeholder="-1001234567890" hint="Los canales empiezan con -100" />
+                <BaseButton variant="secondary" :loading="probando || saving" @click="probarEnvio">Guardar y enviar una prueba</BaseButton>
+              </AjusteBloque>
+              <AjusteBloque titulo="Qué manda">
+                <BaseToggle v-bind="interruptor('stock_aviso_enabled')" label="Resumen del día" description="El cierre de caja y los productos que quedaron con stock bajo. Sale cuando la caja ya está cerrada" />
+                <BaseInput v-if="config.stock_aviso_enabled === 'true'" v-model="config.stock_aviso_hora" label="No antes de las (hora argentina)" type="time" class="max-w-[12rem]" />
+                <BaseToggle v-bind="interruptor('alerta_resumen_diario')" label="Resumen diario de respaldos" description="Si un respaldo falla o deja de hacerse, avisa aunque esto esté apagado" />
+                <BaseToggle v-bind="interruptor('telegram_alertas_proactivas')" label="Alertas durante el día" description="Si la caja sigue abierta después de las 21:00 o hay lotes vencidos" :disabled="config.telegram_bot_interactivo !== 'true'" />
+                <p v-if="config.telegram_bot_interactivo !== 'true'" class="text-xs text-slate-500 dark:text-slate-400">Para usar las alertas, encendé “Responder consultas en el chat”.</p>
+                <BaseToggle v-bind="interruptor('telegram_bot_interactivo')" label="Responder consultas en el chat" description="El bot contesta lo que le escriban desde Telegram" />
+                <AjusteNota v-if="telegramIncompleto" tipo="aviso">
+                  Falta el token o el chat ID: mientras tanto no sale ningún aviso.
+                </AjusteNota>
+              </AjusteBloque>
+            </template>
+
+            <!-- IA -->
+            <template v-else-if="seccion === 'ia' && iaConfig">
+              <AjusteBloque>
+                <AjusteNota v-if="!iaConfig.plan_incluye_ia" tipo="aviso">
+                  Tu plan {{ iaConfig.plan }} no incluye IA. Podés dejar todo configurado, pero se empieza a usar con una licencia Pro o Enterprise.
+                </AjusteNota>
+                <BaseToggle
+                  v-model="iaConfig.habilitada"
+                  label="Usar IA"
+                  :description="iaConfig.configure_key ? 'Primero cargá y guardá la API key' : 'En las funciones que la aprovechan, como sugerir la categoría de un producto'"
+                  :disabled="iaConfig.configure_key"
+                />
+                <div class="text-sm">
+                  <div class="flex justify-between text-slate-700 dark:text-slate-300">
+                    <span>Uso del mes</span>
+                    <span class="tabular-nums">{{ USO_IA.texto }}</span>
+                  </div>
+                  <div v-if="!USO_IA.sinLimite" class="mt-2 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div class="h-full rounded-full" :class="USO_IA.pct > 80 ? 'bg-amber-500' : 'bg-brand-500'" :style="{ width: USO_IA.pct + '%' }"></div>
+                  </div>
+                  <p v-if="!USO_IA.sinLimite && USO_IA.pct >= 80" class="mt-1.5 text-xs text-amber-700 dark:text-amber-400">Cerca del límite mensual.</p>
+                </div>
+              </AjusteBloque>
+              <AjusteBloque titulo="Proveedor">
+                <BaseSelect
+                  :model-value="iaConfig.provider"
+                  label="Servicio"
+                  placeholder=""
+                  :options="iaConfig.proveedores.map(p => ({ value: p.id, label: p.nombre }))"
+                  @update:model-value="onIaProviderChange"
+                />
+                <BaseInput :input-attrs="{ autocomplete: 'off' }"
+                  v-model="iaKeyNueva"
+                  label="API key"
+                  type="password"
+                                    :placeholder="iaConfig.api_key_enmascarada ? 'Dejar vacío para mantener la actual' : 'Pegá tu API key'"
+                  :hint="iaConfig.api_key_enmascarada
+                    ? `Guardada: ${iaConfig.api_key_enmascarada} (origen: ${iaConfig.api_key_origen})`
+                    : 'Una vez guardada no se vuelve a mostrar completa'"
+                />
+                <BaseButton v-if="iaConfig.api_key_origen === 'cliente'" variant="ghost" size="sm" :loading="saving" @click="borrarIaKey">Borrar la API key guardada</BaseButton>
+                <details class="ajuste-detalle">
+                  <summary>Opciones avanzadas</summary>
+                  <div class="space-y-4 pb-4">
+                    <BaseInput v-model="iaConfig.base_url" label="URL base" placeholder="https://api.groq.com/openai/v1" hint="Vacío usa la del servicio elegido" />
+                    <BaseInput v-model="iaConfig.modelo" label="Modelo" placeholder="openai/gpt-oss-120b" hint="Vacío usa el recomendado del servicio" />
+                    <BaseInput :input-attrs="{ min: '0' }" id="campo-limite" v-model="iaLimiteTexto" label="Límite mensual de llamadas" type="number" placeholder="1000" hint="Vacío son 1000 y 0 es sin límite. La licencia puede fijar uno menor" />
+                  </div>
+                </details>
+                <BaseButton variant="secondary" :loading="iaProbando || saving" @click="probarIa">Guardar y probar la conexión</BaseButton>
+              </AjusteBloque>
+            </template>
+
+            <!-- Colores -->
+            <div v-else-if="seccion === 'colores'">
+              <p v-if="!categoriasColores.length" class="text-sm text-slate-600 dark:text-slate-400">
+                Todavía no hay categorías. Se crean desde Productos.
+              </p>
+              <ul v-else class="grid sm:grid-cols-2 xl:grid-cols-3 gap-x-6">
+                <li v-for="cat in categoriasColores" :key="cat.id">
+                  <label class="flex items-center gap-3 min-h-[48px] cursor-pointer">
+                    <input
+                      type="color"
+                      class="w-9 h-9 shrink-0 rounded-lg cursor-pointer border-0 bg-transparent p-0"
+                      :value="coloresNuevos[cat.id] || colorDeCategoria(cat)"
+                      @input="elegirColor(cat, $event.target.value)"
+                    />
+                    <span class="min-w-0">
+                      <span class="block text-sm text-slate-800 dark:text-slate-200 truncate">{{ cat.nombre }}</span>
+                      <span class="block text-xs" :class="coloresNuevos[cat.id] ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 dark:text-slate-400'">
+                        {{ coloresNuevos[cat.id] ? 'Cambiado' : cat.color ? 'Elegido' : 'Por defecto' }}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              </ul>
             </div>
-            <p class="text-[10px] text-slate-400 mt-1">Solo se admiten múltiplos de este monto.</p>
           </div>
 
-          <div>
-            <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">
-              Adicional (%)
-            </label>
-            <div class="relative">
-              <input
-                v-model.number="recargas.adicional_pct"
-                type="number"
-                min="0"
-                max="100"
-                step="1"
-                class="w-full pr-8 py-2 text-sm font-mono-data bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none"
-              >
-              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">%</span>
-            </div>
-            <p class="text-[10px] text-slate-400 mt-1">
-              El cliente paga {{ fc(recargaPrecioUnitario) }} por unidad.
+          <footer
+            class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-800 rounded-b-xl bg-white dark:bg-slate-900"
+          >
+            <p class="w-full sm:w-auto sm:flex-1 text-sm" role="status" :class="cambiada ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'">
+              {{ cambiada ? 'Cambios sin guardar' : cuandoAplica }}
             </p>
-          </div>
-        </div>
-
-        <div class="max-w-lg">
-          <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">
-            Cuenta de salida (de dónde sale el dinero para cargar)
-          </label>
-          <select
-            v-model="recargas.medio_pago_carga"
-            :disabled="!recargas.genera_egreso"
-            class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <option v-for="m in mediosCarga" :key="m.value" :value="m.value">{{ m.label }}</option>
-          </select>
-          <p class="text-[10px] text-slate-400 mt-1">
-            {{ recargas.genera_egreso ? 'Se registra un egreso de caja por el monto cargado con este medio de pago.' : 'Sin egreso en caja: la cuenta de salida no se usa.' }}
-          </p>
-        </div>
-
-        <div class="max-w-lg">
-          <BaseToggle
-            v-model="recargas.genera_egreso"
-            label="Genera egreso en cierre de caja"
-            description="Al confirmar la venta de una recarga, se registra un egreso real por el monto cargado. Desactivá esto si la recarga no debe afectar el cierre de caja."
-            size="sm"
-          />
-        </div>
-
-        <div class="max-w-lg">
-          <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">
-            Producto que representa la recarga
-          </label>
-          <select
-            v-model.number="recargas.producto_id"
-            class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none"
-          >
-            <option :value="null">— Sin configurar —</option>
-            <option v-for="p in productosSinStock" :key="p.id" :value="p.id">
-              {{ p.nombre }} ({{ fc(p.precio_venta) }})
-            </option>
-          </select>
-          <p class="text-[10px] text-slate-400 mt-1">
-            Solo productos sin control de stock. Al elegirlo queda marcado como servicio de recarga.
-          </p>
-        </div>
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="savingRecargas" @click="saveRecargas">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <p class="text-[11px] text-slate-400">Los cambios se aplican inmediatamente en el POS</p>
-        </div>
+            <BaseButton v-if="cambiada" variant="ghost" :disabled="ocupada" @click="descartar">Descartar</BaseButton>
+            <BaseButton variant="primary" class="flex-1 sm:flex-none" :loading="ocupada" @click="guardarActual">Guardar cambios</BaseButton>
+          </footer>
+        </template>
       </div>
-    </BaseCard>
+    </section>
 
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="denominacionesExpanded = !denominacionesExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-money-bill-wave text-brand-600"></i>
-            Denominaciones de Efectivo
-          </h3>
-          <i :class="['fa-solid fa-chevron-down text-xs transition-transform', denominacionesExpanded ? 'rotate-180' : '']"></i>
-        </div>
-      </button>
-
-      <div v-if="denominacionesExpanded" class="mt-4 space-y-4">
-        <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg p-4">
-          <p class="text-xs text-slate-600 dark:text-slate-400">
-            Definí las denominaciones que aparecen en el <strong>contador de efectivo</strong> de caja
-            (apertura, cierre por método y arqueo). Podés cambiar el valor, el tipo,
-            habilitar o deshabilitar, y agregar nuevas.
-          </p>
-        </div>
-
-        <div v-if="cargandoDenoms" class="flex items-center gap-2 text-xs text-slate-500 py-2">
-          <i class="fa-solid fa-spinner fa-spin"></i> Cargando denominaciones...
-        </div>
-
-        <div v-else class="space-y-2">
-          <div class="hidden sm:grid grid-cols-[1fr_120px_1fr_36px] gap-3 px-3">
-            <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Valor</span>
-            <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Tipo</span>
-            <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Estado</span>
-            <span></span>
-          </div>
-
-          <div
-            v-for="(d, i) in denominaciones"
-            :key="d.id ?? 'nuevo' + i"
-            class="grid grid-cols-1 sm:grid-cols-[1fr_120px_1fr_36px] gap-3 items-center border border-slate-200 dark:border-slate-700 rounded-lg p-3 bg-white dark:bg-slate-900"
-            :class="{ 'opacity-50': !d.activo }"
-          >
-            <div class="flex items-center gap-2">
-              <input
-                v-model.number="d.valor"
-                type="number"
-                min="0"
-                step="1"
-                inputmode="numeric"
-                placeholder="0"
-                class="w-[120px] shrink-0 px-2.5 py-1.5 text-sm text-right font-mono-data bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
-              />
-              <span class="text-[11px] text-slate-400 font-mono-data">{{ formatearDenominacion(d.valor) }}</span>
-            </div>
-
-            <BaseSelect
-              :model-value="d.tipo"
-              :options="TIPOS_DENOM"
-              :placeholder="''"
-              size="sm"
-              @update:model-value="cambiarTipoDenominacion(d, $event)"
-            />
-
-            <BaseToggle v-model="d.activo" :label="d.activo ? 'Habilitada' : 'Deshabilitada'" size="sm" />
-
-            <BaseButton
-              variant="ghost"
-              size="xs"
-              icon-only
-              aria-label="Quitar denominación"
-              @click="quitarDenominacion(d)"
-            >
-              <i class="fa-solid fa-trash text-red-500"></i>
-            </BaseButton>
-          </div>
-
-          <p v-if="denominaciones.length === 0" class="text-xs text-slate-500 py-2">
-            No hay denominaciones cargadas. Agregá al menos una.
-          </p>
-        </div>
-
-        <div class="flex items-center gap-3">
-          <BaseButton variant="secondary" size="sm" :disabled="cargandoDenoms" @click="agregarDenominacion">
-            <i class="fa-solid fa-plus"></i> Agregar denominación
-          </BaseButton>
-          <BaseButton variant="ghost" size="sm" :loading="guardandoDenoms" @click="restaurarDefaultsDenominaciones">
-            <i class="fa-solid fa-rotate-left"></i> Restaurar por defecto
-          </BaseButton>
-        </div>
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="guardandoDenoms" :disabled="cargandoDenoms" @click="guardarDenominaciones">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <p class="text-[11px] text-slate-400">Las denominaciones deshabilitadas no aparecen en el contador</p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="cajaExpanded = !cajaExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-lock text-emerald-600"></i>
-            Caja
-          </h3>
-          <i :class="['fa-solid fa-chevron-down text-xs transition-transform', cajaExpanded ? 'rotate-180' : '']"></i>
-        </div>
-      </button>
-
-      <div v-if="cajaExpanded" class="mt-4 space-y-4 max-w-lg">
-        <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg p-4">
-          <p class="text-xs text-slate-600 dark:text-slate-400">
-            Controla el comportamiento del <strong>cierre automático de caja por cambio de día</strong>.
-            Cuando está <strong>activado</strong> (por defecto), si la caja queda abierta al finalizar la jornada,
-            el sistema la cierra automáticamente al día siguiente con el monto calculado.
-            El operador debe <strong>conciliar</strong> esa sesión desde el Historial de Caja.
-          </p>
-          <p class="text-xs text-amber-600 dark:text-amber-400 mt-2">
-            <i class="fa-solid fa-triangle-exclamation mr-1"></i>
-            <strong>Desactivar solo si entendés el impacto:</strong> la caja del día anterior quedará abierta
-            y no se podrán abrir nuevas sesiones hasta cerrarla manualmente.
-          </p>
-        </div>
-
-        <div class="space-y-4">
-          <BaseToggle
-            v-model="cajaConfig.caja_cierre_automatico"
-            label="Cierre automático por cambio de día"
-            description="Cierra la caja automáticamente si quedó abierta del día anterior"
-            size="sm"
-          />
-
-          <BaseSelect
-            v-model="cajaConfig.caja_cierre_automatico_hora"
-            label="Hora de cambio de día (zona Argentina)"
-            description="El día comercial va desde esta hora hasta la misma hora del día siguiente. Default 06:00 para respetar horarios nocturnos."
-            :options="Array.from({length: 24}, (_, i) => ({ value: i, label: String(i).padStart(2, '0') + ':00' }))"
-            option-value="value"
-            option-label="label"
-            size="sm"
-            :disabled="!cajaConfig.caja_cierre_automatico"
-          />
-        </div>
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="saving" @click="saveCajaConfig">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <p class="text-[11px] text-slate-400">Los cambios se aplican inmediatamente</p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading">
-      <button class="w-full text-left" @click="posExpanded = !posExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-cash-register text-brand-600"></i>
-            POS — Preferencias Visuales
-          </h3>
-          <i :class="['fa-solid fa-chevron-down text-xs transition-transform', posExpanded ? 'rotate-180' : '']"></i>
-        </div>
-      </button>
-
-      <div v-if="posExpanded" class="mt-4 space-y-4 max-w-lg">
-        <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg p-4">
-          <p class="text-xs text-slate-600 dark:text-slate-400">
-            Configura el comportamiento por defecto del <strong>POS de Ventas</strong>.
-            Estos valores se usan al abrir el POS, pero el usuario puede cambiarlos en el momento
-            (se guardan en el navegador).
-          </p>
-        </div>
-
-        <div class="space-y-4">
-          <BaseToggle
-            v-model="posConfig.showStatsPanel"
-            label="Panel lateral derecho (mini dashboard)"
-            description="Muestra el panel de estadísticas a la derecha al abrir el POS. Por defecto viene cerrado"
-            size="sm"
-          />
-
-          <BaseSelect
-            v-model="posConfig.productViewMode"
-            label="Vista de productos por defecto"
-            description="Cómo se muestran los productos en el catálogo"
-            :options="[
-              { value: 'grilla', label: 'Grilla (tarjetas)' },
-              { value: 'lista', label: 'Lista (compacta)' }
-            ]"
-            option-value="value"
-            option-label="label"
-            size="sm"
-          />
-        </div>
-
-        <div class="space-y-4">
-          <h4 class="text-sm font-bold text-slate-900 dark:text-white mb-2">Medios de pago habilitados</h4>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Desmarcá los que no querés que aparezcan en el POS</p>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <label v-for="m in MEDIOS_PAGO_POS" :key="m.value" class="flex items-center gap-2 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer hover:border-brand-300 dark:hover:border-brand-600 transition">
-              <input
-                type="checkbox"
-                :checked="posConfig.enabledPaymentMethods.includes(m.value)"
-                @change="togglePosPaymentMethod(m.value)"
-                class="w-4 h-4 text-brand-600 border-slate-300 rounded focus:ring-brand-500"
-              />
-              <i :class="m.icon + ' text-sm text-slate-400'" style="width: 1rem;"></i>
-              <span class="text-sm text-slate-700 dark:text-slate-300">{{ m.label }}</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="saving" @click="savePosConfig">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <p class="text-[11px] text-slate-400">Los cambios se aplican al recargar el POS</p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading && iaConfig">
-      <button class="w-full text-left" @click="iaExpanded = !iaExpanded">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-wand-magic-sparkles text-brand-600"></i>
-            Inteligencia Artificial
-          </h3>
-          <div class="flex items-center gap-3">
-            <span class="text-xs flex items-center gap-1" :class="ESTADO_IA.clase">
-              <i :class="ESTADO_IA.icono"></i>{{ ESTADO_IA.texto }}
-            </span>
-            <i :class="['fa-solid fa-chevron-down text-xs transition-transform', iaExpanded ? 'rotate-180' : '']"></i>
-          </div>
-        </div>
-      </button>
-
-      <div v-if="iaExpanded" class="mt-4 space-y-4 max-w-lg">
-        <div v-if="!iaConfig.plan_incluye_ia" class="bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800 rounded-lg p-4">
-          <p class="text-xs text-violet-700 dark:text-violet-300">
-            <i class="fa-solid fa-lock mr-1"></i>
-            Tu plan <strong>{{ iaConfig.plan }}</strong> no incluye IA. Podés guardar la configuración,
-            pero no se va a usar hasta que actives una licencia Pro o Enterprise.
-          </p>
-        </div>
-
-        <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg p-4 space-y-2">
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-slate-600 dark:text-slate-400 font-semibold">Uso del mes</span>
-            <span class="font-mono-data text-slate-700 dark:text-slate-300">{{ USO_IA.texto }} llamadas</span>
-          </div>
-          <div class="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-            <div
-              class="h-full rounded-full transition-all"
-              :class="USO_IA.pct > 80 ? 'bg-amber-500' : 'bg-brand-500'"
-              :style="{ width: USO_IA.pct + '%' }"
-            ></div>
-          </div>
-          <p v-if="!USO_IA.sinLimite && USO_IA.pct >= 80" class="text-[11px] text-amber-600 dark:text-amber-400">
-            <i class="fa-solid fa-triangle-exclamation mr-1"></i>Cerca del límite mensual del plan.
-          </p>
-        </div>
-
-        <div class="space-y-4">
-          <BaseToggle
-            v-model="iaConfig.habilitada"
-            label="Habilitar IA"
-            description="Usa IA en las features que la soporten (categorización de productos, etc.)"
-            size="sm"
-            :disabled="iaConfig.configure_key"
-          />
-
-          <BaseSelect
-            :model-value="iaConfig.provider"
-            @update:modelValue="onIaProviderChange"
-            label="Proveedor"
-            description="Todos hablan la API compatible con OpenAI"
-            :options="iaConfig.proveedores.map(p => ({ value: p.id, label: p.nombre }))"
-            option-value="value"
-            option-label="label"
-            size="sm"
-          />
-
-          <div>
-            <BaseInput
-              v-model="iaKeyNueva"
-              label="API key"
-              type="password"
-              :placeholder="iaConfig.api_key_enmascarada ? 'Dejar vacío para mantener la actual' : 'Pegá tu API key'"
-              :hint="iaConfig.api_key_enmascarada
-                ? `Guardada: ${iaConfig.api_key_enmascarada} (origen: ${iaConfig.api_key_origen})`
-                : 'Write-only: una vez guardada solo se muestra enmascarada'"
-              size="sm"
-            />
-            <button
-              v-if="iaConfig.api_key_origen === 'cliente'"
-              type="button"
-              class="mt-1 text-[11px] text-rose-500 hover:underline"
-              @click="borrarIaKey"
-            >
-              Borrar la API key guardada
-            </button>
-          </div>
-
-          <BaseInput
-            v-model="iaConfig.base_url"
-            label="URL base"
-            placeholder="https://api.groq.com/openai/v1"
-            hint="Vacío = la del proveedor seleccionado"
-            size="sm"
-          />
-
-          <BaseInput
-            v-model="iaConfig.modelo"
-            label="Modelo"
-            placeholder="openai/gpt-oss-120b"
-            hint="Vacío = el modelo por defecto del proveedor"
-            size="sm"
-          />
-
-          <BaseInput
-            v-model="iaLimiteTexto"
-            label="Límite mensual de llamadas"
-            type="number"
-            placeholder="1000 (por defecto)"
-            hint="Vacío = 1000 por defecto · 0 = sin límite · la licencia puede fijar uno menor"
-            size="sm"
-          />
-        </div>
-
-        <div class="flex items-center gap-3 pt-2">
-          <BaseButton variant="primary" :loading="saving" @click="guardarIaConfig()">
-            <i class="fa-solid fa-floppy-disk"></i> Guardar
-          </BaseButton>
-          <BaseButton variant="secondary" :loading="iaProbando" @click="probarIa">
-            <i class="fa-solid fa-plug"></i> Guardar y probar conexión
-          </BaseButton>
-        </div>
-        <p class="text-[11px] text-slate-400">
-          La key es write-only: nunca se vuelve a mostrar completa ni sale del servidor.
-        </p>
-      </div>
-    </BaseCard>
-
-    <!-- Colores por rubro -->
-    <BaseCard v-if="!loading">
-      <div class="flex items-center justify-between gap-3">
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <i class="fa-solid fa-palette text-brand-600"></i>
-          Categorías y colores
-        </h3>
-        <span class="text-[11px] text-slate-400">{{ categoriasColores.length }} categoría(s)</span>
-      </div>
-
-      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-        El color se muestra en la columna Categoría de Productos y junto a la categoría
-        actual en Recategorizar. Si no se guarda ninguno, se usa el color por defecto del rubro.
+    <BaseModal v-model="avisoSalida" title="Hay cambios sin guardar" size="sm">
+      <p class="text-sm text-slate-700 dark:text-slate-300">
+        Si salís de Ajustes se pierden los cambios en {{ nombresSinGuardar }}.
       </p>
-
-      <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <div
-          v-for="cat in categoriasColores"
-          :key="cat.id"
-          class="flex items-center gap-3 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-        >
-          <input
-            type="color"
-            class="w-8 h-8 shrink-0 rounded cursor-pointer border-0 bg-transparent p-0"
-            :value="coloresNuevos[cat.id] || colorDeCategoria(cat)"
-            @input="elegirColor(cat, $event.target.value)"
-          />
-          <div class="min-w-0 flex-1">
-            <div class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-              {{ cat.nombre }}
-            </div>
-            <div class="text-[10px] text-slate-400 truncate">
-              {{ colorDeCategoria(cat) }}<span v-if="!cat.color"> · por defecto</span>
-            </div>
-          </div>
-          <BaseButton
-            v-if="coloresNuevos[cat.id]"
-            variant="primary"
-            size="xs"
-            :loading="guardandoColor === cat.id"
-            @click="guardarColor(cat)"
-          >
-            Guardar
-          </BaseButton>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <BaseButton variant="danger" @click="salirSinGuardar">Salir sin guardar</BaseButton>
+          <BaseButton variant="primary" @click="avisoSalida = false">Seguir editando</BaseButton>
         </div>
-      </div>
-    </BaseCard>
-
-    <!-- Avisos (campana del header) -->
-    <BaseCard v-if="!loading">
-      <div class="flex items-center justify-between gap-3">
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <i class="fa-solid fa-bell text-brand-600"></i>
-          Avisos
-        </h3>
-      </div>
-
-      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-        La campana del header junta lo que necesita atención: stock bajo (con el proveedor
-        de la última compra y los precios de compra y venta), caja abierta, lotes por
-        vencer y licencia por vencer.
-      </p>
-
-      <div class="mt-4 grid gap-4 sm:grid-cols-2">
-        <BaseSelect
-          v-model="config.avisos_lectura"
-          label="Lectura de los avisos"
-          :options="[
-            { value: 'usuario', label: 'Cada usuario tiene los suyos' },
-            { value: 'global', label: 'Compartida: lo que lee uno vale para todos' },
-          ]"
-        />
-        <BaseSelect
-          v-model="config.avisos_granularidad"
-          label="Stock bajo"
-          :options="[
-            { value: 'tipo', label: 'Un aviso por día, con el listado adentro' },
-            { value: 'producto', label: 'Un aviso por producto (para ir tildando)' },
-          ]"
-        />
-      </div>
-
-      <hr class="my-5 border-slate-100 dark:border-slate-800" />
-
-      <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
-        <i class="fa-brands fa-telegram text-[#229ED9]"></i>
-        Aviso por Telegram
-      </h4>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-        Todos los días, a la hora que elijas, manda al canal el listado de productos bajo
-        mínimo con el proveedor de la última compra y los precios. Para armarlo: creá un bot
-        con <span class="font-semibold">@BotFather</span> (te da el token) y pasale el bot a
-        tu canal; el chat ID del canal lo da <span class="font-semibold">@userinfobot</span>.
-        El mismo bot avisa si los respaldos se rompen o se dejan de hacer, y manda el resumen
-        diario de respaldos.
-      </p>
-
-      <div class="mt-4 grid gap-4 sm:grid-cols-2 max-w-2xl">
-        <BaseSelect
-          v-model="config.stock_aviso_enabled"
-          label="Aviso automático"
-          :options="[
-            { value: 'false', label: 'Apagado' },
-            { value: 'true', label: 'Encendido' },
-          ]"
-        />
-        <BaseInput
-          v-model="config.stock_aviso_hora"
-          label="Hora (Argentina)"
-          type="time"
-        />
-        <BaseInput
-          v-model="config.telegram_bot_token"
-          label="Token del bot"
-          type="password"
-          placeholder="123456789:ABCdefGHI..."
-        />
-        <BaseInput
-          v-model="config.telegram_chat_id"
-          label="Chat ID o canal"
-          placeholder="-1001234567890"
-          hint="Empieza con -100 para los canales"
-        />
-        <BaseSelect
-          v-model="config.telegram_bot_interactivo"
-          label="Bot interactivo (Telegram)"
-          :options="[
-            { value: 'false', label: 'Apagado' },
-            { value: 'true', label: 'Encendido' },
-          ]"
-        />
-        <BaseSelect
-          v-model="config.telegram_alertas_proactivas"
-          label="Alertas proactivas (Telegram)"
-          :options="[
-            { value: 'false', label: 'Apagadas' },
-            { value: 'true', label: 'Encendidas' },
-          ]"
-        />
-        <BaseSelect
-          v-model="config.alerta_resumen_diario"
-          label="Resumen diario de respaldos"
-          :options="[
-            { value: 'true', label: 'Encendido' },
-            { value: 'false', label: 'Apagado' },
-          ]"
-        />
-      </div>
-
-      <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
-        <BaseButton
-          variant="secondary"
-          :loading="probando"
-          @click="probarEnvio"
-        >
-          Probar envío
-        </BaseButton>
-        <BaseButton
-          variant="primary"
-          :loading="saving"
-          @click="saveConfig(['avisos_lectura', 'avisos_granularidad', 'stock_aviso_enabled', 'stock_aviso_hora', 'telegram_bot_token', 'telegram_chat_id', 'telegram_bot_interactivo', 'telegram_alertas_proactivas', 'alerta_resumen_diario'])"
-        >
-          Guardar
-        </BaseButton>
-      </div>
-    </BaseCard>
+      </template>
+    </BaseModal>
   </div>
 </template>
+
+<style scoped>
+.ajuste-detalle {
+  @apply border-y border-slate-200 dark:border-slate-800;
+}
+.ajuste-detalle + .ajuste-detalle {
+  @apply border-t-0;
+}
+.ajuste-detalle > summary {
+  @apply flex items-center min-h-[44px] cursor-pointer text-sm font-medium text-slate-900 dark:text-white list-none;
+}
+.ajuste-detalle > summary::-webkit-details-marker {
+  display: none;
+}
+.ajuste-detalle > summary::after {
+  content: '';
+  @apply ml-auto mr-1 w-2 h-2 border-r-2 border-b-2 border-slate-400 rotate-45 transition-transform duration-200;
+}
+.ajuste-detalle[open] > summary::after {
+  @apply rotate-[225deg];
+}
+.btn-archivo {
+  @apply cursor-pointer min-h-[44px] md:min-h-0;
+}
+.btn-archivo:focus-within {
+  @apply ring-2 ring-brand-500/40;
+}
+</style>

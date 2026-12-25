@@ -113,6 +113,13 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Ajustes rediseñado — 24/12/2026
+- Las 15 tarjetas apiladas pasaron a un índice por tarea (Ventas, Caja, Cobros digitales, Facturación, Avisos y extras) con el valor guardado de cada sección a la vista, buscador y un solo panel de edición. Cada sección tiene su dirección: `/ajustes?seccion=`. En el celular el índice y la sección son dos pantallas.
+- Una sola barra para guardar, con "Cambios sin guardar" y Descartar. Los borradores se conservan al cambiar de sección y se avisa antes de salir de Ajustes.
+- **Corregido:** si fallaba la carga se mostraban los valores por defecto y Guardar pisaba la configuración real; ahora aparece "Volver a cargar" en lugar del formulario.
+- **Corregido:** el acceso desde el modal de recargas del POS no abría la sección; varias ayudas no se veían (`BaseSelect` no tiene `description`, usa `hint`); los textos de Telegram describían un aviso distinto del que se manda.
+- `BaseInput`: `inputAttrs` para `min`, `inputmode`, `maxlength`, etc. Pasados sueltos quedan en el `<div>` de afuera y no hacen nada; en otros formularios sigue pasando.
+
 ### POS de ventas 2: grilla rediseñada — 24/12/2026
 - Tarjetas como etiqueta de góndola (`PosProducto.vue`): color de categoría, precio grande, oferta, stock y restar desde la tarjeta. Filtros con conteo. Detalle en `MAESTRO.md` §4.
 - **Corregido:** si se tocaba una tarjeta y después se escaneaba con el lector, el Enter final volvía a sumar esa tarjeta y el código se perdía.

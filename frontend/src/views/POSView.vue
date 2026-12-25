@@ -2455,7 +2455,7 @@ function validarMontoRecarga() {
 
 function irAAjustesRecargas() {
   showRecargaModal.value = false
-  router.push({ name: 'ajustes', query: { tab: 'recargas' } })
+  router.push({ name: 'ajustes', query: { seccion: 'recargas' } })
 }
 
 function agregarRecargaAlCarrito() {

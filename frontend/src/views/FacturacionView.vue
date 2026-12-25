@@ -155,7 +155,7 @@ onMounted(fetchFacturas)
 
     <BaseCard title="Configuración AFIP" collapsible>
       <div class="space-y-4 text-sm text-slate-600 dark:text-slate-300">
-        <p>La configuración de AFIP se realiza en <router-link to="/ajustes" class="text-brand-600 hover:underline">Ajustes > Facturación</router-link>.</p>
+        <p>La configuración de AFIP se realiza en <router-link to="/ajustes?seccion=arca" class="text-brand-600 hover:underline">Ajustes, Conexión con ARCA</router-link>.</p>
         <ul class="list-disc list-inside space-y-1 text-slate-500">
           <li>CUIT del emisor</li>
           <li>Certificado X.509 (.crt)</li>

@@ -245,7 +245,9 @@ onUnmounted(() => {
             @navigate="handleNavigate"
             @close-mobile="menuAbierto = false"
           />
-          <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
+          <!-- `barraFija`: estos contenedores no scrollean (scrollea la página) pero igual
+               anulan `sticky` adentro. Con clip/visible la barra de guardar queda a la vista. -->
+          <main class="flex-1 flex flex-col min-w-0" :class="$route.meta.barraFija ? 'overflow-clip' : 'overflow-hidden'">
             <TheHeader
               :api-mode="apiMode"
               :time="currentTime"
@@ -254,7 +256,7 @@ onUnmounted(() => {
               @open-command-palette="openCommandPalette"
               @toggle-menu="menuAbierto = !menuAbierto"
             />
-            <div class="flex-1 overflow-y-auto relative scroll-smooth">
+            <div class="flex-1 relative scroll-smooth" :class="{ 'overflow-y-auto': !$route.meta.barraFija }">
               <div class="p-4 md:p-6 lg:p-8 pt-2 pb-24 md:pb-8">
               <router-view v-slot="{ Component, route }">
                 <Transition
@@ -264,7 +266,7 @@ onUnmounted(() => {
                   enter-active-class="transition duration-250 ease-out-expo"
                   leave-active-class="transition duration-150 ease-in"
                 >
-                  <div :key="route.fullPath">
+                  <div :key="route.meta.conservarVista ? route.path : route.fullPath">
                     <component :is="Component" />
                   </div>
                 </Transition>

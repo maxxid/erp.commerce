@@ -14,7 +14,10 @@ const props = defineProps({
   autofocus: { type: Boolean, default: false },
   size: { type: String, default: 'md' }, // sm, md, lg
   inputClass: { type: String, default: '' },
-  id: { type: String, default: '' }
+  id: { type: String, default: '' },
+  // min, maxlength, inputmode, autocomplete...: sin esto quedan en el <div> de afuera
+  inputAttrs: { type: Object, default: () => ({}) },
+  ariaLabel: { type: String, default: '' }
 })
 
 const emit = defineEmits(['update:modelValue', 'blur', 'focus', 'keydown', 'enter'])
@@ -57,7 +60,9 @@ function onInput(e) {
       </div>
       <input
         ref="inputRef"
+        v-bind="inputAttrs"
         :id="inputId"
+        :aria-label="ariaLabel || undefined"
         :type="type"
         :value="modelValue"
         :placeholder="placeholder"

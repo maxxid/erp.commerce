@@ -158,7 +158,7 @@ Una por ruta. Principales: `POSView`, `CajaView`, `ProductsView`, `VentasView`, 
 - `caja/`: AperturaCajaModal, ArqueoMedios, ContadorBilletesModal, ContadorTransferenciasModal.
 - `pos/`: QuickCreateModal.
 - `products/`: ProductoLotesManager, ProductoProveedoresManager.
-- `ajustes/`: LaboratorioQr.
+- `ajustes/`: AjustesIndice, AjusteBloque, AjusteNota, AyudaMercadoPago, LaboratorioQr (secciones en `secciones.js`).
 
 ---
 

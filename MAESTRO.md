@@ -553,7 +553,7 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 | **Reportes** | Card "Recargas de saldo": cargado, cobrado, ganancia y operaciones, por día y por medio de pago del cliente |
 | **Semilla** | `_seed_producto_recarga()` crea el producto "Recarga SUBE" (`es_recarga=True`, sin stock) la primera vez que arranca |
 
-**Ajustes → Servicio de Recargas** *(tarjeta colapsable en `/ajustes`)*
+**Ajustes → Recargas de saldo** *(`/ajustes?seccion=recargas`)*
 
 | Campo | Detalle |
 |-------|---------|
@@ -695,14 +695,14 @@ Cada apertura de cuenta digital se persiste como movimiento `tipo="apertura"` co
 - `Esc` cierra solo el modal de conteo (no el modal padre)
 - Al abrir carga `GET /api/denominaciones`; si falla la API o no hay ninguna habilitada, usa la lista por defecto de Argentina
 
-### Ajustes: Denominaciones de Efectivo
-*(tarjeta colapsable en `/ajustes`, define las denominaciones del contador de caja)*
+### Ajustes: Billetes y monedas
+*(`/ajustes?seccion=efectivo`, define las denominaciones del contador de caja)*
 
 | Elemento | Descripción |
 |----------|-------------|
-| **Fila por denominación** | Input numérico de valor, select Billete/Moneda, toggle Habilitada/Deshabilitada y botón para quitarla |
-| **Botón "Agregar denominación"** | Agrega una fila nueva al final (hereda el tipo de la anterior) |
-| **Botón "Restaurar por defecto"** | `POST /api/denominaciones/restaurar-defaults` — vuelve a la lista estándar de Argentina (con confirmación) |
+| **Fila por denominación** | Input numérico de valor, select Billete/Moneda, interruptor Usar y botón Quitar |
+| **Botón "Agregar valor"** | Agrega una fila nueva al final (hereda el tipo de la anterior) |
+| **Botón "Restaurar la lista original"** | `POST /api/denominaciones/restaurar-defaults` — vuelve a la lista estándar de Argentina (con confirmación) |
 | **Botón "Guardar"** | Valida (valor > 0, sin duplicados) y persiste: borra las quitadas, actualiza las existentes y crea las nuevas |
 
 - **Backend:** tabla `denominaciones` (`valor` único, `tipo`, `activo`) + `app/services/denominacion_service.py` con defaults AR
@@ -710,8 +710,8 @@ Cada apertura de cuenta digital se persiste como movimiento `tipo="apertura"` co
 - **Siembra:** `_seed_denominaciones()` en `app/main.py` crea la tabla y la lista por defecto la primera vez que arranca
 - Las deshabilitadas quedan guardadas pero **no aparecen** en el contador de caja
 
-### Ajustes: Servicio de Recargas
-*(tarjeta colapsable en `/ajustes`, define el servicio de carga de saldo — ver "Servicio de Recargas" en Productos)*
+### Ajustes: Recargas de saldo
+*(`/ajustes?seccion=recargas`, define el servicio de carga de saldo — ver "Servicio de Recargas" en Productos)*
 
 | Elemento | Descripción |
 |----------|-------------|
@@ -724,7 +724,7 @@ Cada apertura de cuenta digital se persiste como movimiento `tipo="apertura"` co
 - **Backend:** `app/services/recarga_service.py` (config en la tabla `configuraciones`, claves `recarga_*`) + `app/routers/recargas.py`
 - **Endpoints:** `GET /api/recargas/config` (cualquier usuario autenticado), `PUT /api/recargas/config` (admin / encargado), `GET /api/recargas/calculo?unidades=`
 - **Siembra:** `_seed_producto_recarga()` en `app/main.py` crea el producto "Recarga SUBE" si todavía no hay ningún producto de recarga
-- Si el producto no está configurado, el POS muestra un aviso con acceso directo a esta tarjeta (solo para admin / encargado)
+- Si el producto no está configurado, el POS muestra un aviso con acceso directo a esta sección (solo para admin / encargado)
 
 ### Modal: Cierre de Caja (Arqueo)
 *(visible al hacer "Cerrar Caja")*
@@ -2063,6 +2063,17 @@ Cajero escribe en buscador de texto → Enter
 |-------|--------|
 | `Enter` en usuario | Foco a password |
 | `Enter` en password | Ejecuta login |
+
+---
+
+## Ajustes
+
+`/ajustes` (solo admin): índice de secciones a la izquierda y la sección abierta a la derecha; en el celular son dos pantallas. La sección vive en `?seccion=<id>` (ids en `components/ajustes/secciones.js`).
+
+- **Índice** (`AjustesIndice`): cada fila muestra el valor **guardado**, en ámbar si falta algo para que funcione, y "Sin guardar" si tiene cambios.
+- **Sección nueva:** agregarla en `secciones.js` y, en `AjustesView.vue`, en `DATOS` (leer, poner, guardar), `CARGAS`, `RESUMEN` y la plantilla. Con validación, también en `VALIDAR` (el campo lleva `id="campo-<clave>"`).
+- Si una sección no se pudo cargar no se muestra el formulario, para no pisar lo guardado con valores por defecto.
+- La ruta usa `meta.conservarVista` (cambiar `?seccion=` no recrea la vista ni pierde borradores) y `meta.barraFija` (la barra de guardar queda a la vista).
 
 ---
 
