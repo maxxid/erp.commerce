@@ -319,7 +319,7 @@ Los períodos elegidos quedan en la dirección (`ventas`, `horas`, `categorias`,
 9. Muestra TicketModal
 10. Carrito se vacía, focus vuelve al escáner
 
-**Lector de código de barras (POS 1 y POS 2, 29/12/2026):** un lector Bluetooth/USB (teclado emulado) se captura aunque el foco no esté en el buscador, siempre que no haya un diálogo/hoja abierto ni otro campo editable enfocado (`useCapturaLector`). Con puntero fino el primer carácter enfoca el buscador y sigue escribiendo normal; en táctil junta la ráfaga (teclas a ≤65 ms promedio, Enter o pausa de 140 ms) y procesa el código directo sin abrir el teclado. Con el buscador enfocado se muestra el estado “escuchando”: halo índigo + ícono animado + placeholder de escaneo + pill “Escáner listo” (POS 1) / “LISTO” (POS 2).
+**Lector de código de barras (POS 1 y POS 2, 29/12/2026):** un lector Bluetooth/USB (teclado emulado) se captura aunque el foco no esté en el buscador, siempre que no haya un diálogo/hoja abierto ni otro campo editable enfocado (`useCapturaLector`). Con puntero fino el primer carácter enfoca el buscador y sigue escribiendo normal; en táctil junta la ráfaga (teclas a ≤65 ms promedio, Enter o pausa de 140 ms) y procesa el código directo sin abrir el teclado. Con el buscador enfocado se muestra el estado “Escuchando”: un solo acento en el input (borde índigo + halo de 3 px), ícono que cambia de color y un punto verde con “Escuchando” (en POS 1 junto al label; en POS 2 dentro del campo, solo punto en móvil) + placeholder de escaneo.
 
 ### Flujo de Recarga (POS)
 
@@ -432,7 +432,7 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 - Después de cobrar, el medio de pago vuelve al primero habilitado.
 - Sin conexión, la venta va a la cola de siempre (`useOfflineSales`).
 
-**Teclado:** el buscador toma el foco solo. ↓ baja a la grilla, flechas para moverse, Enter agrega, Esc vuelve al buscador. Si el lector entra con el foco en una tarjeta o en otro botón sin modal abierto, el código se captura igual (`useCapturaLector`): en puntero fino el primer carácter enfoca el buscador y sigue ahí; en táctil se procesa la ráfaga directo sin abrir teclado. Con el buscador enfocado se ve el halo índigo, el ícono animado, el placeholder “Escaneá o escribí…” y el indicador “LISTO”. Tab → medio de pago seleccionado (roving tabindex), 1–7 o flechas para elegir moviendo el foco al radio nuevo, Enter → botón Cobrar, Enter → cobra.
+**Teclado:** el buscador toma el foco solo. ↓ baja a la grilla, flechas para moverse, Enter agrega, Esc vuelve al buscador. Si el lector entra con el foco en una tarjeta o en otro botón sin modal abierto, el código se captura igual (`useCapturaLector`): en puntero fino el primer carácter enfoca el buscador y sigue ahí; en táctil se procesa la ráfaga directo sin abrir teclado. Con el buscador enfocado se ve un borde índigo con halo suave, el ícono en color, el placeholder “Escaneá o escribí…” y el indicador “Escuchando” (solo punto verde en móvil). Tab → medio de pago seleccionado (roving tabindex), 1–7 o flechas para elegir moviendo el foco al radio nuevo, Enter → botón Cobrar, Enter → cobra.
 
 **Corregir una venta:** la hoja de éxito ofrece **Corregir venta** mientras la venta es editable (primer minuto, `MS_EDITABLE`); también se puede desde **Ventas de hoy**. Anula la venta con `edit=true`, carga los ítems en el carrito y avisa. En móvil, mientras el POS está a pantalla completa, el sidebar/header/footer quedan `inert` (no reciben foco).
 

@@ -102,7 +102,7 @@
             ref="barcodeInput"
             v-model="posLookupCode"
             label="Buscar producto"
-            :placeholder="buscadorActivo ? 'Escaneá el código o escribí para buscar…' : 'Escanear o buscar por nombre, marca o código...'"
+            :placeholder="buscadorActivo ? 'Escaneá o escribí…' : 'Escanear o buscar por nombre, marca o código...'"
             input-class="font-mono-data"
             size="lg"
           @input="handlePOSInput"
@@ -115,13 +115,13 @@
               Buscar producto
               <span
                 v-if="buscadorActivo"
-                class="ml-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300"
+                class="ml-2 inline-flex items-center gap-1.5 align-middle text-[11px] font-semibold text-emerald-600 dark:text-emerald-400"
               >
                 <span class="relative flex h-1.5 w-1.5">
-                  <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75"></span>
+                  <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60"></span>
                   <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                 </span>
-                Escáner listo
+                Escuchando
               </span>
               <span class="relative inline-flex align-middle">
                 <button
@@ -155,7 +155,7 @@
               </span>
             </template>
             <template #prefix>
-              <i class="fa-solid fa-barcode transition-all duration-300" :class="buscadorActivo ? 'scale-110 animate-pulse text-brand-500 dark:text-brand-400' : 'text-slate-400'"></i>
+              <i class="fa-solid fa-barcode transition-colors duration-200" :class="buscadorActivo ? 'text-brand-500 dark:text-brand-400' : 'text-slate-400'"></i>
             </template>
             <template #suffix>
               <button
@@ -3554,14 +3554,9 @@ async function cancelMpPos() {
   animation: gradient-shift 2s ease infinite;
 }
 
-.buscador-caja {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  transition: outline-color 250ms, box-shadow 250ms;
-}
-.buscador-caja-activo {
-  outline-color: rgba(99, 102, 241, 0.8);
-  box-shadow: 0 0 0 5px rgba(99, 102, 241, 0.14), 0 0 28px -4px rgba(99, 102, 241, 0.5);
+.buscador-caja-activo :deep(input) {
+  border-color: rgba(99, 102, 241, 0.8) !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16), 0 10px 24px -18px rgba(99, 102, 241, 0.55) !important;
 }
 
 @keyframes gradient-shift {

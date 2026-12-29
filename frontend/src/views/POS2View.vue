@@ -322,7 +322,7 @@ onUnmounted(() => {
           <form class="flex gap-2" role="search" @submit.prevent="enviarBusqueda">
             <label class="relative flex-1 min-w-0">
               <span class="sr-only">Buscar producto por nombre, marca o código</span>
-              <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 transition-all duration-300" :class="buscadorActivo ? 'scale-110 text-brand-300' : 'text-slate-400'"></i>
+              <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 z-10 -translate-y-1/2 transition-colors duration-200" :class="buscadorActivo ? 'text-brand-300' : 'text-slate-400'"></i>
               <input
                 ref="buscador" v-model="texto" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
                 :placeholder="buscadorActivo ? 'Escaneá o escribí…' : 'Buscar'"
@@ -331,14 +331,14 @@ onUnmounted(() => {
                 @focus="buscadorActivo = true" @blur="buscadorActivo = false"
                 @input="ayuda = ''" @keydown="alTeclearBuscador"
               >
-              <span v-if="buscadorActivo && !texto" class="pointer-events-none absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+              <span v-if="buscadorActivo && !texto" class="pointer-events-none absolute right-3 top-1/2 z-10 flex -translate-y-1/2 items-center gap-1.5 text-[10px] font-medium tracking-wide text-emerald-300/90">
                 <span class="relative flex h-1.5 w-1.5">
-                  <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+                  <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60"></span>
                   <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
                 </span>
-                <span class="hidden sm:inline">Listo</span>
+                <span class="hidden sm:inline">Escuchando</span>
               </span>
-              <button v-if="texto" type="button" class="absolute right-1 top-0.5 w-11 h-11 text-slate-400 hover:text-white" aria-label="Borrar búsqueda" @click="texto = ''; ayuda = ''; buscador.focus()"><i class="fa-solid fa-xmark"></i></button>
+              <button v-if="texto" type="button" class="absolute right-1 top-0.5 z-10 w-11 h-11 text-slate-400 hover:text-white" aria-label="Borrar búsqueda" @click="texto = ''; ayuda = ''; buscador.focus()"><i class="fa-solid fa-xmark"></i></button>
             </label>
             <button
               type="button" class="shrink-0 h-12 px-4 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all duration-200 active:scale-[0.97]"
@@ -434,9 +434,9 @@ onUnmounted(() => {
 }
 .buscador { padding-left: 2.75rem; padding-right: 2.75rem; transition: box-shadow 200ms, border-color 200ms, background-color 200ms; }
 .buscador-activo {
-  border-color: rgba(129, 140, 248, 0.85);
-  background-color: rgba(255, 255, 255, 0.07);
-  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.22), 0 0 32px -6px rgba(99, 102, 241, 0.7);
+  border-color: rgba(129, 140, 248, 0.75);
+  background-color: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16), 0 12px 24px -18px rgba(0, 0, 0, 0.85);
 }
 .icono { @apply w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white; }
 .accion { @apply h-10 px-3 rounded-xl border border-white/10 bg-white/[0.04] text-sm font-semibold text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white; }
