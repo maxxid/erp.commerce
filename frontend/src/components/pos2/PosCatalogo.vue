@@ -63,8 +63,8 @@ function filtrar(categoria, kilo = false) {
 }
 
 function claseFiltro(activo, cantidad) {
-  if (activo) return 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
-  return `bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 md:hover:border-slate-400 dark:md:hover:border-slate-500 ${cantidad ? '' : 'opacity-50'}`
+  if (activo) return 'pos-chip-activo'
+  return cantidad ? '' : 'opacity-50'
 }
 
 // Con mouse común, la rueda corre las categorías que no entran.
@@ -122,25 +122,25 @@ onUnmounted(() => {
       ref="filtros" class="filtros shrink-0 flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-0 py-2" :class="{ izq: bordes.izq, der: bordes.der }"
       role="group" aria-label="Filtrar productos" @scroll.passive="medirBordes" @wheel="rodar"
     >
-      <button type="button" class="filtro" :class="claseFiltro(!filtrado, conteos.total)" :aria-pressed="!filtrado" @click="filtrar(null)">
+      <button type="button" class="filtro pos-chip" :class="claseFiltro(!filtrado, conteos.total)" :aria-pressed="!filtrado" @click="filtrar(null)">
         Todos<span class="cuenta">{{ conteos.total }}</span>
       </button>
-      <button v-if="conteos.hayKilo" type="button" class="filtro" :class="claseFiltro(soloKilo, conteos.kilo)" :aria-pressed="soloKilo" @click="filtrar(null, !soloKilo)">
+      <button v-if="conteos.hayKilo" type="button" class="filtro pos-chip" :class="claseFiltro(soloKilo, conteos.kilo)" :aria-pressed="soloKilo" @click="filtrar(null, !soloKilo)">
         Por kilo<span class="cuenta">{{ conteos.kilo }}</span>
       </button>
       <button
-        v-for="c in conProductos" :key="c.id" type="button" class="filtro"
+        v-for="c in conProductos" :key="c.id" type="button" class="filtro pos-chip"
         :class="claseFiltro(categoria === c.id, conteos.porCategoria.get(c.id))" :aria-pressed="categoria === c.id"
         @click="filtrar(categoria === c.id ? null : c.id)"
-      ><span class="w-2.5 h-2.5 rounded-full" :style="{ backgroundColor: colores.get(c.id) }"></span>{{ c.nombre }}<span class="cuenta">{{ conteos.porCategoria.get(c.id) || 0 }}</span></button>
+      ><span class="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/10" :style="{ backgroundColor: colores.get(c.id) }"></span>{{ c.nombre }}<span class="cuenta">{{ conteos.porCategoria.get(c.id) || 0 }}</span></button>
     </div>
     <p class="sr-only" role="status">{{ estado === 'listo' ? `${productos.length} ${productos.length === 1 ? 'producto' : 'productos'}` : '' }}</p>
 
     <div ref="lista" class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 md:pl-0.5 md:pr-1 pt-0.5 pb-3">
       <div v-if="estado === 'cargando'" class="grilla" aria-busy="true" aria-label="Cargando productos">
-        <div v-for="n in 15" :key="n" class="h-[108px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden flex flex-col animate-pulse">
-          <span class="mt-3.5 mx-3 h-3 w-3/4 rounded bg-slate-200 dark:bg-slate-700"></span>
-          <span class="mt-auto h-10 bg-slate-100 dark:bg-slate-800"></span>
+        <div v-for="n in 15" :key="n" class="h-[108px] rounded-2xl border border-white/10 bg-white/[0.04] overflow-hidden flex flex-col animate-pulse">
+          <span class="mt-3.5 mx-3 h-3 w-3/4 rounded bg-white/10"></span>
+          <span class="mt-auto h-10 bg-white/[0.06]"></span>
         </div>
       </div>
       <div v-else ref="grilla" class="grilla" @keydown="mover">
@@ -155,23 +155,23 @@ onUnmounted(() => {
       <div v-if="estado === 'error'" class="vacio">
         <p>No se pudo cargar el catálogo</p>
         <span>Revisá la conexión. Mientras tanto podés cobrar con *Nombre*Precio en el buscador.</span>
-        <button type="button" class="principal" @click="emit('reintentar')">Reintentar</button>
+        <button type="button" class="principal pos-btn-primary" @click="emit('reintentar')">Reintentar</button>
       </div>
       <div v-else-if="estado === 'listo' && !productos.length" class="vacio">
         <template v-if="filtrado && conteos.total">
           <p>{{ buscando ? `No hay “${buscando}” en este filtro` : 'No hay productos en este filtro' }}</p>
           <span>{{ conteos.total === 1 ? 'Hay 1 producto' : `Hay ${conteos.total} productos` }} en el resto del catálogo.</span>
-          <button type="button" class="principal" @click="filtrar(null)">Ver en todos</button>
+          <button type="button" class="principal pos-btn-primary" @click="filtrar(null)">Ver en todos</button>
         </template>
         <template v-else-if="buscando">
           <p>No hay productos para “{{ buscando }}”</p>
           <span>Probá con otra palabra o cargalo ahora para venderlo.</span>
-          <button type="button" class="principal" @click="emit('crear')">Crear producto</button>
+          <button type="button" class="principal pos-btn-primary" @click="emit('crear')">Crear producto</button>
         </template>
         <template v-else>
           <p>Todavía no hay productos en el catálogo</p>
           <span>Los que cargues van a aparecer acá para venderlos con un toque.</span>
-          <button type="button" class="principal" @click="emit('crear')">Crear producto</button>
+          <button type="button" class="principal pos-btn-primary" @click="emit('crear')">Crear producto</button>
         </template>
       </div>
       <div ref="centinela" class="h-px"></div>
@@ -180,8 +180,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.grilla { @apply grid gap-2 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]; }
-.filtro { @apply shrink-0 h-11 px-4 inline-flex items-center gap-2 rounded-full border text-[13px] font-semibold whitespace-nowrap transition-colors duration-150; }
+.grilla { @apply grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]; }
+.filtro { @apply h-11 px-4 text-[13px] font-semibold; }
 .cuenta { @apply text-xs font-medium tabular-nums opacity-70; }
 
 .filtros { --i: 0px; --d: 0px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--i), #000 calc(100% - var(--d)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--i), #000 calc(100% - var(--d)), transparent); }
@@ -189,7 +189,7 @@ onUnmounted(() => {
 .filtros.der { --d: 40px; }
 
 .vacio { @apply px-6 py-12 flex flex-col items-center text-center; }
-.vacio > p { @apply text-base font-semibold text-slate-800 dark:text-slate-100; }
-.vacio > span { @apply mt-1 max-w-sm text-sm text-slate-600 dark:text-slate-400; }
-.principal { @apply mt-5 h-11 px-5 rounded-xl bg-brand-600 text-white text-sm font-semibold md:hover:bg-brand-700 transition-colors; }
+.vacio > p { @apply text-base font-semibold text-slate-100; }
+.vacio > span { @apply mt-1 max-w-sm text-sm text-slate-400; }
+.principal { @apply mt-5 h-11 px-5 text-sm; }
 </style>

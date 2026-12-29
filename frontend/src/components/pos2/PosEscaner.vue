@@ -58,12 +58,12 @@ onMounted(openScanner)
 </script>
 
 <template>
-  <section class="relative shrink-0 overflow-hidden bg-slate-950 text-white md:rounded-2xl" aria-label="Escáner de cámara">
+  <section class="relative shrink-0 overflow-hidden bg-slate-950 text-white ring-1 ring-white/10 md:rounded-3xl" aria-label="Escáner de cámara">
     <div v-if="scannerError" class="p-5 flex flex-col items-start gap-3">
       <p class="text-sm font-medium"><i class="fa-solid fa-video-slash mr-2 text-amber-400"></i>{{ scannerError }}</p>
       <div class="flex gap-2">
         <button type="button" class="h-11 px-4 rounded-xl bg-white text-slate-900 text-sm font-semibold" @click="openScanner">Reintentar</button>
-        <button type="button" class="h-11 px-4 rounded-xl bg-white/10 text-sm font-semibold" @click="emit('cerrar')">Usar el buscador</button>
+        <button type="button" class="pos-btn-ghost h-11 px-4 text-sm" @click="emit('cerrar')">Usar el buscador</button>
       </div>
     </div>
 
@@ -86,25 +86,25 @@ onMounted(openScanner)
         </div>
 
         <div class="absolute top-2 inset-x-2 flex items-center gap-2">
-          <p class="flex-1 min-w-0 truncate text-center text-xs font-semibold px-3 py-2 rounded-xl bg-slate-950/70" :class="linternaDisponible ? '' : 'ml-[52px]'">{{ consigna }}</p>
+          <p class="flex-1 min-w-0 truncate text-center text-xs font-semibold px-3 py-2 rounded-xl border border-white/10 bg-slate-950/70 backdrop-blur-md" :class="linternaDisponible ? '' : 'ml-[52px]'">{{ consigna }}</p>
           <button
             v-if="linternaDisponible"
             type="button"
-            class="w-11 h-11 rounded-xl flex items-center justify-center"
+            class="w-11 h-11 rounded-xl flex items-center justify-center border border-white/10 backdrop-blur-md transition-colors"
             :class="linterna ? 'bg-amber-300 text-slate-900' : 'bg-slate-950/70'"
             :aria-pressed="linterna"
             aria-label="Linterna"
             @click="alternarLinterna"
           ><i class="fa-solid fa-bolt"></i></button>
-          <button type="button" class="w-11 h-11 rounded-xl bg-slate-950/70 flex items-center justify-center" aria-label="Cerrar cámara" @click="closeCamera(); emit('cerrar')">
+          <button type="button" class="w-11 h-11 rounded-xl border border-white/10 bg-slate-950/70 backdrop-blur-md flex items-center justify-center transition-colors hover:bg-slate-900/80" aria-label="Cerrar cámara" @click="closeCamera(); emit('cerrar')">
             <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
       </div>
 
       <div
-        class="flex items-center gap-3 min-h-[68px] px-4 py-2 transition-colors duration-200"
-        :class="tipo === 'ok' ? 'bg-emerald-700' : tipo === 'falta' ? 'bg-amber-700' : 'bg-slate-900'"
+        class="flex items-center gap-3 min-h-[68px] px-4 py-2 transition-colors duration-200 border-t border-white/10"
+        :class="tipo === 'ok' ? 'bg-gradient-to-r from-emerald-600 to-teal-600' : tipo === 'falta' ? 'bg-gradient-to-r from-amber-600 to-orange-600' : 'bg-slate-900/80'"
         role="status"
         aria-live="assertive"
       >

@@ -113,6 +113,16 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### POS 2 con el estilo premium del Login — 29/12/2026
+
+- **Fondo y paneles:** POS 2 usa tema oscuro propio (`dark` en la raíz; `PosSheet` también lo fuerza porque se teleporta a `body`). Fondo `#05070f` con glows indigo/violeta/esmeralda + grilla sutil; header glass, carrito lateral `.pos-glass`, banner de caja cerrada glass rojo y buscador con blur.
+- **Componentes:** se definieron en `assets/main.css` las piezas compartidas `.pos-glass`, `.pos-input`, `.pos-btn-primary`, `.pos-btn-success`, `.pos-btn-ghost`, `.pos-chip` / `.pos-chip-activo`.
+- **Tarjetas de producto:** glass con borde suave, hover con elevación + tinte del rubro, `+` contextual, riel con color de categoría más profundo y riel degradado indigo→violeta con glow cuando el producto está en el carrito; contador animado se mantiene.
+- **Cobro y hojas:** selector de medios con tiles glass y activo con borde + halo indigo; inputs oscuros; footer del cobro glass; botón Cobrar degradado esmeralda; hojas (carrito, cobro, resultado, peso, recarga, espera de pago, QR, carritos abiertos, últimas ventas, menú) con header y superficies glass; resultado con check degradado y glow; escáner y aviso de código desconocido integrados al estilo.
+- **Barra inferior móvil:** `BarraCarrito` gana prop `premium` (POS 2 la activa; POS 1 queda igual): glass oscuro, ícono con degradado y badge blanco, botón Cobrar `.pos-btn-success`.
+- Extras: se corrigió la pluralización "producto(s)" en `PosCarritos` y `PosUltimasVentas`.
+- Verificado en navegador (390×844 y 1280×800) sobre copia temporal de la DB; `npm run build` OK y `pytest` exit 0.
+
 ### Aviso de nueva versión sin recarga automática — 29/12/2026
 
 - El service worker ya no llama `skipWaiting()` solo: la versión nueva queda en espera hasta que el usuario decide actualizar. Un deploy no recarga una pantalla en medio de una venta o un arqueo.

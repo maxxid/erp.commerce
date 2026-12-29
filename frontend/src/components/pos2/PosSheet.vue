@@ -65,32 +65,32 @@ onUnmounted(() => { focoPrevio = null })
 <template>
   <Teleport to="body">
     <Transition name="hoja">
-      <div v-if="modelValue" class="fixed inset-0 z-[48] flex items-end md:items-center justify-center md:p-6">
-        <div class="hoja-fondo absolute inset-0 bg-slate-950/50" @click="cerrar"></div>
+      <div v-if="modelValue" class="fixed inset-0 z-[48] flex items-end justify-center md:items-center md:p-6">
+        <div class="hoja-fondo absolute inset-0 bg-slate-950/70 backdrop-blur-sm" @click="cerrar"></div>
         <section
           ref="panel"
           role="dialog"
           aria-modal="true"
           :aria-label="titulo"
           tabindex="-1"
-          class="hoja-panel relative w-full md:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl md:rounded-3xl shadow-2xl flex flex-col max-h-[92dvh] md:max-h-[86dvh] !shadow-none md:!shadow-2xl"
+          class="hoja-panel dark pos-glass relative flex w-full flex-col overflow-hidden rounded-t-[28px] text-slate-100 max-h-[92dvh] md:max-w-md md:rounded-[28px] md:max-h-[86dvh]"
           :class="alto === 'lleno' ? 'h-[92dvh] md:h-auto' : ''"
           :style="arrastre ? { transform: `translateY(${arrastre}px)`, transition: 'none' } : null"
           @keydown="alTeclear"
         >
           <header
-            class="shrink-0 touch-none select-none px-4 pb-2"
+            class="shrink-0 touch-none select-none border-b border-white/[0.06] px-4 pb-2"
             @pointerdown="alPresionar"
             @pointermove="alMover"
             @pointerup="alSoltar"
             @pointercancel="alSoltar"
           >
-            <div class="md:hidden mx-auto mt-2 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-600"></div>
+            <div class="md:hidden mx-auto mt-2 h-1 w-10 rounded-full bg-white/20"></div>
             <div class="flex items-center gap-2 h-12">
               <button v-if="volver" type="button" class="boton-icono -ml-2" aria-label="Volver" @click="emit('volver')">
                 <i class="fa-solid fa-arrow-left"></i>
               </button>
-              <h2 class="flex-1 min-w-0 truncate text-lg font-bold">{{ titulo }}</h2>
+              <h2 class="flex-1 min-w-0 truncate font-display text-[17px] font-bold text-white">{{ titulo }}</h2>
               <button v-if="!bloqueada" type="button" class="boton-icono -mr-2" aria-label="Cerrar" @click="cerrar">
                 <i class="fa-solid fa-xmark"></i>
               </button>
@@ -106,8 +106,9 @@ onUnmounted(() => { focoPrevio = null })
 </template>
 
 <style scoped>
+.hoja-panel { background: rgba(15, 23, 42, 0.92); }
 .boton-icono {
-  @apply w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors;
+  @apply w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition-colors;
 }
 .hoja-enter-active, .hoja-leave-active { transition: opacity 260ms; }
 .hoja-leave-active { pointer-events: none; }

@@ -62,8 +62,8 @@ const etiqueta = computed(() => [
 
 <template>
   <div
-    class="producto relative rounded-xl border bg-white dark:bg-slate-900"
-    :class="cantidad ? 'en-carrito border-brand-600 dark:border-brand-500' : 'border-slate-200 dark:border-slate-700'"
+    class="producto group relative rounded-2xl border bg-slate-900/60 backdrop-blur-xl"
+    :class="cantidad ? 'en-carrito border-brand-400/70' : 'border-white/10'"
     :style="{ '--rubro': color }"
   >
     <button
@@ -72,11 +72,11 @@ const etiqueta = computed(() => [
       @click="emit('elegir', producto, $event.currentTarget)"
     >
       <span class="flex-1 px-3 pt-2 pb-1.5">
-        <span class="nombre line-clamp-2 text-[13px] leading-[1.3] font-semibold text-slate-800 dark:text-slate-100"><template v-for="(parte, i) in nombre" :key="i"><mark v-if="parte.marca" class="rounded-[3px] bg-amber-200 text-slate-900">{{ parte.texto }}</mark><template v-else>{{ parte.texto }}</template></template></span>
+        <span class="nombre line-clamp-2 pr-5 text-[13px] leading-[1.3] font-semibold text-slate-100"><template v-for="(parte, i) in nombre" :key="i"><mark v-if="parte.marca" class="rounded bg-amber-300 px-0.5 text-slate-900">{{ parte.texto }}</mark><template v-else>{{ parte.texto }}</template></template></span>
         <!-- Renglón siempre reservado: si apareciera recién al sumar, correría las tarjetas bajo el dedo. -->
         <span class="mt-0.5 h-4 flex gap-x-2 text-[11px] leading-4 font-semibold whitespace-nowrap">
-          <span v-if="stock" class="shrink-0" :class="stock.falta ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-400'">{{ stock.texto }}</span>
-          <span v-if="promo" class="truncate text-emerald-700 dark:text-emerald-400">{{ promo }}</span>
+          <span v-if="stock" class="shrink-0" :class="stock.falta ? 'text-rose-300' : 'text-amber-300'">{{ stock.texto }}</span>
+          <span v-if="promo" class="truncate text-emerald-300">{{ promo }}</span>
         </span>
       </span>
       <span class="riel h-10 shrink-0 px-3 flex items-center">
@@ -86,6 +86,10 @@ const etiqueta = computed(() => [
         <span v-else class="text-[13px] font-semibold opacity-80">Sin precio</span>
       </span>
     </button>
+
+    <span class="mas pointer-events-none absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-[9px] text-slate-300">
+      <i class="fa-solid fa-plus"></i>
+    </span>
 
     <span v-if="cantidad && porKilo" class="absolute right-0 bottom-0 w-11 h-10 flex items-center justify-center text-white pointer-events-none">
       <i class="fa-solid fa-check text-sm"></i>
@@ -102,23 +106,29 @@ const etiqueta = computed(() => [
 </template>
 
 <style scoped>
-.producto { transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms; }
+.producto {
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms, box-shadow 200ms;
+  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
 .producto:has([data-producto]:active) { transform: scale(0.96); }
+.en-carrito {
+  box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.35), 0 18px 36px -18px rgba(99, 102, 241, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 .nombre { min-height: 2.6em; }
+.mas { opacity: 0.55; transition: opacity 180ms, transform 180ms, background-color 180ms, border-color 180ms; }
+.en-carrito .mas { display: none; }
 
 .riel {
-  color: #0f172a;
-  background-color: #f1f5f9;
-  background-color: color-mix(in srgb, var(--rubro) 15%, #fff);
-  border-top: 3px solid var(--rubro);
-  transition: background-color 200ms, color 200ms, border-color 200ms;
-}
-.dark .riel {
   color: #fff;
-  background-color: #1e293b;
-  background-color: color-mix(in srgb, var(--rubro) 20%, #0f172a);
+  background-color: color-mix(in srgb, var(--rubro) 24%, #0b1120);
+  border-top: 3px solid var(--rubro);
+  transition: background-color 220ms, border-color 220ms, box-shadow 220ms;
 }
-.en-carrito .riel, .dark .en-carrito .riel { color: #fff; background-color: #4f46e5; border-color: #4f46e5; }
+.en-carrito .riel {
+  background-image: linear-gradient(135deg, #6366f1 0%, #4f46e5 45%, #7c3aed 100%);
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
 
 /* .font-display fija su propio color; acá manda el del riel. */
 .precio, .contador { color: inherit; }
@@ -128,8 +138,28 @@ const etiqueta = computed(() => [
 .precio sup { font-size: 0.6em; margin-left: 0.12em; top: -0.55em; }
 
 @media (hover: hover) {
-  .producto:not(.en-carrito):hover { border-color: var(--rubro); }
+  .producto:not(.en-carrito):hover {
+    border-color: color-mix(in srgb, var(--rubro) 55%, rgba(255, 255, 255, 0.12));
+    transform: translateY(-2px);
+    box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.9), 0 0 0 1px color-mix(in srgb, var(--rubro) 35%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .producto:not(.en-carrito):hover .mas {
+    opacity: 1;
+    transform: scale(1.05);
+    border-color: color-mix(in srgb, var(--rubro) 55%, transparent);
+    background-color: color-mix(in srgb, var(--rubro) 24%, transparent);
+    color: #fff;
+  }
+}
+@media (hover: none) {
+  .mas { display: none; }
+  .nombre { padding-right: 0; }
 }
 .contador { animation: contador 280ms cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes contador { from { transform: scale(1.7); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .producto, .mas, .riel { transition: none; }
+  .producto:not(.en-carrito):hover { transform: none; }
+  .contador { animation: none; }
+}
 </style>

@@ -51,14 +51,14 @@ function modo(porKilo) {
   <PosSheet :model-value="!!item" titulo="Peso o importe" @update:model-value="emit('cerrar')">
     <form v-if="item" class="px-4 pb-4 space-y-4" @submit.prevent="emit('cerrar')">
       <div>
-        <p class="font-semibold text-slate-900 dark:text-white">{{ item.nombre }}</p>
-        <p class="text-sm text-slate-500 dark:text-slate-400"><span class="font-mono-data">{{ fc(item.precio_unitario) }}</span> {{ item.por_kilo ? 'por kilo' : 'por unidad' }}</p>
+        <p class="font-semibold text-slate-100">{{ item.nombre }}</p>
+        <p class="text-sm text-slate-400"><span class="font-mono-data">{{ fc(item.precio_unitario) }}</span> {{ item.por_kilo ? 'por kilo' : 'por unidad' }}</p>
       </div>
 
-      <div v-if="item.tipo_venta === 'ambos'" class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+      <div v-if="item.tipo_venta === 'ambos'" class="grid grid-cols-2 gap-1 p-1 rounded-xl border border-white/10 bg-white/[0.04]">
         <button
           v-for="o in [[true, 'Por kilo'], [false, 'Por unidad']]" :key="o[1]" type="button" :aria-pressed="item.por_kilo === o[0]"
-          class="h-10 rounded-lg text-sm font-semibold" :class="item.por_kilo === o[0] ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'"
+          class="h-10 rounded-lg text-sm font-semibold transition-colors" :class="item.por_kilo === o[0] ? 'bg-white/[0.1] text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'"
           @click="modo(o[0])"
         >{{ o[1] }}</button>
       </div>
@@ -77,7 +77,7 @@ function modo(porKilo) {
         <div class="grid grid-cols-4 gap-2">
           <button
             v-for="kg in ATAJOS" :key="kg" type="button"
-            class="h-11 rounded-xl border text-sm font-semibold" :class="item.peso === kg ? 'border-brand-600 bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-100' : 'border-slate-200 dark:border-slate-700'"
+            class="h-11 rounded-xl border text-sm font-semibold transition-colors" :class="item.peso === kg ? 'border-brand-400 bg-brand-500/20 text-white' : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25'"
             @click="elegirPeso(kg)"
           >{{ kg < 1 ? `${kg * 1000} g` : formatoPeso(kg) }}</button>
         </div>
@@ -88,14 +88,15 @@ function modo(porKilo) {
       </label>
 
       <div class="flex gap-2">
-        <button type="button" class="h-14 px-5 rounded-2xl text-sm font-semibold text-red-700 dark:text-red-300 border border-slate-200 dark:border-slate-700" @click="quitar(item); emit('cerrar')">Quitar</button>
-        <button type="submit" class="flex-1 h-14 rounded-2xl bg-brand-600 text-white text-base font-bold">Listo</button>
+        <button type="button" class="h-14 px-5 rounded-2xl text-sm font-semibold text-rose-300 border border-rose-400/25 bg-rose-500/10 transition-colors hover:bg-rose-500/15" @click="quitar(item); emit('cerrar')">Quitar</button>
+        <button type="submit" class="pos-btn-primary flex-1 h-14 text-base">Listo</button>
       </div>
     </form>
   </PosSheet>
 </template>
 
 <style scoped>
-.etiqueta { @apply block mb-1 text-xs font-semibold text-slate-600 dark:text-slate-300; }
-.campo { @apply w-full h-14 px-3 text-xl font-bold font-mono-data rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950; }
+.etiqueta { @apply block mb-1 text-xs font-semibold text-slate-300; }
+.campo { @apply w-full h-14 px-3 text-xl font-bold font-mono-data rounded-xl border border-white/10 bg-white/[0.04] text-slate-100; }
+.campo:focus { border-color: rgba(129, 140, 248, 0.7); background: rgba(255, 255, 255, 0.06); box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.14); outline: none; }
 </style>

@@ -275,21 +275,22 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="pos2 fixed inset-x-0 z-[45] flex flex-col bg-slate-50 dark:bg-slate-950 md:px-4 lg:static lg:z-auto lg:px-0 lg:bg-transparent">
+  <div class="pos2 dark fixed inset-x-0 z-[45] flex flex-col text-slate-100 md:px-4 lg:static lg:z-auto lg:px-0">
     <div class="flex-1 min-h-0 flex md:gap-4">
       <main class="flex-1 min-w-0 min-h-0 flex flex-col">
-        <header class="shrink-0 flex items-center gap-1 h-14 px-2 md:px-0 pt-[env(safe-area-inset-top)] box-content bg-white dark:bg-slate-900 md:bg-transparent md:dark:bg-transparent border-b border-slate-200 dark:border-slate-800 md:border-0">
+        <header class="shrink-0 flex items-center gap-1 h-14 px-2 md:px-0 pt-[env(safe-area-inset-top)] box-content border-b border-white/[0.07] bg-slate-950/55 backdrop-blur-xl md:border-0 md:bg-transparent md:backdrop-blur-none">
           <button type="button" class="icono lg:!hidden" aria-label="Salir del POS" @click="router.push('/dashboard')"><i class="fa-solid fa-arrow-left"></i></button>
-          <button type="button" class="min-w-0 h-11 px-2 flex items-center gap-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800" @click="hojas.carritos = true">
-            <span class="truncate text-base font-bold text-slate-900 dark:text-white">{{ carrito.nombre }}</span>
-            <span v-if="carritoStore.cantidadCarritos > 1" class="shrink-0 text-xs font-semibold text-slate-500 dark:text-slate-400">+{{ carritoStore.cantidadCarritos - 1 }}</span>
-            <i v-if="carritoStore.sospechosos.length" class="fa-solid fa-clock text-xs text-amber-600" title="Hay carritos abiertos hace más de 2 horas"></i>
+          <button type="button" class="min-w-0 h-11 px-2.5 flex items-center gap-2 rounded-2xl border border-transparent text-slate-100 transition-colors hover:border-white/10 hover:bg-white/[0.06]" @click="hojas.carritos = true">
+            <span class="truncate text-base font-bold text-white">{{ carrito.nombre }}</span>
+            <span v-if="carritoStore.cantidadCarritos > 1" class="shrink-0 rounded-full border border-brand-400/20 bg-brand-500/15 px-1.5 text-xs font-semibold text-brand-200">+{{ carritoStore.cantidadCarritos - 1 }}</span>
+            <i v-if="carritoStore.sospechosos.length" class="fa-solid fa-clock text-xs text-amber-300" title="Hay carritos abiertos hace más de 2 horas"></i>
             <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
           </button>
-          <span class="ml-auto hidden xl:inline text-xs font-semibold" :class="caja.abierta ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-300'">
+          <span class="ml-auto hidden xl:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold" :class="caja.abierta ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200' : 'border-amber-400/25 bg-amber-500/10 text-amber-200'">
+            <span class="h-1.5 w-1.5 rounded-full" :class="caja.abierta ? 'bg-emerald-400' : 'bg-amber-400'"></span>
             {{ caja.abierta ? `Caja abierta${caja.desdeTexto ? ` desde ${caja.desdeTexto}` : ''}` : 'Caja cerrada' }}
           </span>
-          <div class="hidden md:flex items-center gap-1 ml-auto xl:ml-3">
+          <div class="hidden md:flex items-center gap-1.5 ml-auto xl:ml-3">
             <button v-if="recarga.producto_id" type="button" class="accion" @click="hojas.recarga = true">Recarga</button>
             <button type="button" class="accion" @click="hojas.ventas = true">Ventas de hoy</button>
             <button type="button" class="icono" :aria-pressed="sonidoActivo" :aria-label="sonidoActivo ? 'Silenciar' : 'Activar sonido'" @click="feedback.alternarSonido"><i :class="sonidoActivo ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark'"></i></button>
@@ -297,11 +298,11 @@ onUnmounted(() => {
           <button type="button" class="icono ml-auto md:!hidden" aria-label="Más opciones" @click="hojas.menu = true"><i class="fa-solid fa-ellipsis-vertical"></i></button>
         </header>
 
-        <div v-if="!caja.abierta" class="shrink-0 flex items-center gap-3 px-4 py-2 md:rounded-xl bg-red-50 dark:bg-red-950/50 text-red-900 dark:text-red-100">
+        <div v-if="!caja.abierta" class="mx-3 mt-2 shrink-0 flex items-center gap-3 rounded-2xl border border-red-400/25 bg-red-500/10 px-4 py-2.5 text-red-100 backdrop-blur-xl md:mx-0">
           <p class="flex-1 text-sm font-medium">
             {{ caja.cerroDeOtroDia ? 'La caja quedó abierta de otro día y el sistema la cerró. Abrí la de hoy.' : 'La caja está cerrada. Abrila para poder cobrar.' }}
           </p>
-          <button type="button" class="h-11 px-4 rounded-xl bg-red-700 text-white text-sm font-bold" @click="apertura.asegurarAbierta()">Abrir caja</button>
+          <button type="button" class="h-11 shrink-0 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 px-4 text-sm font-bold text-white shadow-lg shadow-rose-900/30 transition hover:brightness-110 active:scale-[0.97]" @click="apertura.asegurarAbierta()">Abrir caja</button>
         </div>
 
         <div v-if="!(camara && esMovil)" class="shrink-0 px-3 md:px-0 pt-2">
@@ -312,18 +313,18 @@ onUnmounted(() => {
               <input
                 ref="buscador" v-model="texto" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
                 placeholder="Buscar"
-                class="buscador w-full h-12 text-[16px] rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-500"
+                class="buscador w-full h-12 text-[16px] rounded-2xl border border-white/10 bg-slate-900/70 text-slate-100 placeholder:text-slate-400 shadow-[0_12px_30px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-colors focus:border-brand-400/70 focus:bg-white/[0.06]"
                 @input="ayuda = ''" @keydown="alTeclearBuscador"
               >
-              <button v-if="texto" type="button" class="absolute right-1 top-0.5 w-11 h-11 text-slate-500" aria-label="Borrar búsqueda" @click="texto = ''; ayuda = ''; buscador.focus()"><i class="fa-solid fa-xmark"></i></button>
+              <button v-if="texto" type="button" class="absolute right-1 top-0.5 w-11 h-11 text-slate-400 hover:text-white" aria-label="Borrar búsqueda" @click="texto = ''; ayuda = ''; buscador.focus()"><i class="fa-solid fa-xmark"></i></button>
             </label>
             <button
-              type="button" class="shrink-0 h-12 px-4 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors"
-              :class="camara ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-brand-600 text-white'"
+              type="button" class="shrink-0 h-12 px-4 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all duration-200 active:scale-[0.97]"
+              :class="camara ? 'border border-white/15 bg-white text-slate-900' : 'bg-gradient-to-br from-brand-500 via-brand-600 to-violet-600 text-white shadow-[0_14px_30px_-14px_rgba(99,102,241,0.9)] hover:brightness-110'"
               :aria-pressed="camara" @click="alternarCamara"
             ><i class="fa-solid fa-barcode text-lg"></i>{{ camara ? 'Cerrar' : 'Escanear' }}</button>
           </form>
-          <p v-if="ayuda" role="status" class="pt-2 text-sm font-medium text-slate-600 dark:text-slate-300">{{ ayuda }}</p>
+          <p v-if="ayuda" role="status" class="pt-2 text-sm font-medium text-slate-300">{{ ayuda }}</p>
         </div>
 
         <PosEscaner
@@ -334,7 +335,7 @@ onUnmounted(() => {
 
         <PosPorResolver :pendientes="porResolver" :resolver="busqueda.resolverPendiente" @descartar="busqueda.descartarPendiente" />
 
-        <PosCarrito v-if="camara && esMovil" :venta="venta" compacto class="bg-white dark:bg-slate-900" @peso="itemPeso = $event" />
+        <PosCarrito v-if="camara && esMovil" :venta="venta" compacto class="bg-slate-950/50 backdrop-blur-xl" @peso="itemPeso = $event" />
         <PosCatalogo
           v-else ref="catalogo" v-model:categoria="categoria" v-model:solo-kilo="soloKilo"
           :estado="estadoCatalogo" :ofertas="productosStore.ofertas" :palabras="palabras" :conteos="conteos"
@@ -344,18 +345,18 @@ onUnmounted(() => {
         />
       </main>
 
-      <aside v-if="!esMovil" class="w-[340px] xl:w-[400px] shrink-0 min-h-0 mt-2 mb-2 lg:my-0 flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700" aria-label="Carrito">
-        <div data-destino-carrito class="shrink-0 h-12 px-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
-          <h2 class="text-sm font-bold">{{ unidades }} {{ unidades === 1 ? 'producto' : 'productos' }}</h2>
-          <button v-if="items.length" type="button" class="h-10 px-2 text-xs font-semibold text-slate-500 hover:text-red-700" @click="hojas.carritos = true">Vaciar o apartar</button>
+      <aside v-if="!esMovil" class="pos-glass w-[352px] xl:w-[404px] shrink-0 min-h-0 mt-2 mb-2 lg:my-0 flex flex-col overflow-hidden rounded-3xl" aria-label="Carrito">
+        <div data-destino-carrito class="shrink-0 h-12 px-4 flex items-center justify-between border-b border-white/[0.06]">
+          <h2 class="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{{ unidades }} {{ unidades === 1 ? 'producto' : 'productos' }}</h2>
+          <button v-if="items.length" type="button" class="h-10 px-2 text-xs font-semibold text-slate-400 transition-colors hover:text-rose-300" @click="hojas.carritos = true">Vaciar o apartar</button>
         </div>
         <PosCarrito :venta="venta" compacto @peso="itemPeso = $event" />
-        <PosCobro ref="cobroColumna" columna class="shrink-0 border-t border-slate-200 dark:border-slate-700" :venta="venta" :cobro="cobro" />
+        <PosCobro ref="cobroColumna" columna class="shrink-0 border-t border-white/[0.07]" :venta="venta" :cobro="cobro" />
       </aside>
     </div>
 
     <BarraCarrito
-      v-if="esMovil" :unidades="unidades" :total="total" :ultimo="ultimoItem?.nombre" :pulso="ultimo.pulso" :vacio="!items.length"
+      v-if="esMovil" premium :unidades="unidades" :total="total" :ultimo="ultimoItem?.nombre" :pulso="ultimo.pulso" :vacio="!items.length"
       @carrito="panel = 'carrito'" @cobrar="panel = 'cobro'"
     />
 
@@ -364,8 +365,8 @@ onUnmounted(() => {
         <PosCobro v-if="panel === 'cobro'" :venta="venta" :cobro="cobro" />
         <div v-else class="flex-1 min-h-0 flex flex-col">
           <PosCarrito :venta="venta" @peso="itemPeso = $event" />
-          <div class="shrink-0 p-4 border-t border-slate-200 dark:border-slate-700">
-            <button type="button" class="w-full h-14 rounded-2xl bg-emerald-700 text-white text-lg font-bold disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800" :disabled="!items.length" @click="panel = 'cobro'">Cobrar {{ fc(total) }}</button>
+          <div class="shrink-0 p-4 border-t border-white/[0.07]">
+            <button type="button" class="pos-btn-success w-full h-14 text-lg" :disabled="!items.length" @click="panel = 'cobro'">Cobrar {{ fc(total) }}</button>
           </div>
         </div>
       </Transition>
@@ -376,9 +377,9 @@ onUnmounted(() => {
         <button v-if="recarga.producto_id" type="button" class="opcion" @click="abrirDesdeMenu('recarga')"><i class="fa-solid fa-mobile-screen-button"></i>Recarga de saldo</button>
         <button type="button" class="opcion" @click="abrirDesdeMenu('ventas')"><i class="fa-solid fa-receipt"></i>Ventas de hoy</button>
         <button type="button" class="opcion" @click="abrirDesdeMenu('carritos')"><i class="fa-solid fa-layer-group"></i>Carritos abiertos</button>
-        <button type="button" class="opcion" :aria-pressed="sonidoActivo" @click="feedback.alternarSonido"><i :class="sonidoActivo ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark'"></i>Sonido al escanear<span class="ml-auto text-slate-500">{{ sonidoActivo ? 'Activado' : 'Apagado' }}</span></button>
-        <button type="button" class="opcion disabled:opacity-60" :disabled="!feedback.puedeVibrar" @click="feedback.probarVibracion"><i class="fa-solid fa-mobile-vibrate"></i>Probar vibración<span v-if="!feedback.puedeVibrar" class="ml-auto text-slate-500">Este navegador no vibra</span></button>
-        <router-link to="/caja" class="opcion"><i class="fa-solid fa-vault"></i>Caja<span class="ml-auto text-slate-500">{{ caja.abierta ? 'Abierta' : 'Cerrada' }}</span></router-link>
+        <button type="button" class="opcion" :aria-pressed="sonidoActivo" @click="feedback.alternarSonido"><i :class="sonidoActivo ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark'"></i>Sonido al escanear<span class="ml-auto text-slate-400">{{ sonidoActivo ? 'Activado' : 'Apagado' }}</span></button>
+        <button type="button" class="opcion disabled:opacity-60" :disabled="!feedback.puedeVibrar" @click="feedback.probarVibracion"><i class="fa-solid fa-mobile-vibrate"></i>Probar vibración<span v-if="!feedback.puedeVibrar" class="ml-auto text-slate-400">Este navegador no vibra</span></button>
+        <router-link to="/caja" class="opcion"><i class="fa-solid fa-vault"></i>Caja<span class="ml-auto text-slate-400">{{ caja.abierta ? 'Abierta' : 'Cerrada' }}</span></router-link>
         <router-link to="/pos" class="opcion"><i class="fa-solid fa-cash-register"></i>Ir al POS original</router-link>
       </nav>
     </PosSheet>
@@ -397,12 +398,23 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.pos2 { top: var(--alto-aviso, 0px); height: calc(100dvh - var(--alto-aviso, 0px)); }
+.pos2 {
+  top: var(--alto-aviso, 0px);
+  height: calc(100dvh - var(--alto-aviso, 0px));
+  background-color: #05070f;
+  background-image:
+    radial-gradient(ellipse 60% 48% at 10% -5%, rgba(79, 70, 229, 0.34), transparent 65%),
+    radial-gradient(ellipse 55% 50% at 96% 102%, rgba(124, 58, 237, 0.28), transparent 65%),
+    radial-gradient(ellipse 45% 40% at 58% 58%, rgba(16, 185, 129, 0.09), transparent 70%),
+    linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+  background-size: auto, auto, auto, 44px 44px, 44px 44px;
+}
 .buscador { padding-left: 2.75rem; padding-right: 2.75rem; }
-.icono { @apply w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800; }
-.accion { @apply h-10 px-3 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800; }
-.opcion { @apply w-full h-14 px-3 flex items-center gap-4 rounded-xl text-left text-[15px] font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800; }
-.opcion > i { @apply w-6 text-center text-slate-500; }
+.icono { @apply w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white; }
+.accion { @apply h-10 px-3 rounded-xl border border-white/10 bg-white/[0.04] text-sm font-semibold text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white; }
+.opcion { @apply w-full h-14 px-3 flex items-center gap-4 rounded-xl text-left text-[15px] font-medium text-slate-100 transition-colors hover:bg-white/[0.06]; }
+.opcion > i { @apply w-6 text-center text-slate-400; }
 .avanza-enter-active, .avanza-leave-active, .retrocede-enter-active, .retrocede-leave-active { transition: transform 160ms ease-out, opacity 160ms; }
 .avanza-enter-from, .retrocede-leave-to { opacity: 0; transform: translateX(32px); }
 .avanza-leave-to, .retrocede-enter-from { opacity: 0; transform: translateX(-32px); }

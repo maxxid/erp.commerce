@@ -41,24 +41,24 @@ function ticket(v) {
 
 <template>
   <PosSheet :model-value="modelValue" titulo="Ventas de hoy" @update:model-value="emit('update:modelValue', $event)">
-    <p v-if="estado === 'cargando'" class="px-4 py-10 text-center text-sm text-slate-500"><i class="fa-solid fa-circle-notch fa-spin mr-2"></i>Cargando…</p>
-    <div v-else-if="estado === 'error'" class="px-4 py-8 text-center text-sm">
+    <p v-if="estado === 'cargando'" class="px-4 py-10 text-center text-sm text-slate-400"><i class="fa-solid fa-circle-notch fa-spin mr-2"></i>Cargando…</p>
+    <div v-else-if="estado === 'error'" class="px-4 py-8 text-center text-sm text-slate-200">
       <p>No se pudieron traer las ventas.</p>
-      <button type="button" class="mt-3 h-11 px-5 rounded-xl bg-brand-600 text-white font-semibold" @click="cargar">Reintentar</button>
+      <button type="button" class="pos-btn-primary mt-3 h-11 px-5 text-sm" @click="cargar">Reintentar</button>
     </div>
-    <p v-else-if="!ventas.length" class="px-4 py-10 text-center text-sm text-slate-500">Todavía no hay ventas hoy.</p>
+    <p v-else-if="!ventas.length" class="px-4 py-10 text-center text-sm text-slate-400">Todavía no hay ventas hoy.</p>
     <template v-else>
-    <ul class="px-4 pb-4 divide-y divide-slate-100 dark:divide-slate-800">
+    <ul class="px-4 pb-4 divide-y divide-white/[0.06]">
       <li v-for="v in ventas" :key="v.id" class="flex items-center gap-2 py-2">
         <button type="button" class="flex-1 min-w-0 py-1 text-left" @click="ticket(v)">
-          <span class="block text-sm font-bold font-mono-data text-slate-900 dark:text-white">{{ fc(v.total) }}</span>
-          <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ formatTimeShort(v.fecha) }} · {{ v.items.length }} producto(s) · {{ v.cliente_nombre || 'Consumidor final' }}</span>
+          <span class="block text-sm font-bold font-mono-data text-white">{{ fc(v.total) }}</span>
+          <span class="block truncate text-xs text-slate-400">{{ formatTimeShort(v.fecha) }} · {{ v.items.length }} {{ v.items.length === 1 ? 'producto' : 'productos' }} · {{ v.cliente_nombre || 'Consumidor final' }}</span>
         </button>
-        <button v-if="editable(v)" type="button" class="h-11 px-3 rounded-xl text-sm font-semibold text-amber-800 dark:text-amber-300" @click="emit('editar', v)">Corregir</button>
-        <button type="button" class="w-11 h-11 rounded-xl text-slate-500" :aria-label="`Ver ticket ${v.numero}`" @click="ticket(v)"><i class="fa-solid fa-receipt"></i></button>
+        <button v-if="editable(v)" type="button" class="h-11 px-3 rounded-xl border border-amber-400/25 bg-amber-500/10 text-sm font-semibold text-amber-200 transition hover:bg-amber-500/15" @click="emit('editar', v)">Corregir</button>
+        <button type="button" class="w-11 h-11 rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white" :aria-label="`Ver ticket ${v.numero}`" @click="ticket(v)"><i class="fa-solid fa-receipt"></i></button>
       </li>
     </ul>
-    <p class="px-4 pb-4 text-xs text-slate-500 dark:text-slate-400">Solo se puede corregir una venta durante el primer minuto después de cobrarla.</p>
+    <p class="px-4 pb-4 text-xs text-slate-400">Solo se puede corregir una venta durante el primer minuto después de cobrarla.</p>
     </template>
   </PosSheet>
 </template>

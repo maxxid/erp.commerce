@@ -51,22 +51,22 @@ function agregar() {
   <PosSheet :model-value="modelValue" titulo="Recarga de saldo" @update:model-value="emit('update:modelValue', $event)">
     <form class="px-4 pb-4 space-y-4" @submit.prevent="agregar">
       <label class="block">
-        <span class="block mb-1 text-xs font-semibold text-slate-600 dark:text-slate-300">Monto a cargar</span>
-        <input v-model="monto" type="text" inputmode="numeric" class="w-full h-14 px-3 text-2xl font-bold font-mono-data rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950">
-        <span class="block mt-1 text-xs" :class="valido ? 'text-slate-500' : 'font-semibold text-red-700 dark:text-red-300'">Múltiplos de {{ fc(base) }}</span>
+        <span class="block mb-1 text-xs font-semibold text-slate-300">Monto a cargar</span>
+        <input v-model="monto" type="text" inputmode="numeric" class="pos-input w-full h-14 px-3 text-2xl font-bold font-mono-data">
+        <span class="block mt-1 text-xs" :class="valido ? 'text-slate-400' : 'font-semibold text-rose-300'">Múltiplos de {{ fc(base) }}</span>
       </label>
       <div class="grid grid-cols-5 gap-2">
-        <button v-for="n in [1, 2, 3, 5, 10]" :key="n" type="button" class="h-11 rounded-xl border text-xs font-bold font-mono-data" :class="unidades === n ? 'border-brand-600 bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-100' : 'border-slate-200 dark:border-slate-700'" @click="monto = String(base * n)">{{ (base * n).toLocaleString('es-AR') }}</button>
+        <button v-for="n in [1, 2, 3, 5, 10]" :key="n" type="button" class="h-11 rounded-xl border text-xs font-bold font-mono-data transition-colors" :class="unidades === n ? 'border-brand-400 bg-brand-500/20 text-white' : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25'" @click="monto = String(base * n)">{{ (base * n).toLocaleString('es-AR') }}</button>
       </div>
       <label class="block">
-        <span class="block mb-1 text-xs font-semibold text-slate-600 dark:text-slate-300">Sale de la cuenta</span>
-        <select v-model="cuenta" class="w-full h-12 px-3 text-[16px] rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950">
+        <span class="block mb-1 text-xs font-semibold text-slate-300">Sale de la cuenta</span>
+        <select v-model="cuenta" class="pos-input w-full h-12 px-3 text-[16px]">
           <option value="">La configurada ({{ MEDIO_LABELS_CUENTA[config.medio_pago_carga] || config.medio_pago_carga }})</option>
           <option v-for="(label, valor) in MEDIO_LABELS_CUENTA" :key="valor" :value="valor">{{ label }}</option>
           <option value="manual">Ninguna: no descuenta de la caja</option>
         </select>
       </label>
-      <button type="submit" :disabled="!valido" class="w-full h-14 rounded-2xl bg-brand-600 text-white text-base font-bold disabled:opacity-50">Agregar · se cobra {{ fc(total) }}</button>
+      <button type="submit" :disabled="!valido" class="pos-btn-primary w-full h-14 text-base">Agregar · se cobra {{ fc(total) }}</button>
     </form>
   </PosSheet>
 </template>
