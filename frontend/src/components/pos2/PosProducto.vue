@@ -8,7 +8,6 @@ import { partesResaltadas, textoOferta } from '@/composables/pos/numeros'
 const props = defineProps({
   producto: { type: Object, required: true },
   cantidad: { type: Number, default: 0 },
-  color: { type: String, required: true },
   oferta: { type: Object, default: null },
   palabras: { type: Array, default: () => [] },
 })
@@ -64,7 +63,6 @@ const etiqueta = computed(() => [
   <div
     class="producto group relative rounded-2xl border bg-slate-900/60 backdrop-blur-xl"
     :class="cantidad ? 'en-carrito border-brand-400/70' : 'border-white/10'"
-    :style="{ '--rubro': color }"
   >
     <button
       type="button" data-producto :aria-label="etiqueta"
@@ -120,8 +118,8 @@ const etiqueta = computed(() => [
 
 .riel {
   color: #fff;
-  background-color: color-mix(in srgb, var(--rubro) 24%, #0b1120);
-  border-top: 3px solid var(--rubro);
+  background-color: rgba(255, 255, 255, 0.045);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
   transition: background-color 220ms, border-color 220ms, box-shadow 220ms;
 }
 .en-carrito .riel {
@@ -139,16 +137,20 @@ const etiqueta = computed(() => [
 
 @media (hover: hover) {
   .producto:not(.en-carrito):hover {
-    border-color: color-mix(in srgb, var(--rubro) 55%, rgba(255, 255, 255, 0.12));
+    border-color: rgba(148, 163, 184, 0.28);
     transform: translateY(-2px);
-    box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.9), 0 0 0 1px color-mix(in srgb, var(--rubro) 35%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(148, 163, 184, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
   .producto:not(.en-carrito):hover .mas {
     opacity: 1;
     transform: scale(1.05);
-    border-color: color-mix(in srgb, var(--rubro) 55%, transparent);
-    background-color: color-mix(in srgb, var(--rubro) 24%, transparent);
+    border-color: rgba(129, 140, 248, 0.5);
+    background-color: rgba(99, 102, 241, 0.25);
     color: #fff;
+  }
+  .producto:not(.en-carrito):hover .riel {
+    background-color: rgba(255, 255, 255, 0.07);
+    border-top-color: rgba(255, 255, 255, 0.16);
   }
 }
 @media (hover: none) {

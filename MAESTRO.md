@@ -436,7 +436,7 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 
 **Archivos:** `views/POS2View.vue`, `components/pos2/*`, `composables/pos/*`. La ruta lleva `meta.pantallaCompleta`: la transición de página no usa `transform`, que rompería el `position: fixed`. `OfflineIndicator` publica su alto en `--alto-aviso` y la vista empieza debajo.
 
-**Estilo (29/12/2026):** POS 2 usa siempre el tema oscuro premium (`dark` en la raíz y en `PosSheet`, que se teleporta a `body`): fondo `#05070f` con glows, paneles `.pos-glass`, inputs `.pos-input`, botones `.pos-btn-primary` / `.pos-btn-success` / `.pos-btn-ghost` y chips `.pos-chip` / `.pos-chip-activo` definidos en `assets/main.css`. `BarraCarrito` recibe `premium` para el estilo nuevo sin cambiar el POS 1.
+**Estilo (29/12/2026):** POS 2 usa siempre el tema oscuro premium (`dark` en la raíz y en `PosSheet`, que se teleporta a `body`): fondo `#05070f` con glows, paneles `.pos-glass`, inputs `.pos-input`, botones `.pos-btn-primary` / `.pos-btn-success` / `.pos-btn-ghost` y chips `.pos-chip` / `.pos-chip-activo` definidos en `assets/main.css`. `BarraCarrito` recibe `premium` para el estilo nuevo sin cambiar el POS 1. Las tarjetas de producto son neutras (sin color por categoría; el color queda solo en los filtros): el único acento es el riel degradado indigo→violeta cuando el producto está en el carrito.
 
 **No incluye:** el panel de estadísticas del POS original.
 

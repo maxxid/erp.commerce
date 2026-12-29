@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import PosProducto from '@/components/pos2/PosProducto.vue'
-import { colorDeCategoria, COLOR_SIN_CATEGORIA } from '@/services/categorias'
+import { colorDeCategoria } from '@/services/categorias'
 
 const props = defineProps({
   productos: { type: Array, required: true },
@@ -147,7 +147,7 @@ onUnmounted(() => {
         <PosProducto
           v-for="p in visibles" :key="p.id"
           :producto="p" :cantidad="cantidades.get(p.id) || 0" :palabras="palabras"
-          :color="colores.get(p.categoria_id) || COLOR_SIN_CATEGORIA" :oferta="ofertaDe.get(p.id)"
+          :oferta="ofertaDe.get(p.id)"
           @elegir="(producto, origen) => emit('elegir', producto, origen)" @restar="emit('restar', $event)"
         />
       </div>
