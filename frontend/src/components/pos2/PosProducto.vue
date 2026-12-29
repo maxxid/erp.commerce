@@ -10,6 +10,9 @@ const props = defineProps({
   cantidad: { type: Number, default: 0 },
   oferta: { type: Object, default: null },
   palabras: { type: Array, default: () => [] },
+  lista: { type: Boolean, default: false },
+  // Al buscar se comparan variantes: el nombre va entero, sin recorte.
+  completo: { type: Boolean, default: false },
 })
 const emit = defineEmits(['elegir', 'restar'])
 
@@ -62,39 +65,38 @@ const etiqueta = computed(() => [
 <template>
   <div
     class="producto group relative rounded-2xl border bg-slate-900/60 backdrop-blur-xl"
-    :class="cantidad ? 'en-carrito border-brand-400/70' : 'border-white/10'"
+    :class="[cantidad ? 'en-carrito border-brand-400/70' : 'border-white/10', { 'en-lista': lista }]"
   >
     <button
       type="button" data-producto :aria-label="etiqueta"
-      class="w-full h-full flex flex-col text-left rounded-[inherit] overflow-hidden"
+      class="w-full h-full flex text-left rounded-[inherit] overflow-hidden" :class="{ 'flex-col': !lista }"
       @click="emit('elegir', producto, $event.currentTarget)"
     >
-      <span class="flex-1 px-3 pt-2 pb-1.5">
-        <span class="nombre line-clamp-2 pr-5 text-[13px] leading-[1.3] font-semibold text-slate-100"><template v-for="(parte, i) in nombre" :key="i"><mark v-if="parte.marca" class="rounded bg-amber-300 px-0.5 text-slate-900">{{ parte.texto }}</mark><template v-else>{{ parte.texto }}</template></template></span>
+      <span class="flex-1 min-w-0 px-3 pt-2 pb-1.5" :class="{ 'flex flex-col justify-center md:flex-row md:items-center md:justify-between md:gap-4': lista }">
+        <span class="nombre text-[13px] leading-[1.3] font-semibold text-slate-100 break-words" :class="lista || completo ? 'block' : 'line-clamp-2'"><template v-for="(parte, i) in nombre" :key="i"><mark v-if="parte.marca" class="rounded bg-amber-300 px-0.5 text-slate-900">{{ parte.texto }}</mark><template v-else>{{ parte.texto }}</template></template></span>
         <!-- Renglón siempre reservado: si apareciera recién al sumar, correría las tarjetas bajo el dedo. -->
-        <span class="mt-0.5 h-4 flex gap-x-2 text-[11px] leading-4 font-semibold whitespace-nowrap">
+        <span class="mt-0.5 h-4 flex gap-x-2 text-[11px] leading-4 font-semibold whitespace-nowrap" :class="{ 'md:mt-0 md:shrink-0': lista }">
           <span v-if="stock" class="shrink-0" :class="stock.falta ? 'text-rose-300' : 'text-amber-300'">{{ stock.texto }}</span>
           <span v-if="promo" class="truncate text-emerald-300">{{ promo }}</span>
         </span>
       </span>
-      <span class="riel h-10 shrink-0 px-3 flex items-center">
+      <span class="riel shrink-0 px-3 flex items-center" :class="lista ? 'w-[172px] md:w-[200px] min-h-[52px]' : 'h-10'">
         <span v-if="precio" class="precio font-display font-extrabold text-[19px] leading-none whitespace-nowrap">
           <small>$</small>{{ entero }}<sup v-if="centavos">{{ centavos }}</sup><small v-if="porKilo" class="kilo">/kg</small>
         </span>
         <span v-else class="text-[13px] font-semibold opacity-80">Sin precio</span>
+        <span v-if="!cantidad" class="mas ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-[10px] text-slate-200" aria-hidden="true">
+          <i class="fa-solid fa-plus"></i>
+        </span>
       </span>
     </button>
 
-    <span class="mas pointer-events-none absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-[9px] text-slate-300">
-      <i class="fa-solid fa-plus"></i>
-    </span>
-
-    <span v-if="cantidad && porKilo" class="absolute right-0 bottom-0 w-11 h-10 flex items-center justify-center text-white pointer-events-none">
+    <span v-if="cantidad && porKilo" class="absolute right-0 bottom-0 w-11 flex items-center justify-center text-white pointer-events-none" :class="lista ? 'top-0' : 'h-10'">
       <i class="fa-solid fa-check text-sm"></i>
     </span>
-    <span v-else-if="cantidad" class="absolute right-0 bottom-0 h-10 flex items-center text-white">
+    <span v-else-if="cantidad" class="absolute right-0 bottom-0 flex items-center text-white" :class="lista ? 'top-0' : 'h-10'">
       <button
-        type="button" class="w-11 h-10 flex items-center justify-center rounded-xl active:bg-white/20 md:hover:bg-white/10"
+        type="button" class="w-11 h-full flex items-center justify-center rounded-xl active:bg-white/20 md:hover:bg-white/10"
         :aria-label="cantidad <= 1 ? `Quitar ${producto.nombre}` : `Restar uno de ${producto.nombre}`"
         @click="emit('restar', producto)"
       ><i class="text-xs" :class="cantidad <= 1 ? 'fa-solid fa-trash-can' : 'fa-solid fa-minus'"></i></button>
@@ -109,12 +111,13 @@ const etiqueta = computed(() => [
   box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 .producto:has([data-producto]:active) { transform: scale(0.96); }
+.en-lista:has([data-producto]:active) { transform: scale(0.99); }
 .en-carrito {
   box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.35), 0 18px 36px -18px rgba(99, 102, 241, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .nombre { min-height: 2.6em; }
-.mas { opacity: 0.55; transition: opacity 180ms, transform 180ms, background-color 180ms, border-color 180ms; }
-.en-carrito .mas { display: none; }
+.en-lista .nombre { min-height: 0; }
+.mas { opacity: 0.8; transition: opacity 180ms, transform 180ms, background-color 180ms, border-color 180ms; }
 
 .riel {
   color: #fff;
@@ -122,6 +125,7 @@ const etiqueta = computed(() => [
   border-top: 1px solid rgba(255, 255, 255, 0.09);
   transition: background-color 220ms, border-color 220ms, box-shadow 220ms;
 }
+.en-lista .riel { border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.09); }
 .en-carrito .riel {
   background-image: linear-gradient(135deg, #6366f1 0%, #4f46e5 45%, #7c3aed 100%);
   border-color: transparent;
@@ -150,12 +154,8 @@ const etiqueta = computed(() => [
   }
   .producto:not(.en-carrito):hover .riel {
     background-color: rgba(255, 255, 255, 0.07);
-    border-top-color: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.16);
   }
-}
-@media (hover: none) {
-  .mas { display: none; }
-  .nombre { padding-right: 0; }
 }
 .contador { animation: contador 280ms cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes contador { from { transform: scale(1.7); } to { transform: scale(1); } }

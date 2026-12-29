@@ -14,6 +14,7 @@ export const usePosPreferencesStore = defineStore('posPreferences', () => {
     showStatsPanel: false,
     showStatsPanelTocado: false,
     productViewMode: 'grilla',
+    vistaPos2: 'grilla', // 'grilla' | 'lista'
     enabledPaymentMethods: [
       'efectivo',
       'transferencia',
@@ -63,6 +64,11 @@ export const usePosPreferencesStore = defineStore('posPreferences', () => {
     save()
   }
 
+  function setVistaPos2(value) {
+    prefs.value.vistaPos2 = value
+    save()
+  }
+
   function setEnabledPaymentMethods(methods) {
     prefs.value.enabledPaymentMethods = methods
     save()
@@ -90,6 +96,7 @@ export const usePosPreferencesStore = defineStore('posPreferences', () => {
     setShowStatsPanel,
     aplicarDefaultPanel,
     setProductViewMode,
+    setVistaPos2,
     setEnabledPaymentMethods,
     togglePaymentMethod,
     isPaymentMethodEnabled

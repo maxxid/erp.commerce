@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import PosProducto from '@/components/pos2/PosProducto.vue'
 import { colorDeCategoria } from '@/services/categorias'
+import { usePosPreferencesStore } from '@/stores/posPreferences'
 
 const props = defineProps({
   productos: { type: Array, required: true },
@@ -16,6 +17,10 @@ const props = defineProps({
   estado: { type: String, default: 'listo' }, // cargando | error | listo
 })
 const emit = defineEmits(['update:categoria', 'update:soloKilo', 'elegir', 'restar', 'crear', 'reintentar', 'salir'])
+
+const preferencias = usePosPreferencesStore()
+const enLista = computed(() => preferencias.prefs.vistaPos2 === 'lista')
+const clasesGrilla = computed(() => ({ lista: enLista.value, amplia: !enLista.value && props.palabras.length > 0 }))
 
 const TANDA = 60
 const limite = ref(TANDA)
@@ -118,36 +123,42 @@ onUnmounted(() => {
 
 <template>
   <div class="flex-1 min-h-0 flex flex-col" data-catalogo>
-    <div
-      ref="filtros" class="filtros shrink-0 flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-0 py-2" :class="{ izq: bordes.izq, der: bordes.der }"
-      role="group" aria-label="Filtrar productos" @scroll.passive="medirBordes" @wheel="rodar"
-    >
-      <button type="button" class="filtro pos-chip" :class="claseFiltro(!filtrado, conteos.total)" :aria-pressed="!filtrado" @click="filtrar(null)">
-        Todos<span class="cuenta">{{ conteos.total }}</span>
-      </button>
-      <button v-if="conteos.hayKilo" type="button" class="filtro pos-chip" :class="claseFiltro(soloKilo, conteos.kilo)" :aria-pressed="soloKilo" @click="filtrar(null, !soloKilo)">
-        Por kilo<span class="cuenta">{{ conteos.kilo }}</span>
-      </button>
+    <div class="shrink-0 flex items-center gap-2 pr-3 md:pr-1">
+      <div
+        ref="filtros" class="filtros flex-1 min-w-0 flex gap-2 overflow-x-auto no-scrollbar pl-3 md:pl-0 py-2" :class="{ izq: bordes.izq, der: bordes.der }"
+        role="group" aria-label="Filtrar productos" @scroll.passive="medirBordes" @wheel="rodar"
+      >
+        <button type="button" class="filtro pos-chip" :class="claseFiltro(!filtrado, conteos.total)" :aria-pressed="!filtrado" @click="filtrar(null)">
+          Todos<span class="cuenta">{{ conteos.total }}</span>
+        </button>
+        <button v-if="conteos.hayKilo" type="button" class="filtro pos-chip" :class="claseFiltro(soloKilo, conteos.kilo)" :aria-pressed="soloKilo" @click="filtrar(null, !soloKilo)">
+          Por kilo<span class="cuenta">{{ conteos.kilo }}</span>
+        </button>
+        <button
+          v-for="c in conProductos" :key="c.id" type="button" class="filtro pos-chip"
+          :class="claseFiltro(categoria === c.id, conteos.porCategoria.get(c.id))" :aria-pressed="categoria === c.id"
+          @click="filtrar(categoria === c.id ? null : c.id)"
+        ><span class="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/10" :style="{ backgroundColor: colores.get(c.id) }"></span>{{ c.nombre }}<span class="cuenta">{{ conteos.porCategoria.get(c.id) || 0 }}</span></button>
+      </div>
       <button
-        v-for="c in conProductos" :key="c.id" type="button" class="filtro pos-chip"
-        :class="claseFiltro(categoria === c.id, conteos.porCategoria.get(c.id))" :aria-pressed="categoria === c.id"
-        @click="filtrar(categoria === c.id ? null : c.id)"
-      ><span class="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/10" :style="{ backgroundColor: colores.get(c.id) }"></span>{{ c.nombre }}<span class="cuenta">{{ conteos.porCategoria.get(c.id) || 0 }}</span></button>
+        type="button" class="vista" :aria-label="enLista ? 'Ver en grilla' : 'Ver en lista'" :title="enLista ? 'Ver en grilla' : 'Ver en lista'"
+        @click="preferencias.setVistaPos2(enLista ? 'grilla' : 'lista')"
+      ><i :class="enLista ? 'fa-solid fa-table-cells' : 'fa-solid fa-list'"></i><span class="hidden md:inline">{{ enLista ? 'Grilla' : 'Lista' }}</span></button>
     </div>
     <p class="sr-only" role="status">{{ estado === 'listo' ? `${productos.length} ${productos.length === 1 ? 'producto' : 'productos'}` : '' }}</p>
 
     <div ref="lista" class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 md:pl-0.5 md:pr-1 pt-0.5 pb-3">
-      <div v-if="estado === 'cargando'" class="grilla" aria-busy="true" aria-label="Cargando productos">
-        <div v-for="n in 15" :key="n" class="h-[108px] rounded-2xl border border-white/10 bg-white/[0.04] overflow-hidden flex flex-col animate-pulse">
+      <div v-if="estado === 'cargando'" class="grilla" :class="clasesGrilla" aria-busy="true" aria-label="Cargando productos">
+        <div v-for="n in 15" :key="n" class="rounded-2xl border border-white/10 bg-white/[0.04] overflow-hidden flex flex-col animate-pulse" :class="enLista ? 'h-[54px]' : 'h-[108px]'">
           <span class="mt-3.5 mx-3 h-3 w-3/4 rounded bg-white/10"></span>
-          <span class="mt-auto h-10 bg-white/[0.06]"></span>
+          <span v-if="!enLista" class="mt-auto h-10 bg-white/[0.06]"></span>
         </div>
       </div>
-      <div v-else ref="grilla" class="grilla" @keydown="mover">
+      <div v-else ref="grilla" class="grilla" :class="clasesGrilla" @keydown="mover">
         <PosProducto
           v-for="p in visibles" :key="p.id"
           :producto="p" :cantidad="cantidades.get(p.id) || 0" :palabras="palabras"
-          :oferta="ofertaDe.get(p.id)"
+          :oferta="ofertaDe.get(p.id)" :lista="enLista" :completo="palabras.length > 0"
           @elegir="(producto, origen) => emit('elegir', producto, origen)" @restar="emit('restar', $event)"
         />
       </div>
@@ -181,6 +192,9 @@ onUnmounted(() => {
 
 <style scoped>
 .grilla { @apply grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]; }
+.grilla.amplia { grid-template-columns: repeat(auto-fill, minmax(min(200px, calc(50% - 5px)), 1fr)); }
+.grilla.lista { @apply gap-1.5 grid-cols-1; }
+.vista { @apply h-11 min-w-[44px] shrink-0 px-3 flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] text-[13px] font-semibold text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white; }
 .filtro { @apply h-11 px-4 text-[13px] font-semibold; }
 .cuenta { @apply text-xs font-medium tabular-nums opacity-70; }
 

@@ -424,6 +424,8 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 
 **Grilla (`PosCatalogo` + `PosProducto`):** cada tarjeta es una etiqueta de góndola: nombre arriba y un riel con el color de la categoría (el de Ajustes) donde va el precio. En el carrito el riel pasa a violeta con la cantidad y un − para restar sin ir al carrito (los de peso muestran un tilde). Avisa oferta vigente y stock ("Quedan N" descuenta lo que ya está en el carrito). El alto es fijo a propósito: si creciera al sumar, correría las tarjetas bajo el dedo. Los filtros muestran cuántos productos tiene cada categoría y se recalculan con la búsqueda. Carga, error, catálogo vacío, sin resultados y "está en otro filtro" son estados distintos.
 
+**Vista y búsqueda en la grilla:** tocar cualquier parte de la tarjeta agrega; el "+" va junto al precio y desaparece cuando ya hay unidades. Con una búsqueda activa el nombre se muestra completo y las columnas pasan de 150 a 200 px (en el celular siguen siendo dos), para distinguir variantes de tamaño. El botón **Lista / Grilla**, al lado de los filtros, cambia la vista y se recuerda en cada dispositivo (`vistaPos2` en `stores/posPreferences.js`, aparte de la del POS 1).
+
 **Búsqueda:** varias palabras en cualquier orden, sin acentos; lo que coincide se resalta. Enter agrega si queda un solo resultado. `*Nombre*Precio` agrega un artículo sin código.
 
 **Cobro:**
