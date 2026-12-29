@@ -1,12 +1,13 @@
 <script setup>
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { formatCurrency as fc } from '@/composables/useUtils'
 import PosSheet from '@/components/pos2/PosSheet.vue'
 
 const props = defineProps({ resultado: { type: Object, default: null } })
-const emit = defineEmits(['cerrar', 'ticket'])
+const emit = defineEmits(['cerrar', 'ticket', 'editar'])
 
 const seguir = ref(null)
+const puedeCorregir = computed(() => Boolean(props.resultado && !props.resultado.sinConexion && props.resultado.ticket?.venta_id))
 watch(() => props.resultado, async r => {
   if (!r) return
   await nextTick()
@@ -29,10 +30,11 @@ watch(() => props.resultado, async r => {
       <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
         {{ resultado.sinConexion ? 'Guardada sin conexión: se sube sola cuando vuelva internet.' : `Venta ${resultado.ticket.numero} · ${resultado.ticket.medio_pago}` }}
       </p>
-      <div class="mt-5 flex gap-2">
-        <button type="button" class="h-14 px-5 rounded-2xl border border-slate-300 dark:border-slate-600 text-sm font-semibold" @click="emit('ticket', resultado.ticket)"><i class="fa-solid fa-receipt mr-2"></i>Ticket</button>
-        <button ref="seguir" type="button" class="flex-1 h-14 rounded-2xl bg-brand-600 text-white text-base font-bold" @click="emit('cerrar')">Nueva venta</button>
+      <div class="mt-5 grid grid-cols-2 gap-2">
+        <button type="button" class="h-14 px-5 rounded-2xl border border-slate-300 dark:border-slate-600 text-sm font-semibold" :class="puedeCorregir ? '' : 'col-span-2'" @click="emit('ticket', resultado.ticket)"><i class="fa-solid fa-receipt mr-2"></i>Ticket</button>
+        <button v-if="puedeCorregir" type="button" class="h-14 px-5 rounded-2xl border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-sm font-semibold" @click="emit('editar')"><i class="fa-solid fa-pen mr-2"></i>Corregir venta</button>
       </div>
+      <button ref="seguir" type="button" class="mt-2 w-full h-14 rounded-2xl bg-brand-600 text-white text-base font-bold" @click="emit('cerrar')">Nueva venta</button>
     </div>
   </PosSheet>
 </template>

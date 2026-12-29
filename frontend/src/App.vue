@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
 import { useCajaStore } from '@/stores/caja'
@@ -22,7 +22,6 @@ const toast = useToastStore()
 const cajaStore = useCajaStore()
 const notificacionesStore = useNotificacionesStore()
 
-const apiMode = ref('real')
 const apiBaseUrl = ref('')
 const apiLogs = ref([])
 const currentTime = ref('')
@@ -31,6 +30,10 @@ const networkActive = ref(false)
 const shortcutsModalOpen = ref(false)
 const menuAbierto = ref(false)
 const transicionPagina = ref({})
+const consultaAngosta = window.matchMedia('(max-width: 1023px)')
+const esAngosto = ref(consultaAngosta.matches)
+const actualizarAngosto = e => { esAngosto.value = e.matches }
+const caparazonInerte = computed(() => Boolean(router.currentRoute.value.meta.pantallaCompleta) && esAngosto.value)
 let clockInterval = null
 let networkTimeout = null
 let lastTokenCheck = 0
@@ -62,11 +65,6 @@ watch(router.currentRoute, (actual, anterior) => {
     ? TRANSICION_OPACIDAD
     : TRANSICION_COMPLETA
 }, { immediate: true, flush: 'sync' })
-
-function toggleApiMode(mode) {
-  apiMode.value = mode
-  toast.info(`Modo: ${mode === 'real' ? 'API FastAPI Real' : 'Simulador Offline'}`)
-}
 
 function handleNavigate() {}
 
@@ -158,6 +156,7 @@ onMounted(async () => {
     currentTime.value = new Date().toLocaleTimeString()
   }, 1000)
   window.addEventListener('keydown', onKeydown)
+  consultaAngosta.addEventListener('change', actualizarAngosto)
   // Hook global de red
   const origFetch = window.fetch
   window.fetch = async function (...args) {
@@ -189,6 +188,7 @@ onUnmounted(() => {
   window.removeEventListener('apex:session-expired', onSessionExpired)
   window.removeEventListener('online', onOnline)
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  consultaAngosta.removeEventListener('change', actualizarAngosto)
   clearTimeout(networkTimeout)
 })
 </script>
@@ -242,23 +242,24 @@ onUnmounted(() => {
       <div v-else key="app" class="contents">
         <router-view v-if="$route.meta.bare" />
         <div v-else class="flex-1 flex w-full min-h-screen">
-          <TheSidebar
-            :mobile-open="menuAbierto"
-            @navigate="handleNavigate"
-            @close-mobile="menuAbierto = false"
-          />
+          <div class="contents" :inert="caparazonInerte">
+            <TheSidebar
+              :mobile-open="menuAbierto"
+              @navigate="handleNavigate"
+              @close-mobile="menuAbierto = false"
+            />
+          </div>
           <!-- `barraFija`: estos contenedores no scrollean (scrollea la página) pero igual
                anulan `sticky` adentro. Con clip/visible la barra de guardar queda a la vista. -->
           <main class="flex-1 flex flex-col min-w-0" :class="$route.meta.barraFija ? 'overflow-clip' : 'overflow-hidden'">
             <TheHeader
-              :api-mode="apiMode"
+              :inert="caparazonInerte"
               :time="currentTime"
               :network-active="networkActive"
-              @toggle-api-mode="toggleApiMode"
               @open-command-palette="openCommandPalette"
               @toggle-menu="menuAbierto = !menuAbierto"
             />
-            <div class="flex-1 relative scroll-smooth" :class="{ 'overflow-y-auto': !$route.meta.barraFija }">
+            <div class="flex-1 relative scroll-smooth scroll-pb-24 md:scroll-pb-0" :class="{ 'overflow-y-auto': !$route.meta.barraFija }">
               <div class="p-4 md:p-6 lg:p-8 pt-2 pb-24 md:pb-8">
               <router-view v-slot="{ Component, route }">
                 <Transition
@@ -275,14 +276,14 @@ onUnmounted(() => {
               </router-view>
               </div>
             </div>
-            <div class="hidden md:block">
-              <TheFooter :api-mode="apiMode" :api-base-url="apiBaseUrl" :logs="apiLogs" />
+            <div class="hidden md:block" :inert="caparazonInerte">
+              <TheFooter api-mode="real" :api-base-url="apiBaseUrl" :logs="apiLogs" />
             </div>
           </main>
         </div>
 
         <!-- `barraPropia`: la pantalla pone abajo la suya (los POS, con el total y Cobrar). -->
-        <TheBottomNav v-if="!$route.meta.bare && !$route.meta.barraPropia" />
+        <TheBottomNav v-if="!$route.meta.bare && !$route.meta.barraPropia" :inert="caparazonInerte" />
       </div>
     </Transition>
   </div>

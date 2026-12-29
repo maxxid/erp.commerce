@@ -113,6 +113,17 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Critique de Impeccable: P0/P1 corregidos en Login, POS 2 y Caja — 29/12/2026
+
+Revisión completa con `impeccable critique` (3 pantallas, 59 hallazgos) y corrección de los 16 P0/P1:
+
+- **Login:** Logout ahora limpia la contraseña y el error en `auth.js` (y al montar la vista); el ojo de contraseña es un botón 44×44 con `aria-label` dinámico y `aria-pressed`; los errores de login y licencia usan `role="alert"`.
+- **Shell / teclado:** `SidebarLink` y `TheBottomNav` ahora son enlaces reales con `href` y foco por teclado; el contenedor scrolleable tiene `scroll-pb` para que la barra inferior no tape el foco. En POS 2 a pantalla completa (angosto) el sidebar/header/footer quedan `inert`.
+- **POS 2:** se quitó el toggle falso **Simulador / API Real** del header (sólo cambiaba el pill; los requests siempre van a la API real); la hoja de éxito suma **Corregir venta** (anula con `edit=true`, carga el carrito) y "Ventas de hoy" explica la ventana de 60 s; el radiogroup de medios de pago usa roving tabindex y las flechas mueven el foco al medio elegido.
+- **Caja:** header apilado en móvil (Abrir Caja visible a 390 px, sin scroll horizontal); el modal de cierre avisa que cierra la sesión y el botón dice **Confirmar cierre y salir**; si hay medios pendientes de arqueo se pide confirmación explícita; loading/error reemplazan ceros y "Sin sesiones" (KPI, Historial, Movimientos) con Reintentar; "Detalle de Sesión" ya no mezcla totales del día (filtra tickets/movimientos a la ventana de la sesión); Historial usa tarjetas en móvil; "Personalizado" muestra las fechas de inmediato y valida fechas completas y ordenadas antes de buscar.
+- **Docs:** `MAESTRO.md` actualizado (header sin toggle de simulador, POS 2 teclado/corrección, botón de cierre).
+- El skill Impeccable quedó instalado en `.opencode/` (sin commitear) y las reseñas en `.impeccable/critique/`.
+
 ### Cuatro errores de Productos y Recategorizar — 24/12/2026
 - **Borrados** mostraba siempre la lista vacía; ahora trae los productos borrados (y ahí no ofrece borrar de nuevo).
 - Borrar un producto decía "Producto eliminado" aunque el servidor lo rechazara; ahora muestra el motivo y deja la ventana abierta.

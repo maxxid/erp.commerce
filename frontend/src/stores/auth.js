@@ -176,6 +176,8 @@ export const useAuthStore = defineStore('auth', () => {
     // Cerrar sesión es una decisión: no se puede volver a entrar a la fuerza
     // sin red, así que se borra también lo cacheado.
     try { localStorage.removeItem(CLAVE_SESION) } catch {}
+    loginForm.value.password = ''
+    loginError.value = ''
     authenticated.value = false
     currentUser.value = null
   }

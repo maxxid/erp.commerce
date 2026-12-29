@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { formatCurrency as fc } from '@/composables/useUtils'
 import { esMercadoPago } from '@/composables/pos/useCobroVenta'
 import { aNumero } from '@/composables/pos/numeros'
@@ -18,6 +18,7 @@ const {
 
 const grupo = ref(null)
 const boton = ref(null)
+const botonesMedio = ref([])
 const extrasAbiertos = ref(false)
 const pideCliente = computed(() => carrito.value.medio_pago === 'cta_corriente')
 const conMercadoPago = computed(() => esMercadoPago(carrito.value.medio_pago))
@@ -35,8 +36,13 @@ const textoBoton = computed(() => {
   return props.columna ? 'Cobrar' : `Cobrar ${fc(carrito.value.total)}`
 })
 
-function elegir(valor) {
+function elegir(valor, enfocar = false) {
   carrito.value.medio_pago = valor
+  if (!enfocar) return
+  nextTick(() => {
+    const i = medios.value.findIndex(m => m.value === valor)
+    botonesMedio.value[i]?.focus()
+  })
 }
 
 const descuento = ref('')
@@ -53,15 +59,21 @@ function cambiarDescuento() {
 function alTeclearMedio(e) {
   const lista = medios.value.map(m => m.value)
   const i = lista.indexOf(carrito.value.medio_pago)
-  if (/^[1-7]$/.test(e.key) && lista[e.key - 1]) elegir(lista[e.key - 1])
-  else if (['ArrowRight', 'ArrowDown'].includes(e.key)) elegir(lista[(i + 1) % lista.length])
-  else if (['ArrowLeft', 'ArrowUp'].includes(e.key)) elegir(lista[(i - 1 + lista.length) % lista.length])
+  if (/^[1-7]$/.test(e.key) && lista[e.key - 1]) elegir(lista[e.key - 1], true)
+  else if (['ArrowRight', 'ArrowDown'].includes(e.key)) elegir(lista[i < 0 ? 0 : (i + 1) % lista.length], true)
+  else if (['ArrowLeft', 'ArrowUp'].includes(e.key)) elegir(lista[i < 0 ? lista.length - 1 : (i - 1 + lista.length) % lista.length], true)
   else if (e.key === 'Enter') boton.value?.focus()
   else return
   e.preventDefault()
 }
 
-defineExpose({ enfocarMedios: () => grupo.value?.focus() })
+defineExpose({
+  enfocarMedios: () => {
+    const i = medios.value.findIndex(m => m.value === carrito.value.medio_pago)
+    const activo = i >= 0 ? botonesMedio.value[i] : null
+    ;(activo || grupo.value)?.focus()
+  },
+})
 </script>
 
 <template>
@@ -73,11 +85,12 @@ defineExpose({ enfocarMedios: () => grupo.value?.focus() })
       </div>
 
       <div
-        ref="grupo" role="radiogroup" aria-label="Medio de pago" tabindex="0"
+        ref="grupo" role="radiogroup" aria-label="Medio de pago" tabindex="-1"
         class="grid gap-2 rounded-xl" :class="columna ? 'grid-cols-4' : 'grid-cols-3'" @keydown="alTeclearMedio"
       >
         <button
-          v-for="(m, i) in medios" :key="m.value" type="button" role="radio" tabindex="-1"
+          v-for="(m, i) in medios" :key="m.value" :ref="el => { if (el) botonesMedio[i] = el }" type="button" role="radio"
+          :tabindex="carrito.medio_pago === m.value ? 0 : -1"
           :aria-checked="carrito.medio_pago === m.value"
           :aria-label="m.label"
           :title="columna ? `${m.label} · tecla ${i + 1}` : undefined"

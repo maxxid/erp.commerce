@@ -1,10 +1,10 @@
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-between">
-      <div>
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0">
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Gestión de caja registradora</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <BaseButton :loading="syncing" :disabled="syncing" variant="secondary" size="sm" @click="syncData">
           <i :class="syncing ? 'fa-solid fa-circle-notch animate-spin' : 'fa-solid fa-arrows-rotate'"></i>
           {{ syncing ? 'Sincronizando...' : 'Sincronizar' }}
@@ -26,28 +26,33 @@
       </div>
     </div>
 
+    <div v-if="errorResumen || errorMovimientos || errorReportes" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+      <span><i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ errorResumen || errorMovimientos || errorReportes }}</span>
+      <BaseButton variant="secondary" size="sm" @click="reintentarCarga">Reintentar</BaseButton>
+    </div>
+
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       <BaseCard padding="md" class="text-center">
         <div class="text-[10px] font-bold text-slate-400 uppercase">Cajón (efectivo)</div>
-        <div class="text-xl font-bold font-mono-data text-brand-600 mt-1">{{ fc(cajaStore.saldo_actual) }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">conteo físico</div>
+        <div class="text-xl font-bold font-mono-data text-brand-600 mt-1">{{ loadingResumen ? '…' : fc(cajaStore.saldo_actual) }}</div>
+        <div class="text-[10px] text-slate-400 mt-0.5">{{ loadingResumen ? 'cargando…' : 'conteo físico' }}</div>
       </BaseCard>
       <BaseCard padding="md" class="text-center">
         <div class="text-[10px] font-bold text-slate-400 uppercase">Cuentas digitales</div>
-        <div class="text-xl font-bold font-mono-data text-indigo-600 mt-1">{{ fc(cajaStore.saldo_cuenta_total) }}</div>
+        <div class="text-xl font-bold font-mono-data text-indigo-600 mt-1">{{ loadingResumen ? '…' : fc(cajaStore.saldo_cuenta_total) }}</div>
         <div class="text-[10px] text-slate-400 mt-0.5">
-          {{ cuentasConSaldo.length ? cuentasConSaldo.map(c => `${c.label} ${fc(c.saldo)}`).join(' · ') : 'sin saldos' }}
+          {{ loadingResumen ? 'cargando…' : (cuentasConSaldo.length ? cuentasConSaldo.map(c => `${c.label} ${fc(c.saldo)}`).join(' · ') : 'sin saldos') }}
         </div>
       </BaseCard>
       <BaseCard padding="md" class="text-center">
         <div class="text-[10px] font-bold text-slate-400 uppercase">Ingresos del Día</div>
-        <div class="text-xl font-bold font-mono-data text-emerald-600 mt-1">{{ fc(ingresosHoy) }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">{{ movimientosIngresos }} movimientos</div>
+        <div class="text-xl font-bold font-mono-data text-emerald-600 mt-1">{{ loadingMovimientos ? '…' : fc(ingresosHoy) }}</div>
+        <div class="text-[10px] text-slate-400 mt-0.5">{{ loadingMovimientos ? 'cargando…' : `${movimientosIngresos} movimientos` }}</div>
       </BaseCard>
       <BaseCard padding="md" class="text-center">
         <div class="text-[10px] font-bold text-slate-400 uppercase">Egresos del Día</div>
-        <div class="text-xl font-bold font-mono-data text-rose-600 mt-1">{{ fc(egresosHoy) }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">{{ movimientosEgresos }} movimientos</div>
+        <div class="text-xl font-bold font-mono-data text-rose-600 mt-1">{{ loadingMovimientos ? '…' : fc(egresosHoy) }}</div>
+        <div class="text-[10px] text-slate-400 mt-0.5">{{ loadingMovimientos ? 'cargando…' : `${movimientosEgresos} movimientos` }}</div>
       </BaseCard>
     </div>
 
@@ -198,31 +203,30 @@
               {{ filtro.label }}
             </button>
           </div>
-          <BaseButton v-if="vistaHistorial === 'lista' && filtroHistorial === 'personalizado'" variant="secondary" size="xs" @click="showFechasPersonalizadas = !showFechasPersonalizadas">
-            <i class="fa-solid fa-calendar"></i> Fechas
-          </BaseButton>
         </div>
       </div>
 
       <div v-show="panelHistorial">
       <!-- Filtro de fechas personalizadas -->
-      <div v-if="showFechasPersonalizadas && filtroHistorial === 'personalizado' && vistaHistorial === 'lista'" class="px-5 py-3 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
-        <div class="flex items-center gap-2">
-          <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Desde:</label>
+      <div v-if="filtroHistorial === 'personalizado' && vistaHistorial === 'lista'" class="px-5 py-3 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3">
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          Desde:
           <input
             v-model="fechaInicio"
             type="date"
+            aria-label="Fecha desde"
             class="px-2 py-1 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
           />
-        </div>
-        <div class="flex items-center gap-2">
-          <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Hasta:</label>
+        </label>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          Hasta:
           <input
             v-model="fechaFin"
             type="date"
+            aria-label="Fecha hasta"
             class="px-2 py-1 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
           />
-        </div>
+        </label>
         <BaseButton variant="primary" size="xs" @click="fetchReportes">
           <i class="fa-solid fa-search"></i> Buscar
         </BaseButton>
@@ -282,8 +286,71 @@
 
       <!-- Tabla de sesiones (vista lista) -->
       <div v-if="vistaHistorial === 'lista'">
-      <div class="overflow-x-auto">
-        <table v-if="sesionesCaja.length" class="w-full text-sm">
+      <div v-if="loadingReportes" class="py-12 text-center text-slate-400 text-sm">
+        <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Cargando sesiones...
+      </div>
+      <div v-else-if="errorReportes" role="alert" class="p-6 text-center space-y-3 text-sm text-red-700 dark:text-red-300">
+        <p><i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ errorReportes }}</p>
+        <BaseButton variant="secondary" size="sm" @click="fetchReportes">Reintentar</BaseButton>
+      </div>
+      <template v-else-if="sesionesCaja.length">
+      <div class="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
+        <div v-for="sesion in sesionesCaja" :key="'card-' + sesion.apertura_id" class="p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-900 dark:text-white">{{ formatFecha(sesion.apertura_fecha) }} · {{ formatHora(sesion.apertura_fecha) }}</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400">{{ sesion.apertura_usuario }}</div>
+            </div>
+            <div class="flex flex-wrap justify-end gap-1 shrink-0">
+              <BaseBadge
+                :variant="sesion.estado === 'cerrada' ? 'success' : (sesion.estado === 'sin_cierre' ? 'danger' : 'warning')"
+                size="xs"
+              >
+                {{ sesion.estado === 'cerrada' ? 'Cerrada' : (sesion.estado === 'sin_cierre' ? 'Sin cierre' : 'Abierta') }}
+              </BaseBadge>
+              <BaseBadge v-if="sesion.fue_automatico" variant="info" size="xs">Auto</BaseBadge>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2">
+              <span class="block text-[10px] uppercase text-slate-400">Apertura</span>
+              <span class="font-mono-data font-semibold">{{ fc(sesion.apertura_monto) }}</span>
+            </div>
+            <div class="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2">
+              <span class="block text-[10px] uppercase text-slate-400">Cierre</span>
+              <span class="font-mono-data font-semibold" :class="sesion.cierre_monto ? '' : 'text-slate-400'">{{ sesion.cierre_monto ? fc(sesion.cierre_monto) : '—' }}</span>
+            </div>
+            <div class="rounded-lg bg-emerald-50 dark:bg-emerald-900/20 p-2">
+              <span class="block text-[10px] uppercase text-emerald-600 dark:text-emerald-400">Ingresos</span>
+              <span class="font-mono-data font-semibold text-emerald-700 dark:text-emerald-300">{{ fc(sesion.total_ingresos) }}</span>
+            </div>
+            <div class="rounded-lg bg-rose-50 dark:bg-rose-900/20 p-2">
+              <span class="block text-[10px] uppercase text-rose-600 dark:text-rose-400">Egresos</span>
+              <span class="font-mono-data font-semibold text-rose-700 dark:text-rose-300">{{ fc(sesion.total_egresos) }}</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <BaseBadge v-if="sesion.tiene_discrepancias" variant="danger" size="xs">
+              <i class="fa-solid fa-triangle-exclamation mr-1"></i>Con discrepancias
+            </BaseBadge>
+            <BaseBadge v-else-if="sesion.cierres_metodo && sesion.cierres_metodo.length" variant="success" size="xs">Sin discrepancias</BaseBadge>
+            <BaseBadge v-if="sesion.cierre_monto_confirmado != null" variant="success" size="xs">
+              <i class="fa-solid fa-circle-check mr-1"></i>Conciliado {{ fc(sesion.cierre_monto_confirmado) }}
+            </BaseBadge>
+            <BaseBadge v-else-if="sesion.fue_automatico" variant="warning" size="xs">Sin confirmar</BaseBadge>
+          </div>
+          <div class="flex gap-2">
+            <BaseButton variant="secondary" size="md" class="flex-1" @click="verDetalleSesion(sesion)">
+              <i class="fa-solid fa-eye"></i> Ver detalle
+            </BaseButton>
+            <BaseButton v-if="esCierreConfirmable(sesion)" variant="primary" size="md" class="flex-1" @click="abrirCierreSesion(sesion.cierre_id)">
+              <i class="fa-solid fa-check"></i> Conciliar
+            </BaseButton>
+          </div>
+        </div>
+      </div>
+      <div class="hidden sm:block overflow-x-auto">
+        <table class="w-full text-sm">
           <thead class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
             <tr>
               <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Fecha</th>
@@ -360,8 +427,9 @@
             </tr>
           </tbody>
         </table>
-        <EmptyState v-else icon="fa-clock-rotate-left" title="Sin sesiones" text="No hay sesiones de caja en este período." />
       </div>
+      </template>
+      <EmptyState v-else icon="fa-clock-rotate-left" title="Sin sesiones" text="No hay sesiones de caja en este período." />
       </div>
       </div>
     </BaseCard>
@@ -379,7 +447,14 @@
         </div>
       </button>
       <div v-show="panelMovimientos" class="overflow-x-auto">
-        <BaseTable v-if="movements.length" :columns="movementColumns" :rows="movements">
+        <div v-if="loadingMovimientos" class="py-10 text-center text-slate-400 text-sm">
+          <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Cargando movimientos...
+        </div>
+        <div v-else-if="errorMovimientos" role="alert" class="p-6 text-center space-y-3 text-sm text-red-700 dark:text-red-300">
+          <p><i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ errorMovimientos }}</p>
+          <BaseButton variant="secondary" size="sm" @click="fetchMovimientos">Reintentar</BaseButton>
+        </div>
+        <BaseTable v-else-if="movements.length" :columns="movementColumns" :rows="movements">
           <template #fecha="{ row }">
             <span class="text-xs font-mono-data">{{ formatFechaHora(row.fecha) }}</span>
           </template>
@@ -1000,7 +1075,7 @@
             <span class="font-semibold text-amber-700 dark:text-amber-300 text-sm">Faltan montos para cerrar</span>
           </div>
           <p class="text-xs text-amber-600 dark:text-amber-400 mb-2">
-            Ingresá el monto real en cada método para poder cerrar:
+            Ingresá el monto real de cada método. Si cerrás con métodos vacíos, se cierran sin arqueo y se te va a pedir confirmación:
           </p>
           <div class="flex flex-wrap gap-1">
             <span 
@@ -1075,13 +1150,18 @@
           />
         </div>
 
+        <div class="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3 text-xs text-slate-600 dark:text-slate-300">
+          <i class="fa-solid fa-circle-info mt-0.5"></i>
+          <span>Al confirmar el cierre se cierra la sesión y volvés a la pantalla de ingreso.</span>
+        </div>
+
         <div class="flex gap-3 pt-2">
           <BaseButton variant="secondary" class="flex-1" :disabled="closing" @click="cancelarCierreCaja">
             Cancelar
           </BaseButton>
           <BaseButton variant="danger" class="flex-1" :loading="closing" :disabled="closing" @click="confirmarCierreCaja">
             <i :class="closing ? 'fa-solid fa-circle-notch animate-spin' : 'fa-solid fa-lock'"></i>
-            {{ closing ? 'Cerrando...' : 'Confirmar Cierre de Caja' }}
+            {{ closing ? 'Cerrando...' : 'Confirmar cierre y salir' }}
           </BaseButton>
         </div>
       </div>
@@ -1505,13 +1585,17 @@ const hayPendientes = computed(() => metodosPendientes.value.length > 0)
 
 // Historial de sesiones de caja
 const filtroHistorial = ref('semana')
-const showFechasPersonalizadas = ref(false)
 const fechaInicio = ref('')
 const fechaFin = ref('')
 const sesionesCaja = ref([])
 const showDetalleSesion = ref(false)
 const sesionSeleccionada = ref(null)
 const loadingReportes = ref(false)
+const errorReportes = ref('')
+const loadingResumen = ref(true)
+const errorResumen = ref('')
+const loadingMovimientos = ref(true)
+const errorMovimientos = ref('')
 
 // Vista del historial: lista | calendario
 const vistaHistorial = ref('lista')
@@ -1782,10 +1866,11 @@ async function verTicketDetalle(ventaId) {
 
 function cambiarFiltroHistorial(filtro) {
   filtroHistorial.value = filtro
-  if (filtro !== 'personalizado') {
-    showFechasPersonalizadas.value = false
-    fetchReportes()
+  if (filtro === 'personalizado') {
+    panelHistorial.value = true
+    return
   }
+  fetchReportes()
 }
 
 function calcularFechasFiltro() {
@@ -1819,6 +1904,17 @@ function calcularFechasFiltro() {
 }
 
 async function fetchReportes() {
+  errorReportes.value = ''
+  if (filtroHistorial.value === 'personalizado') {
+    if (!fechaInicio.value || !fechaFin.value) {
+      toast.warning('Elegí la fecha desde y hasta para buscar')
+      return
+    }
+    if (fechaInicio.value > fechaFin.value) {
+      toast.warning('La fecha desde no puede ser posterior a la fecha hasta')
+      return
+    }
+  }
   loadingReportes.value = true
   try {
     let fechaIni = ''
@@ -1843,6 +1939,7 @@ async function fetchReportes() {
     }
   } catch (e) {
     console.error('Error fetching reportes:', e)
+    errorReportes.value = e?.message || 'No se pudo cargar el historial de caja'
     toast.error('Error al cargar historial de caja')
   } finally {
     loadingReportes.value = false
@@ -1861,10 +1958,17 @@ async function verDetalleSesion(sesion) {
   const fecha = fechaLocalAR(sesion.apertura_fecha)
   try {
     const resp = await api.get(`/api/caja/dia?fecha=${fecha}`)
-    // Buscar la sesión específica en el día (puede haber varias)
-    const sesionCompleta = resp.cierres?.find(c => c.id === sesion.cierre_id) 
-      || { ...sesion, ...resp }
-    sesionSeleccionada.value = { ...sesion, ...resp, cierres: resp.cierres, tickets: resp.tickets, movimientos: resp.movimientos }
+    const desde = new Date(sesion.apertura_fecha).getTime()
+    const hasta = sesion.cierre_fecha ? new Date(sesion.cierre_fecha).getTime() : Date.now()
+    const enSesion = valor => {
+      const t = valor ? new Date(valor).getTime() : NaN
+      return !Number.isNaN(t) && t >= desde && t <= hasta
+    }
+    sesionSeleccionada.value = {
+      ...sesion,
+      tickets: (resp.tickets || []).filter(t => enSesion(t.fecha)),
+      movimientos: (resp.movimientos || []).filter(m => enSesion(m.created_at)),
+    }
   } catch (e) {
     // Fallback a datos básicos
     sesionSeleccionada.value = sesion
@@ -1896,23 +2000,27 @@ onMounted(async () => {
 })
 
 async function fetchMovimientos() {
+  loadingMovimientos.value = true
+  errorMovimientos.value = ''
   try {
     const data = await api.get('/api/caja/movimientos')
-    if (data && data.length) {
-      movements.value = data.map(m => ({
-        id: m.id,
-        fecha: m.created_at,
-        tipo: (m.tipo || '').toLowerCase() === 'ingreso' ? 'Ingreso'
-            : (m.tipo || '').toLowerCase() === 'egreso' ? 'Egreso' : m.tipo,
-        monto: m.monto,
-        metodo: MEDIO_LABELS[m.medio_pago] || m.medio_pago || '',
-        comentario: m.descripcion || '',
-        // True = el egreso no salió de ninguna caja del sistema.
-        externo: m.afecta_caja === false,
-        created_at: m.created_at,
-      }))
-    }
-  } catch { /* fallback to mock */ }
+    movements.value = (data || []).map(m => ({
+      id: m.id,
+      fecha: m.created_at,
+      tipo: (m.tipo || '').toLowerCase() === 'ingreso' ? 'Ingreso'
+          : (m.tipo || '').toLowerCase() === 'egreso' ? 'Egreso' : m.tipo,
+      monto: m.monto,
+      metodo: MEDIO_LABELS[m.medio_pago] || m.medio_pago || '',
+      comentario: m.descripcion || '',
+      // True = el egreso no salió de ninguna caja del sistema.
+      externo: m.afecta_caja === false,
+      created_at: m.created_at,
+    }))
+  } catch (e) {
+    errorMovimientos.value = e?.message || 'No se pudieron cargar los movimientos'
+  } finally {
+    loadingMovimientos.value = false
+  }
 }
 
 function esDeHoy(m) {
@@ -1920,6 +2028,8 @@ function esDeHoy(m) {
 }
 
 async function fetchResumen() {
+  loadingResumen.value = true
+  errorResumen.value = ''
   try {
     const data = await api.get('/api/caja/resumen')
     if (data) {
@@ -1928,8 +2038,16 @@ async function fetchResumen() {
       cajaResumen.retiros = data.retiros || []
       cajaResumen.total_retiros = data.total_retiros || 0
     }
-  } catch { /* fallback to mock */ }
-  await cajaStore.fetchEstado()
+    await cajaStore.fetchEstado()
+  } catch (e) {
+    errorResumen.value = e?.message || 'No se pudo cargar el resumen de caja'
+  } finally {
+    loadingResumen.value = false
+  }
+}
+
+async function reintentarCarga() {
+  await Promise.all([fetchResumen(), fetchMovimientos(), fetchReportes()])
 }
 
 async function syncData() {
@@ -1939,7 +2057,11 @@ async function syncData() {
     await fetchResumen()
     await fetchReportes()
     if (panelDiferencias.value) await fetchDiferencias()
-    toast.success('Datos sincronizados')
+    if (errorResumen.value || errorMovimientos.value || errorReportes.value) {
+      toast.warning('No se pudieron actualizar todos los datos')
+    } else {
+      toast.success('Datos sincronizados')
+    }
   } catch {
     toast.warning('Error al sincronizar')
   } finally {
@@ -2155,6 +2277,15 @@ async function confirmarCierreCaja() {
       titulo: '¿Cerrar sin contar ningún medio de pago?',
       texto: 'No ingresaste montos: se hace solo el cierre total, sin arqueo por método.',
       aceptar: 'Cerrar sin arqueo',
+      cancelar: 'Volver a contar',
+      peligro: true,
+    })) return
+  } else if (hayPendientes.value) {
+    if (!await confirmar({
+      titulo: 'Hay medios sin arqueo',
+      detalle: metodosPendientes.value.map(m => ({ etiqueta: m.label, valor: `esperado ${fc(m.esperado)}` })),
+      texto: 'Si cerrás ahora, esos medios quedan sin arqueo y no se puede rehacer el cierre.',
+      aceptar: 'Cerrar sin contarlos',
       cancelar: 'Volver a contar',
       peligro: true,
     })) return

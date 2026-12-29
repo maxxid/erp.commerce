@@ -47,7 +47,8 @@ function ticket(v) {
       <button type="button" class="mt-3 h-11 px-5 rounded-xl bg-brand-600 text-white font-semibold" @click="cargar">Reintentar</button>
     </div>
     <p v-else-if="!ventas.length" class="px-4 py-10 text-center text-sm text-slate-500">Todavía no hay ventas hoy.</p>
-    <ul v-else class="px-4 pb-4 divide-y divide-slate-100 dark:divide-slate-800">
+    <template v-else>
+    <ul class="px-4 pb-4 divide-y divide-slate-100 dark:divide-slate-800">
       <li v-for="v in ventas" :key="v.id" class="flex items-center gap-2 py-2">
         <button type="button" class="flex-1 min-w-0 py-1 text-left" @click="ticket(v)">
           <span class="block text-sm font-bold font-mono-data text-slate-900 dark:text-white">{{ fc(v.total) }}</span>
@@ -57,5 +58,7 @@ function ticket(v) {
         <button type="button" class="w-11 h-11 rounded-xl text-slate-500" :aria-label="`Ver ticket ${v.numero}`" @click="ticket(v)"><i class="fa-solid fa-receipt"></i></button>
       </li>
     </ul>
+    <p class="px-4 pb-4 text-xs text-slate-500 dark:text-slate-400">Solo se puede corregir una venta durante el primer minuto después de cobrarla.</p>
+    </template>
   </PosSheet>
 </template>

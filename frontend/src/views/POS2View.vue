@@ -195,6 +195,18 @@ function cerrarTicket() {
   enfocarBuscador()
 }
 
+async function corregirResultado() {
+  const id = resultado.value?.ticket?.venta_id
+  if (!id) return
+  try {
+    const v = await api.get(`/api/ventas/${id}`)
+    resultado.value = null
+    await corregirVenta(v)
+  } catch (e) {
+    toast.error(e.message || 'No se pudo abrir la venta para corregirla')
+  }
+}
+
 async function emitirFactura(ventaId) {
   try {
     const r = await api.post(`/api/facturacion/facturas/${ventaId}/emitir`)
@@ -376,7 +388,7 @@ onUnmounted(() => {
     <PosUltimasVentas v-model="hojas.ventas" @ticket="verTicket" @editar="corregirVenta" />
     <PosPeso :item="itemPeso" :venta="venta" @cerrar="cerrarPeso" />
     <PosEsperaPago :cobro="cobro" />
-    <PosResultado :resultado="resultado" @cerrar="cerrarResultado" @ticket="verTicket" />
+    <PosResultado :resultado="resultado" @cerrar="cerrarResultado" @ticket="verTicket" @editar="corregirResultado" />
 
     <TicketModal :show="!!ticket" :ticket="ticket || { items: [] }" @close="cerrarTicket" @emitir-factura="emitirFactura" />
     <QuickCreateModal :show="creando" :barcode="codigoNuevo" :categories="productosStore.categorias" @close="creando = false" @created="productoCreado" />

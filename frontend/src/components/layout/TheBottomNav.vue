@@ -29,13 +29,14 @@ function allowed(item) {
         :key="item.to"
         :to="item.to"
         custom
-        v-slot="{ navigate, isActive }"
+        v-slot="{ navigate, isActive, href }"
       >
         <a
+          :href="href"
           :aria-current="isActive ? 'page' : undefined"
           class="flex-1 min-w-0 flex flex-col items-center justify-center gap-1 px-1 py-2 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/50"
           :class="isActive ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400'"
-          @click.prevent="navigate()"
+          @click="navigate"
         >
           <i :class="`fa-solid ${item.icon} text-xl`"></i>
           <span class="text-[10px] font-semibold truncate max-w-full">{{ item.label }}</span>

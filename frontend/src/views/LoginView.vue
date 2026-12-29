@@ -16,6 +16,9 @@ const showPassword = ref(false)
 const copied = ref(false)
 
 onMounted(() => {
+  auth.loginForm.password = ''
+  auth.loginError = ''
+  showPassword.value = false
   if (auth.authenticated) {
     router.replace(route.query.redirect || '/dashboard')
   }
@@ -101,7 +104,7 @@ function copyMachineId() {
             @enter="auth.activateLicense()"
           />
 
-          <div v-if="auth.licenseError" class="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 rounded-xl border border-red-100 dark:border-red-800/50 text-xs font-medium flex items-center gap-2 animate-fade-in">
+          <div v-if="auth.licenseError" role="alert" class="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 rounded-xl border border-red-100 dark:border-red-800/50 text-xs font-medium flex items-center gap-2 animate-fade-in">
             <i class="fa-solid fa-triangle-exclamation"></i>
             <span>{{ auth.licenseError }}</span>
           </div>
@@ -154,18 +157,20 @@ function copyMachineId() {
               placeholder="••••••••"
               size="lg"
               autocomplete="current-password"
+              input-class="pr-12"
             />
             <button
               type="button"
-              class="absolute right-3 top-[30px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-              tabindex="-1"
+              class="absolute right-1 top-[26px] w-11 h-11 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+              :aria-label="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+              :aria-pressed="showPassword"
               @click="showPassword = !showPassword"
             >
               <i class="fa-solid" :class="showPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
             </button>
           </div>
 
-          <div v-if="auth.loginError" class="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 rounded-xl border border-red-100 dark:border-red-800/50 text-xs font-medium flex items-center gap-2 animate-fade-in">
+          <div v-if="auth.loginError" role="alert" class="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 rounded-xl border border-red-100 dark:border-red-800/50 text-xs font-medium flex items-center gap-2 animate-fade-in">
             <i class="fa-solid fa-triangle-exclamation"></i>
             <span>{{ auth.loginError }}</span>
           </div>

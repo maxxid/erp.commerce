@@ -87,7 +87,7 @@ No leas el documento completo. Si una tarea toca un módulo, lee solo su secció
 | Elemento | Descripción |
 |----------|-------------|
 | **TheSidebar** | Navegación principal colapsable. Muestra usuario, badges de stock crítico, caja status, ofertas activas. Toggle dark mode, botón ayuda, logout. El lápiz (solo admin) abre `EditorMenu`: ordenar arrastrando, quitar, agregar, títulos y líneas, para todos los usuarios. Links y orden original en `services/menuLateral.js`; una pantalla nueva se agrega ahí y aparece sola en los menús ya personalizados. |
-| **TheHeader** | Barra superior: breadcrumb, botón búsqueda global (Ctrl+K), toggle simulador/real, indicador de red, indicador de sync, toggle sonidos. |
+| **TheHeader** | Barra superior: breadcrumb, botón búsqueda global (Ctrl+K), indicador de red, indicador de sync, toggle sonidos. |
 | **TheFooter** | Barra inferior: modo API, URL base, logs mínimos. |
 | **ToastContainer** | Notificaciones auto-dismissables con barra de progreso. Tipos: success, error, warning, info. |
 | **CommandPalette** | Ctrl+K: búsqueda global de comandos y productos/clientes. 24 comandos + búsqueda dinámica con 300ms debounce. |
@@ -417,7 +417,9 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 - Después de cobrar, el medio de pago vuelve al primero habilitado.
 - Sin conexión, la venta va a la cola de siempre (`useOfflineSales`).
 
-**Teclado:** el buscador toma el foco solo. ↓ baja a la grilla, flechas para moverse, Enter agrega, Esc vuelve al buscador. Si el lector entra con el foco en una tarjeta, el código va al buscador. Tab → medios de pago, 1–7 o flechas para elegir, Enter → botón Cobrar, Enter → cobra.
+**Teclado:** el buscador toma el foco solo. ↓ baja a la grilla, flechas para moverse, Enter agrega, Esc vuelve al buscador. Si el lector entra con el foco en una tarjeta, el código va al buscador. Tab → medio de pago seleccionado (roving tabindex), 1–7 o flechas para elegir moviendo el foco al radio nuevo, Enter → botón Cobrar, Enter → cobra.
+
+**Corregir una venta:** la hoja de éxito ofrece **Corregir venta** mientras la venta es editable (primer minuto, `MS_EDITABLE`); también se puede desde **Ventas de hoy**. Anula la venta con `edit=true`, carga los ítems en el carrito y avisa. En móvil, mientras el POS está a pantalla completa, el sidebar/header/footer quedan `inert` (no reciben foco).
 
 **Archivos:** `views/POS2View.vue`, `components/pos2/*`, `composables/pos/*`. La ruta lleva `meta.pantallaCompleta`: la transición de página no usa `transform`, que rompería el `position: fixed`. `OfflineIndicator` publica su alto en `--alto-aviso` y la vista empieza debajo.
 
@@ -718,7 +720,7 @@ Cada apertura de cuenta digital se persiste como movimiento `tipo="apertura"` co
 | **Comentario general** | Campo opcional para nota al cierre |
 | **Egresos de la sesión** | Bloque rojo (solo si hay egresos con medio definido) con el detalle por medio y el total. No forman parte del conteo físico de cada método |
 | **Alerta tickets apartados** | Si hay carritos con productos sin cobrar: confirmación antes de continuar |
-| **Botón "Confirmar Cierre"** | `confirmarCierreCaja()` — cierra cada medio (POST `/api/caja/cierre-metodo`) + cierre-total + logout automático |
+| **Botón "Confirmar cierre y salir"** | `confirmarCierreCaja()` - cierra cada medio (POST `/api/caja/cierre-metodo`) + cierre-total + logout automático. El modal avisa que se cierra la sesión; si hay medios pendientes de arqueo pide confirmación explícita (además de la confirmación cuando no hay ningún monto). |
 | **Botón "Cancelar"** | `cancelarCierreCaja()` — avisa que la extracción registrada queda como egreso y cierra el modal |
 
 Cada medio se concilia por separado: se registra un `cierre_parcial` con `medio_pago`, `monto_esperado`, `monto_confirmado` y la diferencia. El cierre total usa `saldo_total` (cajón + cuentas digitales).
@@ -1737,9 +1739,9 @@ La ficha PDF (`app/services/analisis_precios_pdf.py`, ReportLab) es landscape po
 - Efectos: venta confirmada, abrir caja, cerrar caja
 - Persiste en localStorage (`apex-sounds-enabled`)
 
-### Toggle Modo Simulador/Real
-- Header → cambia `apiMode` entre mock y API real
-- Muestra datos mock si la API no responde
+### Modo Simulador/Real (quitado)
+- El toggle del header se quitó: sólo cambiaba el pill y el toast; las operaciones siempre van a la API real.
+- No volver a mostrar un selector de modo que no cambie el destino de los requests.
 
 ### Indicador de Red
 - Header → destello en cada request
