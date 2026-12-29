@@ -139,6 +139,7 @@ def actualizar_lote(db: Session, lote_id: int, data: dict) -> Lote:
 
             diferencia = nueva - actual
             lote.cantidad_actual = nueva
+            db.flush()
 
             nuevo_stock = _recalcular_stock_producto(db, lote.producto_id)
             if producto is not None and stock_anterior is not None:
@@ -177,6 +178,57 @@ def desactivar_lote(db: Session, lote_id: int) -> Lote:
             "Ajustá el stock primero."
         )
     lote.activo = False
+    db.commit()
+    db.refresh(lote)
+    return lote
+
+
+def descartar_lote(db: Session, lote_id: int, usuario_id: int, motivo: Optional[str] = None) -> Lote:
+    """Da de baja el stock que queda en un lote y lo desactiva en un solo paso.
+
+    Sirve para lotes vencidos, rotos o mermas: deja cantidad_actual en 0,
+    recalcula el stock del producto y registra el MovimientoStock de auditoría
+    (tipo ajuste, referencia descarte_lote).
+    """
+    lote = obtener_lote(db, lote_id)
+    if not lote:
+        raise ValueError(f"Lote {lote_id} no encontrado")
+
+    cantidad = float(lote.cantidad_actual or 0)
+    producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
+    if cantidad > 0:
+        if producto is not None and producto.flag_revision_stock:
+            raise ValueError(
+                "Este producto está en revisión de stock (se vendió por encima "
+                "de lo registrado en lotes). No se puede descontar stock del lote "
+                "hasta resolver la revisión desde Productos > A revisar."
+            )
+        from app.models.movimiento_stock import MovimientoStock
+
+        stock_anterior = producto.stock_actual if producto else None
+        lote.cantidad_actual = 0
+        lote.activo = False
+        db.flush()
+        nuevo_stock = _recalcular_stock_producto(db, lote.producto_id)
+        if producto is not None and stock_anterior is not None:
+            codigo = lote.codigo_lote or f"#{lote.id}"
+            motivo_txt = (motivo or "").strip() or ("Vencimiento" if lote.vencido else "Descarte manual")
+            movimiento = MovimientoStock(
+                producto_id=lote.producto_id,
+                lote_id=lote.id,
+                tipo="ajuste",
+                cantidad=cantidad,
+                stock_anterior=stock_anterior,
+                stock_resultante=nuevo_stock,
+                referencia_tipo="descarte_lote",
+                referencia_id=lote.id,
+                usuario_id=usuario_id,
+                notas=f"Descarte lote {codigo}: {motivo_txt}",
+            )
+            db.add(movimiento)
+    else:
+        lote.activo = False
+
     db.commit()
     db.refresh(lote)
     return lote

@@ -113,6 +113,13 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Descartar lotes vencidos en un paso + tab Ofertas en Productos — 29/12/2026
+
+- **Lotes vencidos:** nuevo `POST /api/lotes/{id}/descartar` (`lote_service.descartar_lote`): pone el stock del lote en 0, lo desactiva, recalcula `producto.stock_actual` y registra `MovimientoStock` (`tipo=ajuste`, `referencia_tipo=descarte_lote`) con motivo. En el gestor de lotes del producto, un lote vencido con stock muestra aviso + botón **Descartar N**; cualquier lote con stock tiene además la acción de descarte. Se bloquea si el producto está en revisión de stock; sin stock, solo desactiva sin movimiento.
+- **Bug de stock corregido:** `actualizar_lote` y `descartar_lote` ahora hacen `db.flush()` antes de `_recalcular_stock_producto` (la sesión usa `autoflush=False`: sin el flush el stock del producto no bajaba al ajustar/descartar un lote). Tests nuevos en `tests/test_lotes_descarte.py` con `autoflush=False`.
+- **Tab Ofertas:** Productos ahora tiene tabs **Productos | Ofertas**. El tab Ofertas muestra resumen activas/vencidas/desactivadas, subtabs y una `BaseTable` con oferta, vigencia (fechas + vendidas/máx), estado y acciones (activar/desactivar, duplicar, editar, eliminar). Reemplaza el modal "Gestionar ofertas"; "Nueva Oferta" sigue en el header y el modal de ofertas por producto se mantiene.
+- Verificado en navegador: tab Ofertas con una oferta activa y creación de lote vencido en la copia de prueba; el descarte sacó el lote de la lista y mostró el toast con las unidades dadas de baja. `pytest` exit 0, build OK.
+
 ### Refresh sin login en medio de la app — 29/12/2026
 
 - **Causa:** al refrescar, `router.beforeEach` corría antes de que `checkLicense()` + auto-login terminaran: veía `authenticated=false`, mandaba a `/login?redirect=...`; cuando la sesión se resolvía, el layout autenticado renderizaba la ruta `/login` dentro del contenido (login centrado en medio de la app) hasta que `LoginView` redirigía.

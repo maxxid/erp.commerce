@@ -27,6 +27,10 @@ class LoteUpdate(BaseModel):
     notas: Optional[str] = None
 
 
+class LoteDescarte(BaseModel):
+    motivo: Optional[str] = Field(None, max_length=200, description="Vencimiento, merma, rotura, etc.")
+
+
 class LoteOut(BaseModel):
     id: int
     producto_id: int

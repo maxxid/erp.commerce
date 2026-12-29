@@ -9,7 +9,7 @@ from datetime import datetime
 
 from app.database import get_db
 from app.services import lote_service
-from app.schemas.lote import LoteOut, LoteUpdate, LoteCreate
+from app.schemas.lote import LoteOut, LoteUpdate, LoteCreate, LoteDescarte
 from app.schemas.common import RespuestaData, RespuestaLista
 from app.auth.dependencies import get_current_user, require_role
 from app.models.usuario import Usuario
@@ -130,6 +130,23 @@ def editar(
     try:
         lote = lote_service.actualizar_lote(db, lote_id, data.model_dump(exclude_unset=True))
         return RespuestaData(data=_lote_to_dict(lote), message="Lote actualizado")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/{lote_id}/descartar", response_model=RespuestaData)
+def descartar(
+    lote_id: int,
+    data: Optional[LoteDescarte] = None,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_role("admin", "encargado")),
+):
+    """Da de baja el stock del lote y lo desactiva (vencimiento, merma, rotura)."""
+    try:
+        lote = lote_service.descartar_lote(
+            db, lote_id, usuario_id=user.id, motivo=(data.motivo if data else None)
+        )
+        return RespuestaData(data=_lote_to_dict(lote), message="Lote descartado")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

@@ -470,7 +470,20 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 | **Título "Productos"** | — |
 | **Botón "Sincronizar"** | `syncProducts()` — recarga productos y ofertas |
 | **Botón "Nuevo Producto"** | `openCreateModal()` — abre modal de creación |
-| **Botón "Nueva Oferta"** | `openCreateOfertaModal()` — abre modal de oferta |
+| **Botón "Nueva Oferta"** | `openCreateOfertaModal()` — abre modal de oferta (visible en ambos tabs) |
+
+### Tabs Productos / Ofertas (29/12/2026)
+
+- La pantalla tiene dos pestañas (`vistaProductos`): **Productos** (filtros + tabla de siempre) y **Ofertas** (gestión completa sin abrir modal).
+- **Tab Ofertas:** resumen de activas / vencidas / desactivadas, subtabs (Activas | Vencidas | Desactivadas) y tabla (`BaseTable`) con Producto, Oferta (tipo + valor), Vigencia (fechas + vendidas/máx), Estado y Acciones: activar/desactivar, duplicar, editar y eliminar. Al entrar se refresca `productosStore.refreshOfertas()`.
+- Se eliminó el botón/modal "Gestionar ofertas" (su contenido vive en el tab). El modal "Ofertas de {producto}" que se abre desde la fila se mantiene, igual que las acciones de oferta en la columna Oferta.
+
+### Lotes: descartar vencidos (29/12/2026)
+
+- En el gestor de lotes del producto (`ProductoLotesManager`), un lote vencido con stock muestra un aviso y el botón **Descartar N**. Cualquier lote activo con stock tiene también la acción de descarte; los lotes sin stock usan **Desactivar**.
+- **`POST /api/lotes/{lote_id}/descartar`** (admin/encargado, body opcional `{ "motivo": "..." }`): pone `cantidad_actual = 0`, `activo = false`, recalcula `producto.stock_actual` y registra `MovimientoStock` tipo `ajuste`, `referencia_tipo = "descarte_lote"`, `referencia_id = lote_id`, con notas `Descarte lote <código>: <motivo>`. Motivo por defecto: "Vencimiento" si el lote está vencido; si no, "Descarte manual".
+- Si el lote ya no tiene stock, solo lo desactiva sin generar movimiento. Bloquea si el producto está en `flag_revision_stock` (igual que el ajuste manual).
+- `desactivar_lote` sigue existiendo para lotes sin stock. `actualizar_lote` y `descartar_lote` hacen `db.flush()` antes de recalcular el stock (la sesión usa `autoflush=False`).
 
 ### Filtros
 
@@ -607,6 +620,8 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 - `POST /api/ofertas` — crear oferta
 - `PUT /api/ofertas/{id}` — actualizar oferta
 - `DELETE /api/ofertas/{id}` — eliminar oferta
+- `POST /api/lotes/{id}/descartar` — dar de baja stock de un lote vencido/merma y desactivarlo
+- `POST /api/lotes/{id}/desactivar` — desactivar un lote sin stock
 - `POST /api/categorias` — quick-create categoría
 - `POST /api/proveedores` — quick-create proveedor
 

@@ -8,6 +8,8 @@ import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 
+const emit = defineEmits(['actualizado'])
+
 const props = defineProps({
   productoId: { type: [Number, null], required: true },
   revisionPendiente: { type: Boolean, default: false },
@@ -20,6 +22,9 @@ const resumen = ref(null)
 const loading = ref(false)
 const saving = ref(false)
 const removing = ref(false)
+const discarding = ref(false)
+const discardTarget = ref(null)
+const discardMotivo = ref('')
 
 const editing = ref(null)
 const editForm = reactive({
@@ -121,6 +126,7 @@ async function saveEdit() {
     if (cantidad_payload != null && !props.revisionPendiente) payload.cantidad_actual = cantidad_payload
     await api.put(`/api/lotes/${editing.value.id}`, payload)
     await load()
+    emit('actualizado')
     toast.success('Lote actualizado')
     closeEdit()
   } catch (e) {
@@ -164,6 +170,7 @@ async function saveCreate() {
     }
     await api.post('/api/lotes', payload)
     await load()
+    emit('actualizado')
     toast.success('Lote creado')
     closeCreate()
   } catch (e) {
@@ -186,12 +193,46 @@ async function executeRemove() {
   try {
     await api.post(`/api/lotes/${removeTarget.value.id}/desactivar`, {})
     await load()
+    emit('actualizado')
     toast.success('Lote desactivado')
     removeTarget.value = null
   } catch (e) {
     toast.error(e.message || 'Error al desactivar lote')
   }
   removing.value = false
+}
+
+function openDiscard(lote) {
+  discardTarget.value = lote
+  discardMotivo.value = lote.vencido ? 'Vencimiento' : 'Merma / descarte'
+}
+
+function cancelDiscard() {
+  discardTarget.value = null
+  discardMotivo.value = ''
+}
+
+async function executeDiscard() {
+  if (!discardTarget.value) return
+  discarding.value = true
+  try {
+    const cantidad = Number(discardTarget.value.cantidad_actual) || 0
+    await api.post(`/api/lotes/${discardTarget.value.id}/descartar`, {
+      motivo: discardMotivo.value.trim() || null
+    })
+    await load()
+    emit('actualizado')
+    toast.success(
+      cantidad > 0
+        ? `Lote descartado: ${cantidad} unidad${cantidad === 1 ? '' : 'es'} dadas de baja`
+        : 'Lote desactivado'
+    )
+    discardTarget.value = null
+    discardMotivo.value = ''
+  } catch (e) {
+    toast.error(e.message || 'Error al descartar lote')
+  }
+  discarding.value = false
 }
 </script>
 
@@ -283,7 +324,16 @@ async function executeRemove() {
               <i class="fa-solid fa-pen text-[10px]"></i>
             </button>
             <button
-              v-if="lote.activo"
+              v-if="lote.activo && lote.cantidad_actual > 0 && !lote.vencido"
+              type="button"
+              title="Descartar stock del lote"
+              class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 flex items-center justify-center transition"
+              @click="openDiscard(lote)"
+            >
+              <i class="fa-solid fa-ban text-[10px]"></i>
+            </button>
+            <button
+              v-else-if="lote.activo && lote.cantidad_actual <= 0"
               type="button"
               title="Desactivar"
               class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 flex items-center justify-center transition"
@@ -292,6 +342,23 @@ async function executeRemove() {
               <i class="fa-solid fa-trash text-[10px]"></i>
             </button>
           </div>
+        </div>
+        <div
+          v-if="lote.activo && lote.vencido && lote.cantidad_actual > 0"
+          class="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-rose-200 dark:border-rose-800/50 bg-rose-50/70 dark:bg-rose-950/20 px-3 py-2"
+        >
+          <p class="text-[11px] font-medium text-rose-700 dark:text-rose-300">
+            <i class="fa-solid fa-triangle-exclamation mr-1"></i>
+            Lote vencido con stock: no se vende, conviene darlo de baja.
+          </p>
+          <button
+            type="button"
+            class="shrink-0 h-9 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            @click="openDiscard(lote)"
+          >
+            <i class="fa-solid fa-box-archive text-[10px]"></i>
+            Descartar {{ lote.cantidad_actual }}
+          </button>
         </div>
       </li>
     </ul>
@@ -337,7 +404,7 @@ async function executeRemove() {
             class="w-full px-3.5 py-2.5 text-sm font-mono-data text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none transition disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <p v-if="editing" class="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            Actual: <strong class="font-mono-data">{{ editing.cantidad_actual }}</strong>. Al dejarlo en <strong class="font-mono-data">0</strong> podrás desactivar o eliminar el lote. Queda registrado como movimiento de stock.
+            Actual: <strong class="font-mono-data">{{ editing.cantidad_actual }}</strong>. Para dar de baja un lote vencido usá <strong>Descartar</strong> en la lista; si lo dejás en <strong class="font-mono-data">0</strong> queda registrado como movimiento de stock.
           </p>
           <div
             v-if="revisionPendiente"
@@ -444,6 +511,33 @@ async function executeRemove() {
           <BaseButton variant="danger" :loading="removing" class="flex-1" @click="executeRemove">
             <i :class="removing ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-trash'"></i>
             {{ removing ? 'Desactivando...' : 'Desactivar' }}
+          </BaseButton>
+        </div>
+      </div>
+    </BaseModal>
+
+    <BaseModal :model-value="!!discardTarget" title="Descartar lote" size="sm" @update:model-value="cancelDiscard">
+      <div v-if="discardTarget" class="space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-rose-50 dark:bg-rose-900/20 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-box-archive text-rose-500"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-base font-bold text-slate-950 dark:text-white font-display">
+              Dar de baja el lote {{ discardTarget.codigo_lote || '#' + discardTarget.id }}
+            </h3>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Se descuentan <strong class="text-slate-800 dark:text-slate-100">{{ discardTarget.cantidad_actual }}</strong>
+              unidades del stock y el lote queda inactivo. Queda registrado como movimiento de stock.
+            </p>
+          </div>
+        </div>
+        <BaseInput v-model="discardMotivo" label="Motivo" placeholder="Vencimiento, rotura, merma..." />
+        <div class="flex items-center gap-3 pt-1">
+          <BaseButton variant="secondary" class="flex-1" type="button" :disabled="discarding" @click="cancelDiscard">Cancelar</BaseButton>
+          <BaseButton variant="danger" class="flex-1" :loading="discarding" @click="executeDiscard">
+            <i :class="discarding ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-box-archive'"></i>
+            {{ discarding ? 'Descartando...' : 'Descartar lote' }}
           </BaseButton>
         </div>
       </div>

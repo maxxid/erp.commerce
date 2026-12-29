@@ -43,9 +43,24 @@ const ofertasConEstado = computed(() => {
     let estado = 'activa'
     if (!o.activo) estado = 'desactivada'
     else if (o.fecha_fin && new Date(o.fecha_fin) < now) estado = 'vencida'
-    return { ...o, estado, producto_nombre: prod ? prod.nombre : `Producto #${o.producto_id}` }
+    return { ...o, estado, producto_nombre: o.producto_nombre || (prod ? prod.nombre : `Producto #${o.producto_id}`) }
   })
 })
+
+const ofertasActivasCount = computed(() => ofertasConEstado.value.filter(o => o.estado === 'activa').length)
+
+function ofertaTabCount(tab) {
+  const estado = tab === 'activas' ? 'activa' : tab === 'vencidas' ? 'vencida' : 'desactivada'
+  return ofertasConEstado.value.filter(o => o.estado === estado).length
+}
+
+const ofertasTableColumns = [
+  { key: 'producto', label: 'Producto', primary: true },
+  { key: 'beneficio', label: 'Oferta' },
+  { key: 'vigencia', label: 'Vigencia' },
+  { key: 'estado', label: 'Estado', align: 'center' },
+  { key: 'acciones', label: 'Acciones', align: 'right', width: 'w-32' }
+]
 
 const ofertasFiltradasGestion = computed(() => {
   if (ofertaTab.value === 'activas') return ofertasConEstado.value.filter(o => o.estado === 'activa')
@@ -109,7 +124,7 @@ const loadingView = ref(false)
 const filterPendientes = ref(false)
 const showOfertaModal = ref(false)
 const editingOferta = ref(null)
-const showOfertasGestion = ref(false)
+const vistaProductos = ref('productos')
 const ofertaTab = ref('activas')
 const showOfertasProducto = ref(false)
 const ofertasProductoTarget = ref(null)
@@ -828,6 +843,11 @@ function abrirOfertasProducto(product) {
   showOfertasProducto.value = true
 }
 
+function cambiarVistaProductos(vista) {
+  vistaProductos.value = vista
+  if (vista === 'ofertas') productosStore.refreshOfertas()
+}
+
 async function toggleOfertaActiva(oferta) {
   try {
     await api.put(`/api/ofertas/${oferta.id}`, { activo: !oferta.activo })
@@ -1020,15 +1040,12 @@ function formatFecha(fechaStr) {
         <p class="text-sm text-slate-500 dark:text-slate-400">Catálogo de productos</p>
       </div>
       <div class="flex items-center gap-3">
-        <BaseButton variant="secondary" size="sm" :loading="syncing" @click="syncProducts">
+        <BaseButton v-if="vistaProductos === 'productos'" variant="secondary" size="sm" :loading="syncing" @click="syncProducts">
           <i :class="syncing ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-arrows-rotate'"></i>
           {{ syncing ? 'Sincronizando...' : 'Sincronizar' }}
         </BaseButton>
-        <BaseButton variant="primary" size="sm" @click="openCreateModal(searchQuery || null)">
+        <BaseButton v-if="vistaProductos === 'productos'" variant="primary" size="sm" @click="openCreateModal(searchQuery || null)">
           <i class="fa-solid fa-plus"></i> Nuevo Producto
-        </BaseButton>
-        <BaseButton variant="secondary" size="sm" @click="showOfertasGestion = true">
-          <i class="fa-solid fa-tags"></i> Gestionar ofertas
         </BaseButton>
         <BaseButton variant="primary" size="sm" @click="openCreateOfertaModal()">
           <i class="fa-solid fa-tag"></i> Nueva Oferta
@@ -1036,6 +1053,44 @@ function formatFecha(fechaStr) {
       </div>
     </div>
 
+    <div class="flex items-center gap-6 border-b border-slate-200 dark:border-slate-800" role="tablist" aria-label="Secciones de productos">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="vistaProductos === 'productos'"
+        class="-mb-px inline-flex items-center gap-2 border-b-2 px-1 py-2.5 text-sm font-semibold transition-colors"
+        :class="vistaProductos === 'productos'
+          ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300'
+          : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'"
+        @click="cambiarVistaProductos('productos')"
+      >
+        <i class="fa-solid fa-box"></i>
+        Productos
+        <span
+          class="rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+          :class="vistaProductos === 'productos' ? 'bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'"
+        >{{ products.length }}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="vistaProductos === 'ofertas'"
+        class="-mb-px inline-flex items-center gap-2 border-b-2 px-1 py-2.5 text-sm font-semibold transition-colors"
+        :class="vistaProductos === 'ofertas'
+          ? 'border-orange-500 text-orange-600 dark:border-orange-400 dark:text-orange-300'
+          : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'"
+        @click="cambiarVistaProductos('ofertas')"
+      >
+        <i class="fa-solid fa-tags"></i>
+        Ofertas
+        <span
+          class="rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+          :class="vistaProductos === 'ofertas' ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'"
+        >{{ ofertasActivasCount }}</span>
+      </button>
+    </div>
+
+    <template v-if="vistaProductos === 'productos'">
     <!-- Filters -->
     <div class="flex flex-col sm:flex-row gap-3">
       <div class="relative flex-1">
@@ -1439,6 +1494,107 @@ function formatFecha(fechaStr) {
         Limpiar
       </button>
     </div>
+    </template>
+
+    <!-- Tab Ofertas: gestión de promociones de todo el catálogo -->
+    <template v-else>
+      <div class="space-y-4">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            <strong class="font-semibold text-slate-700 dark:text-slate-200">{{ ofertasActivasCount }}</strong>
+            {{ ofertasActivasCount === 1 ? 'activa' : 'activas' }}
+            · {{ ofertaTabCount('vencidas') }} vencida{{ ofertaTabCount('vencidas') === 1 ? '' : 's' }}
+            · {{ ofertaTabCount('desactivadas') }} desactivada{{ ofertaTabCount('desactivadas') === 1 ? '' : 's' }}
+          </p>
+          <div class="flex gap-2">
+            <button
+              v-for="tab in ['activas','vencidas','desactivadas']"
+              :key="tab"
+              type="button"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold transition border"
+              :class="ofertaTab === tab
+                ? 'bg-brand-600 text-white border-brand-600'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'"
+              @click="ofertaTab = tab"
+            >
+              {{ tab.charAt(0).toUpperCase() + tab.slice(1) }}
+              <span class="ml-1 opacity-70">({{ ofertaTabCount(tab) }})</span>
+            </button>
+          </div>
+        </div>
+
+        <BaseTable
+          :columns="ofertasTableColumns"
+          :rows="ofertasFiltradasGestion"
+          empty-icon="fa-tags"
+          empty-title="Sin ofertas"
+          empty-text="No hay ofertas en esta categoría."
+        >
+          <template #producto="{ row }">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-slate-900 dark:text-white truncate">{{ row.producto_nombre }}</p>
+              <p v-if="row.descripcion" class="text-[10px] text-slate-400 truncate">{{ row.descripcion }}</p>
+            </div>
+          </template>
+          <template #beneficio="{ row }">
+            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <BaseBadge :variant="ofertaTipoColor(row.tipo)" size="xs">{{ ofertaTipoLabel(row.tipo) }}</BaseBadge>
+              <span class="font-mono-data font-bold text-slate-800 dark:text-slate-100">
+                {{ row.tipo === '2x1' ? `2x1 (${row.requiere_cantidad || 2} u.)` : row.tipo === 'porcentaje' ? `${row.valor}%` : fc(row.valor) }}
+              </span>
+            </span>
+          </template>
+          <template #vigencia="{ row }">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+              <span>{{ row.fecha_inicio ? formatDateShort(row.fecha_inicio) : '—' }} → {{ row.fecha_fin ? formatDateShort(row.fecha_fin) : 'sin fin' }}</span>
+              <span v-if="row.max_unidades || row.unidades_vendidas" class="block text-[10px] text-slate-400">
+                {{ row.unidades_vendidas || 0 }}/{{ row.max_unidades || '∞' }} vendidas
+              </span>
+            </div>
+          </template>
+          <template #estado="{ row }">
+            <BaseBadge
+              :variant="row.estado === 'activa' ? 'success' : row.estado === 'vencida' ? 'warning' : 'default'"
+              size="xs"
+            >
+              {{ row.estado === 'activa' ? 'Activa' : row.estado === 'vencida' ? 'Vencida' : 'Desactivada' }}
+            </BaseBadge>
+          </template>
+          <template #acciones="{ row }">
+            <div class="flex items-center justify-end gap-1">
+              <button
+                type="button"
+                class="w-8 h-8 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 flex items-center justify-center transition"
+                :title="row.activo ? 'Desactivar' : 'Activar'"
+                :aria-label="row.activo ? 'Desactivar oferta' : 'Activar oferta'"
+                @click="toggleOfertaActiva(row)"
+              ><i :class="row.activo ? 'fa-solid fa-toggle-on' : 'fa-solid fa-toggle-off'" class="text-sm"></i></button>
+              <button
+                type="button"
+                class="w-8 h-8 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-900/20 flex items-center justify-center transition"
+                title="Duplicar"
+                aria-label="Duplicar oferta"
+                @click="duplicarOferta(row)"
+              ><i class="fa-solid fa-copy text-[11px]"></i></button>
+              <button
+                type="button"
+                class="w-8 h-8 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-900/20 flex items-center justify-center transition"
+                title="Editar"
+                aria-label="Editar oferta"
+                @click="openEditOfertaModal(row)"
+              ><i class="fa-solid fa-pen text-[11px]"></i></button>
+              <button
+                type="button"
+                class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 flex items-center justify-center transition"
+                title="Eliminar"
+                aria-label="Eliminar oferta"
+                @click="confirmDeleteOferta(row)"
+              ><i class="fa-solid fa-trash text-[11px]"></i></button>
+            </div>
+          </template>
+        </BaseTable>
+      </div>
+    </template>
 
     <!-- Create/Edit Modal -->
     <BaseModal v-model="showModal" :title="editingProduct ? 'Editar Producto' : 'Nuevo Producto'" size="lg">
@@ -1609,6 +1765,7 @@ function formatFecha(fechaStr) {
           v-if="editingProduct"
           :producto-id="editingProduct.id"
           :revision-pendiente="!!editingProduct.flag_revision_stock"
+          @actualizado="productosStore.refreshProductos()"
         />
 
         <BaseInput
@@ -1672,62 +1829,6 @@ function formatFecha(fechaStr) {
             {{ saving ? 'Guardando...' : (editingProduct ? 'Actualizar' : 'Crear Producto') }}
           </BaseButton>
         </div>
-      </template>
-    </BaseModal>
-
-    <!-- Gestion de ofertas modal -->
-    <BaseModal v-model="showOfertasGestion" title="Gestionar ofertas" size="lg">
-      <div class="space-y-4">
-        <div class="flex gap-2">
-          <button
-            v-for="tab in ['activas','vencidas','desactivadas']"
-            :key="tab"
-            type="button"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition border"
-            :class="ofertaTab === tab
-              ? 'bg-brand-600 text-white border-brand-600'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
-            @click="ofertaTab = tab"
-          >
-            {{ tab.charAt(0).toUpperCase() + tab.slice(1) }}
-            <span class="ml-1 opacity-70">({{ ofertasConEstado.filter(o => o.estado === (tab === 'activas' ? 'activa' : tab === 'vencidas' ? 'vencida' : 'desactivada')).length }})</span>
-          </button>
-        </div>
-        <div v-if="ofertasFiltradasGestion.length" class="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-          <table class="w-full text-xs">
-            <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 uppercase text-[10px]">
-              <tr>
-                <th class="px-3 py-2 text-left">Producto</th>
-                <th class="px-3 py-2 text-left">Tipo</th>
-                <th class="px-3 py-2 text-right">Valor</th>
-                <th class="px-3 py-2 text-left">Vigencia</th>
-                <th class="px-3 py-2 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-              <tr v-for="o in ofertasFiltradasGestion" :key="o.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                <td class="px-3 py-2 font-medium text-slate-900 dark:text-white">{{ o.producto_nombre }}</td>
-                <td class="px-3 py-2 text-slate-600 dark:text-slate-300">{{ o.tipo }}</td>
-                <td class="px-3 py-2 text-right font-mono-data">{{ o.tipo === '2x1' ? '2x1' : o.tipo === 'porcentaje' ? o.valor + '%' : '$' + o.valor }}</td>
-                <td class="px-3 py-2 text-slate-500 dark:text-slate-400">
-                  {{ o.fecha_inicio ? formatDateShort(o.fecha_inicio) : '—' }} → {{ o.fecha_fin ? formatDateShort(o.fecha_fin) : '∞' }}
-                </td>
-                <td class="px-3 py-2 text-right">
-                  <button type="button" class="text-slate-400 hover:text-brand-600 mr-2" title="Editar" @click="openEditOfertaModal(o); showOfertasGestion = false">
-                    <i class="fa-solid fa-pen text-[10px]"></i>
-                  </button>
-                  <button type="button" class="text-slate-400 hover:text-rose-600" title="Eliminar" @click="confirmDeleteOferta(o)">
-                    <i class="fa-solid fa-trash text-[10px]"></i>
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div v-else class="py-8 text-center text-xs text-slate-400">No hay ofertas en esta categoría.</div>
-      </div>
-      <template #footer>
-        <BaseButton variant="secondary" class="w-full" @click="showOfertasGestion = false">Cerrar</BaseButton>
       </template>
     </BaseModal>
 
