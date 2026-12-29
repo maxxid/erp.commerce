@@ -113,6 +113,15 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Login rediseñado y P2/P3 cerrados — 29/12/2026
+
+- **Rediseño visual:** tarjeta de dos paneles en desktop (marca + acceso) y compacta en móvil; fondo con orbes y grilla animados; entrada de tarjeta, transición entre estados (`auth-swap`), shake en error de login, pop del check de licencia, iconos de campo que reaccionan al foco, brillo del botón Ingresar y toggle de ojo animado. Respeta `prefers-reduced-motion`; root `<main class="dark">` con `h1` único.
+- **Validación local:** Usuario y Contraseña con `required`, errores inline por campo y foco al primero inválido; `autocomplete` aplicado con `:input-attrs` (username / current-password) en el `<input>` real.
+- **Licencia:** `activatingLicense` real en el store; clave vacía → error inline y botón deshabilitado; éxito persistente (`role="status"`) que ya no se desvanece al pasar al login y enfoca Usuario; ID de máquina con botón real "Copiar ID" 44px, `try/catch` y fallback manual con `aria-live`; textos a 12px y contraste corregido.
+- **Offline:** cuando hay licencia cacheada sin red, el formulario se reemplaza por el estado "Sin conexión" con **Reintentar conexión** (`auth.revalidar()`).
+- **Copy y accesibilidad:** verbos unificados (Ingresar / Ingresando…), botón de 48px, placeholder oscuro más claro en `BaseInput`, mensaje de fallback de login en lenguaje llano, ayuda "pedile a un administrador que restablezca tu contraseña" y enlace de redirect saneado (no acepta `//`).
+- **MAESTRO.md** actualizado (sección 2).
+
 ### Critique de Impeccable: P0/P1 corregidos en Login, POS 2 y Caja — 29/12/2026
 
 Revisión completa con `impeccable critique` (3 pantallas, 59 hallazgos) y corrección de los 16 P0/P1:

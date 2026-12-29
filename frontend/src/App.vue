@@ -231,10 +231,12 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div v-else-if="!auth.authenticated" key="login" class="fixed inset-0 bg-slate-950 z-50 flex items-center justify-center p-4">
-        <router-view v-slot="{ Component }">
-          <component :is="Component" />
-        </router-view>
+      <div v-else-if="!auth.authenticated" key="login" class="fixed inset-0 bg-slate-950 z-50 overflow-y-auto">
+        <div class="min-h-full flex items-center justify-center p-4 py-8">
+          <router-view v-slot="{ Component }">
+            <component :is="Component" />
+          </router-view>
+        </div>
       </div>
 
       <!-- <Transition> admite un solo hijo. Con `contents` el div no genera caja: no

@@ -112,32 +112,45 @@ No leas el documento completo. Si una tarea toca un módulo, lee solo su secció
 
 **Ruta:** `/login` — **Componente:** `LoginView.vue`
 
+### Estructura de la pantalla (rediseño 29/12/2026)
+- Desktop: dos paneles dentro de la tarjeta (marca + acceso); móvil: tarjeta compacta con marca arriba. Fondo con orbes animados y grilla; respeta `prefers-reduced-motion`.
+- El root es `<main class="dark">` con un único `h1`; los errores usan `role="alert"`.
+- Cuatro estados con `<Transition name="auth-swap">`: `cargando` (verificando licencia), `licencia` (sin licencia o vencida), `offline` (licencia válida cacheada sin red) y `login`.
+
 ### Pantalla 1: Activación de Licencia
 *(visible si no hay licencia o no es válida)*
 
 | Elemento | Tipo | Acción |
 |----------|------|--------|
-| **Machine ID** | Texto clickeable | `copyMachineId()` — copia al portapapeles, muestra badge "Copiado" 1.5s |
-| **Clave de Licencia** | Input text | `v-model="auth.licenseKey"`, Enter → `auth.activateLicense()` |
-| **Mensaje error/success** | Alerta | Muestra resultado de activación |
-| **Botón Activar Licencia** | Botón primary | `auth.activateLicense()` → POST `/api/licencia/activar` |
+| **ID de máquina** | Panel + botón "Copiar ID" (44px) | `copyMachineId()` async; si el portapapeles falla muestra error y deja seleccionar el ID a mano. `role="status"` anuncia "Copiado". |
+| **Clave de Licencia** | BaseInput required, `input-attrs` autocomplete off | Vacío → botón deshabilitado. Enter → `activarLicencia()` |
+| **Mensaje error** | BaseInput `:error` + `role="alert"` | Muestra el error de activación |
+| **Éxito** | Banner `role="status"` persistente | `auth.licenseOk` se mantiene al pasar al login (ya no se desvanece); enfoca Usuario |
+| **Botón Activar licencia** | Botón primary (`activatingLicense`) | `auth.activateLicense()` → POST `/api/licencia/activar`; deshabilitado con clave vacía o mientras activa |
 
 ### Pantalla 2: Login
-*(visible cuando la licencia es válida)*
+*(visible cuando la licencia es válida, hay red y no hay sesión)*
 
 | Elemento | Tipo | Acción |
 |----------|------|--------|
-| **Usuario** | Input text | `v-model="auth.loginForm.username"`, Enter → foco a password |
-| **Contraseña** | Input password | `v-model="auth.loginForm.password"`, Enter → `doLogin()` |
-| **Toggle ver contraseña** | Icono ojo | `showPassword = !showPassword` |
-| **Error de login** | Alerta roja | Mensaje de error de autenticación |
-| **Botón Conectar** | Botón primary | `doLogin()` → POST `/api/auth/login` → guarda token → navega a `/dashboard` |
+| **Usuario** | BaseInput required, autocomplete `username` | `v-model="auth.loginForm.username"`, validación local, Enter → foco a password |
+| **Contraseña** | BaseInput current-password | `v-model="auth.loginForm.password"`, validación local, Enter → `doLogin()` |
+| **Toggle ver contraseña** | Botón 44×44 | `showPassword = !showPassword`, `aria-label` dinámico y `aria-pressed` |
+| **Errores de campo** | Texto inline bajo cada input | "Ingresá tu usuario." / "Ingresá tu contraseña."; foco al primero inválido |
+| **Error de login** | Alerta `role="alert"` | Mensaje de error de autenticación; el formulario hace un shake breve (se desactiva con reduced motion) |
+| **Botón Ingresar** | Botón primary 48px | `doLogin()` valida y llama `auth.handleLogin()` → POST `/api/auth/login` → guarda token → navega al redirect o `/dashboard` |
+| **Ayuda** | Nota al pie | "¿No podés ingresar? Pedile a un administrador que restablezca tu contraseña desde Usuarios." |
+
+### Pantalla 3: Sin conexión (offline)
+- Cuando `auth.offline` y la licencia cacheada es válida, reemplaza el formulario por el estado offline con botón **Reintentar conexión** → `auth.revalidar()`.
+- Si vuelve la red y hay sesión cacheada entra solo; si no, muestra el login. El cartel superior y el estado de la marca indican la situación.
 
 ### Flujo de Login
 1. App carga → `auth.checkLicense()` → GET `/api/licencia/estado` + `/api/licencia/machine-id`
 2. Si no hay licencia válida → muestra pantalla de activación
-3. Si hay licencia válida → muestra formulario de login
-4. Login exitoso → guarda JWT en localStorage → redirige a `/dashboard`
+3. Si hay licencia válida y no hay red → pantalla Sin conexión; al reintentar vuelve a verificar
+4. Si hay licencia válida y red → muestra formulario de login
+5. Login exitoso → guarda JWT en localStorage → redirige a `/dashboard` (o al `redirect` seguro, nunca `//`) 
 
 ### Auto-Login y Validación de Sesión
 - `checkAutoLogin()` es **async** y valida el token contra `GET /api/auth/me`

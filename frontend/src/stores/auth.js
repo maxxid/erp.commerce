@@ -34,6 +34,7 @@ export const useAuthStore = defineStore('auth', () => {
   const licenseKey = ref('')
   const licenseError = ref('')
   const licenseOk = ref('')
+  const activatingLicense = ref(false)
   const machineId = ref('')
 
   function usarLicenciaCache(cache) {
@@ -130,9 +131,14 @@ export const useAuthStore = defineStore('auth', () => {
   async function activateLicense() {
     licenseError.value = ''
     licenseOk.value = ''
-    if (!licenseKey.value) return
+    const clave = (licenseKey.value || '').trim()
+    if (!clave) {
+      licenseError.value = 'Ingresá la clave de licencia.'
+      return
+    }
+    activatingLicense.value = true
     try {
-      const resp = await api.post('/api/licencia/activar', { clave: licenseKey.value })
+      const resp = await api.post('/api/licencia/activar', { clave })
       if (resp) {
         licenseOk.value = resp.message || 'Licencia activada'
         hasLicense.value = true
@@ -141,6 +147,8 @@ export const useAuthStore = defineStore('auth', () => {
       }
     } catch (e) {
       licenseError.value = e.message || 'Clave inválida'
+    } finally {
+      activatingLicense.value = false
     }
   }
 
@@ -161,7 +169,7 @@ export const useAuthStore = defineStore('auth', () => {
         loggingIn.value = false
         return true
       }
-      loginError.value = 'Respuesta inválida del servidor'
+      loginError.value = 'No pudimos iniciar sesión. Probá de nuevo; si sigue pasando, contactá a tu administrador.'
     } catch (e) {
       loginError.value = esErrorDeRed(e)
         ? 'Sin conexión con el servidor: no se pudo iniciar sesión.'
@@ -189,7 +197,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     authenticated, currentUser, loginForm, loginError, loggingIn, offline,
-    licenseChecked, hasLicense, licenseValid, licenseKey, licenseError, licenseOk, machineId,
+    licenseChecked, hasLicense, licenseValid, licenseKey, licenseError, licenseOk, activatingLicense, machineId,
     checkLicense, checkAutoLogin, activateLicense, handleLogin, logout, revalidar,
     isAdmin, isEncargado, isCajero, isRepositor
   }

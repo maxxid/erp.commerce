@@ -120,7 +120,8 @@ class TestAvisos:
         texto = _leer(LOGIN_VUE)
 
         assert "auth.offline" in texto
-        assert "Sin conexión con el servidor" in texto
+        assert "Reintentar conexión" in texto
+        assert "primero tiene que volver la conexión" in texto
 
 
 def test_el_service_worker_no_cachea_autenticacion():
