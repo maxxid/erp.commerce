@@ -35,11 +35,13 @@ const CACHEABLE_API_PATTERNS = [
 // cuándo es. Acá lo que tiene que pasar es que el pedido falle, el store guarde
 // lo que sabe y el refresco se pause.
 
+// La versión nueva queda instalada en espera hasta que el usuario toque
+// "Actualizar" en el aviso de la app (que manda SKIP_WAITING). Así un deploy
+// no recarga la pantalla en medio de una venta o un arqueo.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) => cache.addAll(STATIC_ASSETS))
   )
-  self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {

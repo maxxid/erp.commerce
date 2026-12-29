@@ -2,7 +2,7 @@
 // así cada deploy cambia los bytes del SW y el browser lo instala solo
 // (limpia los caches viejos en activate y deja de servir un index.html
 // obsoleto que pedía chunks hasheados que ya no existen).
-const CACHE_VERSION = 'apex-erp-5b18da0b'
+const CACHE_VERSION = 'apex-erp-64f41671'
 const STATIC_CACHE = `${CACHE_VERSION}-static`
 const DATA_CACHE = `${CACHE_VERSION}-data`
 
@@ -35,11 +35,13 @@ const CACHEABLE_API_PATTERNS = [
 // cuándo es. Acá lo que tiene que pasar es que el pedido falle, el store guarde
 // lo que sabe y el refresco se pause.
 
+// La versión nueva queda instalada en espera hasta que el usuario toque
+// "Actualizar" en el aviso de la app (que manda SKIP_WAITING). Así un deploy
+// no recarga la pantalla en medio de una venta o un arqueo.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) => cache.addAll(STATIC_ASSETS))
   )
-  self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {

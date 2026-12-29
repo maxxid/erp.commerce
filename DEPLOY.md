@@ -9,6 +9,7 @@
 - **NO hay Vercel ni Supabase vinculados a este proyecto.** El frontend NO se despliega con git push hacia una plataforma externa.
 - El **mismo servidor** (`erp-comercio`, systemd + uvicorn) sirve backend **y** frontend: las rutas `/app/*` se sirven desde `frontend/dist/` (estático). Verificado: `GET /app/sw.js` responde 200 desde uvicorn.
 - Flujo: **build en la PC local (Windows) → commit + push → `git pull` en el servidor**. El `dist/` se sube a git y el server lo toma con el pull.
+- **Actualización en clientes:** el `sw.js` nuevo queda en espera; la app muestra un toast persistente **"Nueva versión disponible"** con botón **Actualizar** (`SKIP_WAITING` → `controllerchange` → reload). No hay recarga automática: un deploy no interrumpe una venta ni un arqueo. El cliente puede cerrar el aviso y seguir trabajando; se le vuelve a ofrecer en la próxima detección (chequeo cada 15 min o al recargar). No tocar `public/sw.js` para que vuelva a hacer `skipWaiting()` en el `install`.
 - Conclusión: si el `git log -1` del servidor no tiene el último commit local, el cambio no está en producción.
 
 ## Cómo verificar la versión desplegada

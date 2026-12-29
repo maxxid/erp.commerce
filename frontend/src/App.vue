@@ -37,6 +37,10 @@ const caparazonInerte = computed(() => Boolean(router.currentRoute.value.meta.pa
 let clockInterval = null
 let networkTimeout = null
 let lastTokenCheck = 0
+let swRegistro = null
+let swUpdateToastId = null
+let swChequeoInterval = null
+let swActualizando = false
 
 const TOKEN_RECHECK_MS = 5 * 60 * 1000
 
@@ -135,10 +139,55 @@ function onVisibilityChange() {
   if (document.visibilityState === 'visible') revalidarTokenSilencioso()
 }
 
-// Service worker actualizado → recargamos una sola vez para levantar el
-// shell nuevo (si no, el index.html viejo seguía pidiendo chunks 404).
+// Service worker actualizado: no recargamos solos. Mostramos un aviso
+// persistente con "Actualizar" para no interrumpir una venta o un arqueo.
+function avisoNuevaVersion() {
+  if (swUpdateToastId !== null && toast.toasts.some(t => t.id === swUpdateToastId)) return
+  swUpdateToastId = toast.info('Nueva versión disponible', {
+    persistent: true,
+    action: {
+      label: 'Actualizar',
+      icon: 'fa-solid fa-arrows-rotate',
+      onClick: aplicarActualizacion
+    }
+  })
+}
+
+function aplicarActualizacion() {
+  if (swActualizando) return
+  swActualizando = true
+  const esperando = swRegistro?.waiting
+  if (!esperando) {
+    window.location.reload()
+    return
+  }
+  esperando.postMessage('SKIP_WAITING')
+  setTimeout(() => { window.location.reload() }, 1500)
+}
+
 function onControllerChange() {
-  window.location.reload()
+  if (swActualizando) {
+    window.location.reload()
+    return
+  }
+  avisoNuevaVersion()
+}
+
+function vigilarServiceWorker(reg) {
+  if (!reg) return
+  if (swRegistro !== reg) {
+    swRegistro = reg
+    const seguir = worker => {
+      if (!worker) return
+      if (worker.state === 'installed' && navigator.serviceWorker.controller) avisoNuevaVersion()
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) avisoNuevaVersion()
+      })
+    }
+    if (reg.installing) seguir(reg.installing)
+    reg.addEventListener('updatefound', () => seguir(reg.installing))
+  }
+  if (reg.waiting) avisoNuevaVersion()
 }
 
 watch(() => router.currentRoute.value.fullPath, () => { menuAbierto.value = false })
@@ -166,13 +215,19 @@ onMounted(async () => {
   window.addEventListener('apex:session-expired', onSessionExpired)
   window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisibilityChange)
-  // Solo recargar si ya había un SW controlando (no en la primera
-  // instalación, que claim() también dispara controllerchange).
+  // Un SW nuevo queda en espera hasta que el usuario toque "Actualizar".
+  // En la primera instalación (sin controller previo) no se avisa.
   if ('serviceWorker' in navigator) {
     const yaHabiaController = !!navigator.serviceWorker.controller
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (yaHabiaController) onControllerChange()
+      if (yaHabiaController || swActualizando) onControllerChange()
     })
+    navigator.serviceWorker.ready
+      .then(reg => {
+        vigilarServiceWorker(reg)
+        swChequeoInterval = setInterval(() => { reg.update().catch(() => {}) }, 15 * 60 * 1000)
+      })
+      .catch(() => {})
   }
   await auth.checkLicense()
   if (auth.authenticated) {
@@ -184,6 +239,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (clockInterval) clearInterval(clockInterval)
+  if (swChequeoInterval) clearInterval(swChequeoInterval)
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('apex:session-expired', onSessionExpired)
   window.removeEventListener('online', onOnline)

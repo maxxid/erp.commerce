@@ -113,6 +113,14 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Aviso de nueva versión sin recarga automática — 29/12/2026
+
+- El service worker ya no llama `skipWaiting()` solo: la versión nueva queda en espera hasta que el usuario decide actualizar. Un deploy no recarga una pantalla en medio de una venta o un arqueo.
+- `App.vue` vigila el registro (`updatefound`, `statechange`, `waiting` al volver) y muestra un toast **persistente** "Nueva versión disponible" con botón **Actualizar** (`toasts.add` ahora acepta `action: { label, icon, onClick }`; `ToastContainer` lo renderiza).
+- Al tocar **Actualizar** se manda `SKIP_WAITING` al SW en espera, se activa, `controllerchange` recarga la página (con fallback de 1,5 s). Si el controller cambia sin mediar el botón, también se ofrece actualizar en vez de recargar a la fuerza.
+- El registro además hace `reg.update()` cada 15 min para detectar deploys en pestañas que quedan abiertas mucho tiempo.
+- Probado con doble build local: SW nuevo en `waiting`, toast visible sin reload y recarga recién al tocar Actualizar.
+
 ### Login rediseñado y P2/P3 cerrados — 29/12/2026
 
 - **Rediseño visual:** tarjeta de dos paneles en desktop (marca + acceso) y compacta en móvil; fondo con orbes y grilla animados; entrada de tarjeta, transición entre estados (`auth-swap`), shake en error de login, pop del check de licencia, iconos de campo que reaccionan al foco, brillo del botón Ingresar y toggle de ojo animado. Respeta `prefers-reduced-motion`; root `<main class="dark">` con `h1` único.
