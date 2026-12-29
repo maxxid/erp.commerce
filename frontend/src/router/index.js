@@ -39,8 +39,10 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to, from) => {
+router.beforeEach(async (to, from) => {
   const auth = useAuthStore()
+
+  if (auth.initializing || !auth.licenseChecked) await auth.ensureInitialized()
 
   if (!auth.authenticated && !to.meta.guest) {
     return { path: '/login', query: { redirect: to.fullPath } }

@@ -36,6 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
   const licenseOk = ref('')
   const activatingLicense = ref(false)
   const machineId = ref('')
+  let inicializacion = null
 
   function usarLicenciaCache(cache) {
     hasLicense.value = Boolean(cache.hasLicense)
@@ -82,6 +83,18 @@ export const useAuthStore = defineStore('auth', () => {
       await checkAutoLogin()
     }
     initializing.value = false
+  }
+
+  // Una sola inicialización (licencia + auto-login) compartida por el guard del
+  // router y App: el primer render no decide la ruta con la sesión todavía en false.
+  function ensureInitialized() {
+    if (!inicializacion) {
+      inicializacion = checkLicense().catch(() => {
+        licenseChecked.value = true
+        initializing.value = false
+      })
+    }
+    return inicializacion
   }
 
   async function checkAutoLogin() {
@@ -198,7 +211,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     authenticated, currentUser, loginForm, loginError, loggingIn, offline,
     licenseChecked, hasLicense, licenseValid, licenseKey, licenseError, licenseOk, activatingLicense, machineId,
-    checkLicense, checkAutoLogin, activateLicense, handleLogin, logout, revalidar,
+    checkLicense, ensureInitialized, checkAutoLogin, activateLicense, handleLogin, logout, revalidar,
     isAdmin, isEncargado, isCajero, isRepositor
   }
 })

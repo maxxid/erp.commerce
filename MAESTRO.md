@@ -146,6 +146,7 @@ No leas el documento completo. Si una tarea toca un módulo, lee solo su secció
 - Si vuelve la red y hay sesión cacheada entra solo; si no, muestra el login. El cartel superior y el estado de la marca indican la situación.
 
 ### Flujo de Login
+0. Al refrescar, `router.beforeEach` (async) espera `auth.ensureInitialized()` (licencia + auto-login, una sola promesa compartida con `App.vue`) antes de decidir la ruta; `App.vue` mantiene la pantalla de carga hasta `router.isReady()`. Así un refresh en `/caja` o `/pos2` no rebota por `/login` ni muestra el login dentro del layout.
 1. App carga → `auth.checkLicense()` → GET `/api/licencia/estado` + `/api/licencia/machine-id`
 2. Si no hay licencia válida → muestra pantalla de activación
 3. Si hay licencia válida y no hay red → pantalla Sin conexión; al reintentar vuelve a verificar

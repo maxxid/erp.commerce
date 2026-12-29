@@ -113,6 +113,12 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Refresh sin login en medio de la app — 29/12/2026
+
+- **Causa:** al refrescar, `router.beforeEach` corría antes de que `checkLicense()` + auto-login terminaran: veía `authenticated=false`, mandaba a `/login?redirect=...`; cuando la sesión se resolvía, el layout autenticado renderizaba la ruta `/login` dentro del contenido (login centrado en medio de la app) hasta que `LoginView` redirigía.
+- **Fix:** `auth.ensureInitialized()` centraliza/dedupea licencia + auto-login (lo comparten el guard y `App.vue`); `router.beforeEach` es async y espera esa inicialización antes de decidir la ruta; `App.vue` mantiene la pantalla de carga (`rutasListas`) hasta `router.isReady()`, así no hay flash de layout vacío.
+- **Probado:** login → `/caja` → refresh queda en `/caja` con la app y sin tarjeta de login; sin sesión, `/app/caja` → `/login?redirect=/caja` y al ingresar vuelve a `/caja`.
+
 ### Lector global y estado “escuchando” en POS 1 y POS 2 — 29/12/2026
 
 - **Nuevo composable `useCapturaLector`** (`composables/pos/useCapturaLector.js`): escucha `keydown` en captura sobre `window` y captura el lector de código de barras aunque el foco esté en cualquier botón/página (nunca con diálogo/hoja abierto ni con otro input/select/contenteditable enfocado).

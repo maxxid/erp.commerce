@@ -34,6 +34,7 @@ const consultaAngosta = window.matchMedia('(max-width: 1023px)')
 const esAngosto = ref(consultaAngosta.matches)
 const actualizarAngosto = e => { esAngosto.value = e.matches }
 const caparazonInerte = computed(() => Boolean(router.currentRoute.value.meta.pantallaCompleta) && esAngosto.value)
+const rutasListas = ref(false)
 let clockInterval = null
 let networkTimeout = null
 let lastTokenCheck = 0
@@ -229,7 +230,9 @@ onMounted(async () => {
       })
       .catch(() => {})
   }
-  await auth.checkLicense()
+  await auth.ensureInitialized()
+  await router.isReady()
+  rutasListas.value = true
   if (auth.authenticated) {
     cajaStore.fetchEstado()
     notificacionesStore.fetch()
@@ -280,7 +283,7 @@ onUnmounted(() => {
       mode="out-in"
     >
       <!-- Loading inicial mientras verifica licencia -->
-      <div v-if="auth.initializing" key="loading" class="fixed inset-0 bg-slate-950 z-50 flex items-center justify-center">
+      <div v-if="auth.initializing || !rutasListas" key="loading" class="fixed inset-0 bg-slate-950 z-50 flex items-center justify-center">
         <div class="flex flex-col items-center gap-4">
           <i class="fa-solid fa-cubes-stacked text-brand-500 text-4xl animate-pulse"></i>
           <span class="text-slate-400 text-sm">Verificando...</span>
