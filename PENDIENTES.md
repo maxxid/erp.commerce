@@ -113,6 +113,14 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Lector global y estado “escuchando” en POS 1 y POS 2 — 29/12/2026
+
+- **Nuevo composable `useCapturaLector`** (`composables/pos/useCapturaLector.js`): escucha `keydown` en captura sobre `window` y captura el lector de código de barras aunque el foco esté en cualquier botón/página (nunca con diálogo/hoja abierto ni con otro input/select/contenteditable enfocado).
+- **Puntero fino (PC):** el primer carácter devuelve el foco al buscador y se escribe ahí; el resto del código y el Enter siguen el flujo normal. Funciona en POS 1 (antes en escritorio solo si el foco ya estaba en el buscador) y POS 2 (antes solo si el foco estaba en body/catálogo).
+- **Táctil:** junta la ráfaga en buffer y solo si es rápida (≥4 caracteres con Enter, o ≥6 sin Enter; promedio ≤65 ms/tecla y total ≤800 ms) llama directo a `triggerPOSLookup({ code })` / `busqueda.procesarCodigo()` sin abrir el teclado.
+- **Estado activo visible:** con el buscador enfocado, POS 1 muestra halo índigo + ícono `fa-barcode` animado + pill “Escáner listo” + placeholder “Escaneá el código o escribí para buscar…”; POS 2 muestra halo/glow índigo, ícono animado, placeholder “Escaneá o escribí…” y punto verde “LISTO”. `BaseInput` suma `focusEnd()` para dejar el cursor al final.
+- Probado en navegador (1280×800): en ambos POS, con el foco en el botón de sonido del header, escribir los dígitos del código + Enter agregó el producto al carrito; estado visual capturado. `pytest` exit 0 y build OK.
+
 ### POS 2 con el estilo premium del Login — 29/12/2026
 
 - **Fondo y paneles:** POS 2 usa tema oscuro propio (`dark` en la raíz; `PosSheet` también lo fuerza porque se teleporta a `body`). Fondo `#05070f` con glows indigo/violeta/esmeralda + grilla sutil; header glass, carrito lateral `.pos-glass`, banner de caja cerrada glass rojo y buscador con blur.

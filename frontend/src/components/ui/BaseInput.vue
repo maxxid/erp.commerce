@@ -29,7 +29,15 @@ function focus() {
   inputRef.value?.focus()
 }
 
-defineExpose({ focus })
+function focusEnd() {
+  const el = inputRef.value
+  if (!el) return
+  el.focus()
+  const fin = el.value?.length ?? 0
+  try { el.setSelectionRange(fin, fin) } catch { /* tipos sin selección */ }
+}
+
+defineExpose({ focus, focusEnd })
 
 const sizeClass = computed(() => {
   // text-[16px] en mobile evita el zoom automático de iOS al enfocar inputs <16px

@@ -12,6 +12,7 @@ import { useBusquedaVenta } from '@/composables/pos/useBusquedaVenta'
 import { useCarritoVenta } from '@/composables/pos/useCarritoVenta'
 import { useCobroVenta } from '@/composables/pos/useCobroVenta'
 import { useFeedbackPos } from '@/composables/pos/useFeedbackPos'
+import { useCapturaLector } from '@/composables/pos/useCapturaLector'
 import AperturaCajaModal from '@/components/caja/AperturaCajaModal.vue'
 import TicketModal from '@/components/layout/TicketModal.vue'
 import BarraCarrito from '@/components/pos/BarraCarrito.vue'
@@ -54,6 +55,7 @@ const conTeclado = window.matchMedia('(pointer: fine)').matches
 const actualizarMovil = e => { esMovil.value = e.matches }
 
 const buscador = ref(null)
+const buscadorActivo = ref(false)
 const catalogo = ref(null)
 const recargando = ref(false)
 const cobroColumna = ref(null)
@@ -109,15 +111,28 @@ function alTeclearBuscador(e) {
   cobroColumna.value.enfocarMedios()
 }
 
-function capturarLector(e) {
-  if (hayModal.value || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return
-  // El foco queda en la tarjeta que se tocó: si desde ahí entra el lector, las
-  // teclas van al buscador. Si no, el Enter final sumaría de nuevo esa tarjeta.
-  const activo = document.activeElement
-  const enCatalogo = Boolean(activo?.closest('[data-catalogo]')) && e.key !== ' '
-  if (activo && activo !== document.body && !enCatalogo) return
-  buscador.value?.focus()
+function escribirDesdeLector(ch) {
+  texto.value = ch
+  ayuda.value = ''
+  nextTick(() => {
+    const el = buscador.value
+    if (!el) return
+    el.focus()
+    const fin = el.value.length
+    try { el.setSelectionRange(fin, fin) } catch { /* sin selección */ }
+  })
 }
+
+function capturarCodigoLector(codigo) {
+  feedback.prepararSonido()
+  busqueda.procesarCodigo(codigo)
+}
+
+useCapturaLector({
+  habilitado: () => !hayModal.value,
+  alEscribir: escribirDesdeLector,
+  alCapturar: capturarCodigoLector,
+})
 
 function elegirProducto(producto, origen) {
   feedback.prepararSonido()
@@ -258,7 +273,6 @@ function abrirDesdeMenu(nombre) {
 
 onMounted(async () => {
   consultaMovil.addEventListener('change', actualizarMovil)
-  window.addEventListener('keydown', capturarLector)
   if (items.value.length) venta.recalcular()
   enfocarBuscador()
   caja.fetchEstado()
@@ -270,7 +284,6 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   consultaMovil.removeEventListener('change', actualizarMovil)
-  window.removeEventListener('keydown', capturarLector)
 })
 </script>
 
@@ -309,13 +322,22 @@ onUnmounted(() => {
           <form class="flex gap-2" role="search" @submit.prevent="enviarBusqueda">
             <label class="relative flex-1 min-w-0">
               <span class="sr-only">Buscar producto por nombre, marca o código</span>
-              <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+              <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 transition-all duration-300" :class="buscadorActivo ? 'scale-110 text-brand-300' : 'text-slate-400'"></i>
               <input
                 ref="buscador" v-model="texto" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
-                placeholder="Buscar"
-                class="buscador w-full h-12 text-[16px] rounded-2xl border border-white/10 bg-slate-900/70 text-slate-100 placeholder:text-slate-400 shadow-[0_12px_30px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-colors focus:border-brand-400/70 focus:bg-white/[0.06]"
+                :placeholder="buscadorActivo ? 'Escaneá o escribí…' : 'Buscar'"
+                class="buscador w-full h-12 text-[16px] rounded-2xl border border-white/10 bg-slate-900/70 text-slate-100 placeholder:text-slate-400 shadow-[0_12px_30px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl"
+                :class="{ 'buscador-activo': buscadorActivo }"
+                @focus="buscadorActivo = true" @blur="buscadorActivo = false"
                 @input="ayuda = ''" @keydown="alTeclearBuscador"
               >
+              <span v-if="buscadorActivo && !texto" class="pointer-events-none absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+                <span class="relative flex h-1.5 w-1.5">
+                  <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+                  <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                </span>
+                <span class="hidden sm:inline">Listo</span>
+              </span>
               <button v-if="texto" type="button" class="absolute right-1 top-0.5 w-11 h-11 text-slate-400 hover:text-white" aria-label="Borrar búsqueda" @click="texto = ''; ayuda = ''; buscador.focus()"><i class="fa-solid fa-xmark"></i></button>
             </label>
             <button
@@ -410,7 +432,12 @@ onUnmounted(() => {
     linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
   background-size: auto, auto, auto, 44px 44px, 44px 44px;
 }
-.buscador { padding-left: 2.75rem; padding-right: 2.75rem; }
+.buscador { padding-left: 2.75rem; padding-right: 2.75rem; transition: box-shadow 200ms, border-color 200ms, background-color 200ms; }
+.buscador-activo {
+  border-color: rgba(129, 140, 248, 0.85);
+  background-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.22), 0 0 32px -6px rgba(99, 102, 241, 0.7);
+}
 .icono { @apply w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white; }
 .accion { @apply h-10 px-3 rounded-xl border border-white/10 bg-white/[0.04] text-sm font-semibold text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white; }
 .opcion { @apply w-full h-14 px-3 flex items-center gap-4 rounded-xl text-left text-[15px] font-medium text-slate-100 transition-colors hover:bg-white/[0.06]; }

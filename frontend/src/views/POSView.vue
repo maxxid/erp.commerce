@@ -97,19 +97,32 @@
       <!-- COLUMN 1: Product Catalog (5 cols) -->
       <div :class="showStatsPanel ? 'xl:col-span-5' : 'xl:col-span-8'" class="space-y-4">
         <BaseCard padding="md" class="max-md:sticky max-md:top-[4.5rem] max-md:z-[9]">
+          <div class="buscador-caja rounded-2xl transition-all duration-300" :class="{ 'buscador-caja-activo': buscadorActivo }">
           <BaseInput
             ref="barcodeInput"
             v-model="posLookupCode"
             label="Buscar producto"
-            placeholder="Escanear o buscar por nombre, marca o código..."
+            :placeholder="buscadorActivo ? 'Escaneá el código o escribí para buscar…' : 'Escanear o buscar por nombre, marca o código...'"
             input-class="font-mono-data"
             size="lg"
           @input="handlePOSInput"
           @enter="handleUnifiedEnter()"
           @keydown="handleBuscadorKeydown"
+          @focus="buscadorActivo = true"
+          @blur="buscadorActivo = false"
           >
             <template #label>
               Buscar producto
+              <span
+                v-if="buscadorActivo"
+                class="ml-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300"
+              >
+                <span class="relative flex h-1.5 w-1.5">
+                  <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75"></span>
+                  <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                </span>
+                Escáner listo
+              </span>
               <span class="relative inline-flex align-middle">
                 <button
                   ref="barcodeHelpBtn"
@@ -142,7 +155,7 @@
               </span>
             </template>
             <template #prefix>
-              <i class="fa-solid fa-barcode text-slate-400"></i>
+              <i class="fa-solid fa-barcode transition-all duration-300" :class="buscadorActivo ? 'scale-110 animate-pulse text-brand-500 dark:text-brand-400' : 'text-slate-400'"></i>
             </template>
             <template #suffix>
               <button
@@ -156,6 +169,7 @@
               </button>
             </template>
           </BaseInput>
+          </div>
 
           <!-- Escáner de cámara inline: se ve el carrito mientras escaneás -->
           <div v-if="scannerOpen" class="relative mt-3 rounded-xl overflow-hidden bg-black aspect-[4/3] sm:aspect-video">
@@ -1385,6 +1399,7 @@ import { useOfflineSync } from '@/composables/useOfflineSync'
 import { useOfflineCaja } from '@/composables/useOfflineCaja'
 import { useRefrescoPeriodico } from '@/composables/useRefrescoPeriodico'
 import { useBarcodeScanner } from '@/composables/useBarcodeScanner'
+import { useCapturaLector } from '@/composables/pos/useCapturaLector'
 
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -1487,6 +1502,7 @@ const hasSuspicious = computed(() => carritoStore.sospechosos.length > 0)
 const showSusWarning = ref(true)
 
 const barcodeInput = ref(null)
+const buscadorActivo = ref(false)
 const pagoSection = ref(null)
 const confirmBtn = ref(null)
 const barcodeHelpBtn = ref(null)
@@ -1800,19 +1816,26 @@ function abrirSelectorCarritos() {
 function enfocarBuscador() {
   if (!celular.value) nextTick(() => barcodeInput.value?.focus())
 }
-// Un lector Bluetooth escribe sin que nada tenga el foco: sus teclas van al buscador.
-function capturarLector(e) {
-  if (!celular.value || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
-  barcodeInput.value?.focus()
+
+// Lector en escritorio: el primer carácter trae el foco al buscador y sigue escribiendo ahí.
+function escribirDesdeLector(ch) {
+  posLookupCode.value = ch
+  handlePOSInput()
+  nextTick(() => barcodeInput.value?.focusEnd())
 }
+
+// Lector en táctil: se procesa el código completo sin abrir el teclado.
+function capturarCodigoLector(codigo) {
+  triggerPOSLookup({ code: codigo })
+}
+
+useCapturaLector({ alEscribir: escribirDesdeLector, alCapturar: capturarCodigoLector })
+
 onMounted(() => {
   consultaCelular.addEventListener('change', alCambiarAncho)
-  window.addEventListener('keydown', capturarLector)
 })
 onUnmounted(() => {
   consultaCelular.removeEventListener('change', alCambiarAncho)
-  window.removeEventListener('keydown', capturarLector)
 })
 
 const stats = reactive({
@@ -3529,6 +3552,16 @@ async function cancelMpPos() {
   background: linear-gradient(90deg, #f97316, #fbbf24, #ea580c, #f97316);
   background-size: 200% 200%;
   animation: gradient-shift 2s ease infinite;
+}
+
+.buscador-caja {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color 250ms, box-shadow 250ms;
+}
+.buscador-caja-activo {
+  outline-color: rgba(99, 102, 241, 0.8);
+  box-shadow: 0 0 0 5px rgba(99, 102, 241, 0.14), 0 0 28px -4px rgba(99, 102, 241, 0.5);
 }
 
 @keyframes gradient-shift {
