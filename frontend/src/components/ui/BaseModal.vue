@@ -121,24 +121,26 @@ onUnmounted(() => {
             @click.stop
           >
             <div
-              v-if="title || showClose"
-              class="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800 shrink-0"
+              v-if="$slots.header || title || showClose"
+              class="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800 shrink-0"
             >
-              <h3
-                v-if="title"
-                class="text-lg font-semibold text-slate-900 dark:text-white"
-              >
-                {{ title }}
-              </h3>
-              <button
-                v-if="showClose"
-                type="button"
-                aria-label="Cerrar"
-                class="ml-auto w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                @click="close"
-              >
-                <i class="fa-solid fa-xmark"></i>
-              </button>
+              <slot name="header" :close="close" :title="title">
+                <h3
+                  v-if="title"
+                  class="text-lg font-semibold text-slate-900 dark:text-white"
+                >
+                  {{ title }}
+                </h3>
+                <button
+                  v-if="showClose"
+                  type="button"
+                  aria-label="Cerrar"
+                  class="ml-auto w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  @click="close"
+                >
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </slot>
             </div>
             <div
               :class="padding ? 'p-4 sm:p-6' : ''"

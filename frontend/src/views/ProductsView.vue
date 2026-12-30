@@ -110,6 +110,12 @@ watch(mostrarBorrados, async (encendido) => {
 })
 
 const showModal = ref(false)
+const modalTab = ref('general')
+const productoModalTabs = [
+  { id: 'general', label: 'General', icon: 'fa-solid fa-circle-info' },
+  { id: 'lotes', label: 'Lotes', icon: 'fa-solid fa-boxes-stacked' },
+  { id: 'proveedores', label: 'Proveedores', icon: 'fa-solid fa-handshake' }
+]
 const editingProduct = ref(null)
 const deleteTarget = ref(null)
 const formError = ref('')
@@ -311,6 +317,14 @@ const defaultForm = () => ({
 })
 
 const form = reactive(defaultForm())
+
+const margenForm = computed(() => {
+  const venta = Number(form.precio_venta) || 0
+  const costo = Number(form.precio_costo) || 0
+  if (venta <= 0) return null
+  const monto = venta - costo
+  return { monto, pct: Math.round((monto / venta) * 100), ok: monto >= 0 }
+})
 
 const tableColumns = [
   { key: 'image', label: '', width: 'w-10' },
@@ -532,6 +546,7 @@ async function syncProducts() {
 
 function openCreateModal(codigoBarras = null) {
   editingProduct.value = null
+  modalTab.value = 'general'
   formError.value = ''
   Object.assign(form, defaultForm())
   if (codigoBarras) {
@@ -542,6 +557,7 @@ function openCreateModal(codigoBarras = null) {
 
 function openEditModal(product) {
   editingProduct.value = product
+  modalTab.value = 'general'
   formError.value = ''
   showBarcodeHint.value = false
   // El codigo de un producto existente no se toca: `*MANUAL*` y `GEN-` son
@@ -603,6 +619,18 @@ function openViewModal(product) {
 function closeViewModal() {
   showViewModal.value = false
   viewProduct.value = null
+}
+
+function editarDesdeVista() {
+  const row = viewProduct.value?.producto
+  if (!row) return
+  const producto = products.value.find(p => p.id === row.id)
+  if (!producto) {
+    toast.error('No se encontró el producto en la lista para editar')
+    return
+  }
+  closeViewModal()
+  openEditModal(producto)
 }
 
 function verCompra(compraId) {
@@ -1596,237 +1624,247 @@ function formatFecha(fechaStr) {
       </div>
     </template>
 
-    <!-- Create/Edit Modal -->
-    <BaseModal v-model="showModal" :title="editingProduct ? 'Editar Producto' : 'Nuevo Producto'" size="lg">
-      <form class="space-y-4" @submit.prevent="saveProduct">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <div class="flex gap-2">
-              <BaseInput
-                v-model="form.codigo_barras"
-                label="Código de Barras"
-                placeholder="779..."
-                input-class="font-mono-data"
-                required
-                :disabled="lookingUp"
-                :loading="lookingUp"
-                @enter="lookupBarcode"
-              />
-              <BaseButton
-                type="button"
-                variant="secondary"
-                size="md"
-                class="self-end mb-1 shrink-0"
-                :disabled="lookingUp"
-                title="Buscar en fuentes externas"
-                @click="lookupBarcode"
-              >
-                <i class="fa-solid fa-magnifying-glass"></i>
-              </BaseButton>
-            </div>
-            <p v-if="showBarcodeHint" class="text-[10px] text-brand-600 dark:text-brand-400 font-semibold mt-1.5 flex items-center gap-1">
-              <i class="fa-solid fa-circle-info"></i> Código genérico. Si el producto tiene código real, reemplazalo acá.
+    <!-- Create/Edit Modal (v2) -->
+    <BaseModal v-model="showModal" size="3xl" :show-close="false" full-mobile @close="closeModal">
+      <template #header="{ close }">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-violet-600 text-white shadow-lg shadow-brand-900/25">
+            <i :class="editingProduct ? 'fa-solid fa-pen' : 'fa-solid fa-plus'"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight">
+              {{ editingProduct ? 'Editar producto' : 'Nuevo producto' }}
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+              {{ editingProduct ? ([form.marca, form.nombre].filter(Boolean).join(' · ') || 'Sin nombre') : 'Completá los datos para agregarlo al catálogo' }}
             </p>
           </div>
-          <BaseInput v-model="form.marca" label="Marca" placeholder="Marca" />
         </div>
+        <button type="button" aria-label="Cerrar" class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" @click="close">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </template>
 
-        <BaseInput v-model="form.nombre" label="Nombre del Producto" placeholder="Nombre del producto" required />
+      <div v-if="editingProduct" class="mb-5 flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-1" role="tablist" aria-label="Secciones del producto">
+        <button
+          v-for="t in productoModalTabs" :key="t.id" type="button" role="tab" :aria-selected="modalTab === t.id"
+          class="flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-2 rounded-lg text-xs font-semibold transition-all"
+          :class="modalTab === t.id ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+          @click="modalTab = t.id"
+        ><i :class="t.icon"></i>{{ t.label }}</button>
+      </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <BaseInput
-            v-model.number="form.precio_costo"
-            label="Precio Costo"
-            type="number"
-            step="0.01"
-            min="0"
-            required
-            input-class="font-mono-data text-right"
-          />
-          <BaseInput
-            v-model.number="form.precio_venta"
-            :label="form.tipo_venta === 'kilo' ? 'Precio por kg' : 'Precio Venta'"
-            type="number"
-            step="0.01"
-            min="0"
-            required
-            input-class="font-mono-data text-right"
-          />
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <BaseInput
-            v-model.number="form.stock_actual"
-            :label="editingProduct ? 'Stock (según lotes)' : 'Stock Inicial'"
-            type="number"
-            min="0"
-            :required="!editingProduct"
-            :disabled="!!editingProduct"
-            input-class="font-mono-data text-right"
-          >
-            <template v-if="editingProduct" #hint>
-              <span class="text-[10px] text-emerald-600 dark:text-emerald-400">
-                Calculado desde los lotes. Editalo en la pestaña Lotes.
-              </span>
-            </template>
-          </BaseInput>
-          <BaseInput
-            v-model.number="form.stock_minimo"
-            label="Stock Mínimo"
-            type="number"
-            min="0"
-            input-class="font-mono-data text-right"
-          >
-            <template #hint>
-              <span class="text-[10px] text-slate-400">0 = sin alerta de bajo stock</span>
-            </template>
-          </BaseInput>
-        </div>
-
-        <div class="space-y-2">
-          <BaseInput
-            v-model="form.grupo_etiqueta"
-            label="Grupo de etiqueta"
-            placeholder="Ej: Ades 1 L (opcional)"
-          >
-            <template #hint>
-              <span class="text-[10px] text-slate-400">Las variantes con el mismo grupo (sabores, colores) comparten una sola etiqueta de precio</span>
-            </template>
-          </BaseInput>
-          <BaseToggle
-            v-if="form.grupo_etiqueta"
-            v-model="form.etiqueta_propia"
-            label="Etiqueta propia"
-            description="Imprimir este producto con su propia etiqueta aunque tenga grupo (oferta, edición especial con otro precio)."
-          />
-        </div>
-
-        <BaseToggle
-          v-model="form.controla_stock"
-          label="Controlar stock"
-          description="Desactivá esto en fraccionados (panadería, chorizo, etc.): al vender no se descuenta de los lotes, no genera movimientos ni alertas de bajo stock. Solo queda registrado lo vendido (kg y $)."
-        />
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="flex items-end gap-2">
-            <div class="flex-1">
-              <BaseSelect
-                v-model="form.categoria_id"
-                label="Categoría"
-                :options="categories.map(c => ({ value: c.id, label: c.nombre }))"
-                option-value="value"
-                option-label="label"
-                required
-              />
+      <form class="space-y-5" @submit.prevent="saveProduct">
+        <template v-if="modalTab === 'general'">
+          <!-- Identificación -->
+          <section class="rounded-2xl border border-slate-200 dark:border-slate-700/80 p-4 sm:p-5 space-y-4">
+            <div class="flex items-center gap-2">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-300 text-xs"><i class="fa-solid fa-barcode"></i></span>
+              <h4 class="font-display text-sm font-bold text-slate-900 dark:text-white">Identificación</h4>
             </div>
-            <BaseButton variant="ghost" size="sm" aria-label="Nueva categoría" class="shrink-0 mb-0.5" @click="showCatQuick = true">
-              <i class="fa-solid fa-plus"></i>
-            </BaseButton>
-          </div>
-          <div class="flex items-end gap-2">
-            <div class="flex-1">
-              <BaseSelect
-                v-model="form.sector_id"
-                label="Sector"
-                :options="[{ value: null, label: 'Sin sector' }, ...sectores.map(s => ({ value: s.id, label: s.nombre }))]"
-                option-value="value"
-                option-label="label"
-                placeholder=""
-              />
+            <BaseInput v-model="form.nombre" label="Nombre del producto" placeholder="Nombre del producto" required />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <div class="flex gap-2">
+                  <BaseInput
+                    v-model="form.codigo_barras"
+                    label="Código de barras"
+                    placeholder="779..."
+                    input-class="font-mono-data"
+                    required
+                    :disabled="lookingUp"
+                    :loading="lookingUp"
+                    @enter="lookupBarcode"
+                  />
+                  <BaseButton
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    class="self-end mb-1 shrink-0"
+                    :disabled="lookingUp"
+                    title="Buscar en fuentes externas"
+                    @click="lookupBarcode"
+                  >
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                  </BaseButton>
+                </div>
+                <p v-if="showBarcodeHint" class="text-[10px] text-brand-600 dark:text-brand-400 font-semibold mt-1.5 flex items-center gap-1">
+                  <i class="fa-solid fa-circle-info"></i> Código genérico. Si el producto tiene código real, reemplazalo acá.
+                </p>
+              </div>
+              <BaseInput v-model="form.marca" label="Marca" placeholder="Marca" />
             </div>
-            <BaseButton variant="ghost" size="sm" aria-label="Nuevo sector" class="shrink-0 mb-0.5" @click="showSectorQuick = true">
-              <i class="fa-solid fa-plus"></i>
-            </BaseButton>
-          </div>
-          <div v-if="!editingProduct" class="flex items-end gap-2">
-            <div class="flex-1">
-              <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">Proveedor</label>
-              <select
-                v-model="form.proveedor_id"
-                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="flex items-end gap-2">
+                <div class="flex-1 min-w-0">
+                  <BaseSelect
+                    v-model="form.categoria_id"
+                    label="Categoría"
+                    :options="categories.map(c => ({ value: c.id, label: c.nombre }))"
+                    option-value="value"
+                    option-label="label"
+                    required
+                  />
+                </div>
+                <BaseButton variant="ghost" size="sm" aria-label="Nueva categoría" class="shrink-0 mb-0.5" @click="showCatQuick = true">
+                  <i class="fa-solid fa-plus"></i>
+                </BaseButton>
+              </div>
+              <div class="flex items-end gap-2">
+                <div class="flex-1 min-w-0">
+                  <BaseSelect
+                    v-model="form.sector_id"
+                    label="Sector"
+                    :options="[{ value: null, label: 'Sin sector' }, ...sectores.map(s => ({ value: s.id, label: s.nombre }))]"
+                    option-value="value"
+                    option-label="label"
+                    placeholder=""
+                  />
+                </div>
+                <BaseButton variant="ghost" size="sm" aria-label="Nuevo sector" class="shrink-0 mb-0.5" @click="showSectorQuick = true">
+                  <i class="fa-solid fa-plus"></i>
+                </BaseButton>
+              </div>
+              <div v-if="!editingProduct" class="flex items-end gap-2">
+                <div class="flex-1 min-w-0">
+                  <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">Proveedor</label>
+                  <select v-model="form.proveedor_id" class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                    <option :value="null">Sin proveedor</option>
+                    <option v-for="p in proveedores" :key="p.id" :value="p.id">{{ p.nombre }}</option>
+                  </select>
+                </div>
+                <BaseButton variant="ghost" size="sm" aria-label="Nuevo proveedor" class="shrink-0 mb-0.5" @click="showProvQuick = true">
+                  <i class="fa-solid fa-plus"></i>
+                </BaseButton>
+              </div>
+            </div>
+
+            <div v-if="showCatQuick" class="p-3 bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800/40 rounded-xl flex items-center gap-2">
+              <BaseInput v-model="newCatNombre" placeholder="Nombre de la categoría" size="sm" class="flex-1" @enter="quickCreateCategoria" />
+              <BaseButton variant="primary" size="xs" @click="quickCreateCategoria">Crear</BaseButton>
+              <BaseButton variant="ghost" size="xs" @click="showCatQuick = false"><i class="fa-solid fa-xmark"></i></BaseButton>
+            </div>
+            <div v-if="showSectorQuick" class="p-3 bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800/40 rounded-xl flex items-center gap-2">
+              <BaseInput v-model="newSectorNombre" placeholder="Nombre del sector" size="sm" class="flex-1" @enter="quickCreateSector" />
+              <BaseButton variant="primary" size="xs" @click="quickCreateSector">Crear</BaseButton>
+              <BaseButton variant="ghost" size="xs" @click="showSectorQuick = false"><i class="fa-solid fa-xmark"></i></BaseButton>
+            </div>
+            <div v-if="showProvQuick" class="p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl space-y-2">
+              <BaseInput v-model="newProvNombre" placeholder="Nombre del proveedor" size="sm" />
+              <BaseInput v-model="newProvCelular" placeholder="Celular (opcional)" type="tel" size="sm" />
+              <div class="flex items-center gap-2">
+                <BaseButton variant="primary" size="xs" @click="quickCreateProveedor">Crear proveedor</BaseButton>
+                <BaseButton variant="ghost" size="xs" @click="showProvQuick = false"><i class="fa-solid fa-xmark"></i></BaseButton>
+              </div>
+            </div>
+          </section>
+
+          <!-- Precios y stock -->
+          <section class="rounded-2xl border border-slate-200 dark:border-slate-700/80 p-4 sm:p-5 space-y-4">
+            <div class="flex items-center gap-2">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-300 text-xs"><i class="fa-solid fa-coins"></i></span>
+              <h4 class="font-display text-sm font-bold text-slate-900 dark:text-white">Precios y stock</h4>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <BaseInput v-model.number="form.precio_costo" label="Precio costo" type="number" step="0.01" min="0" required input-class="font-mono-data text-right" />
+              <BaseInput v-model.number="form.precio_venta" :label="form.tipo_venta === 'kilo' ? 'Precio por kg' : 'Precio venta'" type="number" step="0.01" min="0" required input-class="font-mono-data text-right" />
+            </div>
+            <div
+              v-if="margenForm"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+              :class="margenForm.ok ? 'border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/70 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300' : 'border-rose-200 dark:border-rose-800/50 bg-rose-50/70 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300'"
+            >
+              <span class="font-semibold"><i class="fa-solid fa-chart-line mr-1.5"></i>Margen estimado</span>
+              <span class="font-mono-data font-bold">{{ margenForm.monto >= 0 ? '+' : '' }}{{ fc(margenForm.monto) }} · {{ margenForm.pct }}%</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <BaseInput
+                v-model.number="form.stock_actual"
+                :label="editingProduct ? 'Stock (según lotes)' : 'Stock inicial'"
+                type="number"
+                min="0"
+                :required="!editingProduct"
+                :disabled="!!editingProduct"
+                input-class="font-mono-data text-right"
               >
-                <option :value="null">Sin proveedor</option>
-                <option v-for="p in proveedores" :key="p.id" :value="p.id">{{ p.nombre }}</option>
-              </select>
+                <template v-if="editingProduct" #hint>
+                  <span class="text-[10px] text-emerald-600 dark:text-emerald-400">
+                    Calculado desde los lotes.
+                    <button type="button" class="underline hover:no-underline" @click="modalTab = 'lotes'">Gestionar lotes</button>
+                  </span>
+                </template>
+              </BaseInput>
+              <BaseInput v-model.number="form.stock_minimo" label="Stock mínimo" type="number" min="0" input-class="font-mono-data text-right">
+                <template #hint><span class="text-[10px] text-slate-400">0 = sin alerta de bajo stock</span></template>
+              </BaseInput>
             </div>
-            <BaseButton variant="ghost" size="sm" aria-label="Nuevo proveedor" class="shrink-0 mb-0.5" @click="showProvQuick = true">
-              <i class="fa-solid fa-plus"></i>
-            </BaseButton>
-          </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+              <div>
+                <label class="block mb-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">Tipo de venta</label>
+                <div class="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-1" role="group" aria-label="Tipo de venta">
+                  <button
+                    v-for="opt in [{ v: 'unidad', l: 'Por unidad', i: 'fa-solid fa-cube' }, { v: 'kilo', l: 'Por kilo', i: 'fa-solid fa-weight-scale' }]"
+                    :key="opt.v"
+                    type="button"
+                    :aria-pressed="form.tipo_venta === opt.v"
+                    class="h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all"
+                    :class="form.tipo_venta === opt.v ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+                    @click="form.tipo_venta = opt.v"
+                  ><i :class="opt.i"></i>{{ opt.l }}</button>
+                </div>
+              </div>
+              <BaseToggle v-model="form.controla_stock" label="Controlar stock" description="Desactivalo en fraccionados (panadería, fiambrería): no descuenta lotes ni genera alertas." />
+            </div>
+          </section>
+
+          <!-- Etiquetas y otros -->
+          <section class="rounded-2xl border border-slate-200 dark:border-slate-700/80 p-4 sm:p-5 space-y-4">
+            <div class="flex items-center gap-2">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-300 text-xs"><i class="fa-solid fa-tags"></i></span>
+              <h4 class="font-display text-sm font-bold text-slate-900 dark:text-white">Etiquetas y otros</h4>
+            </div>
+            <BaseInput v-model="form.grupo_etiqueta" label="Grupo de etiqueta" placeholder="Ej: Ades 1 L (opcional)">
+              <template #hint><span class="text-[10px] text-slate-400">Las variantes con el mismo grupo (sabores, colores) comparten una sola etiqueta de precio</span></template>
+            </BaseInput>
+            <BaseToggle v-if="form.grupo_etiqueta" v-model="form.etiqueta_propia" label="Etiqueta propia" description="Imprimir este producto con su propia etiqueta aunque tenga grupo (oferta, edición especial con otro precio)." />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <BaseInput v-model="form.fecha_vencimiento" label="Fecha de vencimiento (opcional)" type="date" />
+              <BaseInput v-model="form.observaciones" label="Observaciones (opcional)" placeholder="Notas internas sobre este producto..." />
+            </div>
+          </section>
+        </template>
+
+        <div v-show="editingProduct && modalTab === 'lotes'" class="space-y-3">
+          <ProductoLotesManager
+            v-if="editingProduct"
+            :producto-id="editingProduct.id"
+            :revision-pendiente="!!editingProduct.flag_revision_stock"
+            @actualizado="productosStore.refreshProductos()"
+          />
         </div>
 
-        <ProductoProveedoresManager
-          v-if="editingProduct"
-          :producto-id="editingProduct.id"
-          :proveedores="proveedores"
-        />
-
-        <ProductoLotesManager
-          v-if="editingProduct"
-          :producto-id="editingProduct.id"
-          :revision-pendiente="!!editingProduct.flag_revision_stock"
-          @actualizado="productosStore.refreshProductos()"
-        />
-
-        <BaseInput
-          v-model="form.fecha_vencimiento"
-          label="Fecha de Vencimiento (opcional)"
-          type="date"
-        />
-
-        <BaseInput
-          v-model="form.observaciones"
-          label="Observaciones (opcional)"
-          placeholder="Notas internas sobre este producto..."
-        />
-
-        <!-- Tipo de venta -->
-        <div>
-          <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">Tipo de Venta</label>
-          <select
-            v-model="form.tipo_venta"
-            class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
-          >
-            <option value="unidad">Por Unidad</option>
-            <option value="kilo">Por Kilo</option>
-          </select>
+        <div v-show="editingProduct && modalTab === 'proveedores'" class="space-y-3">
+          <ProductoProveedoresManager
+            v-if="editingProduct"
+            :producto-id="editingProduct.id"
+            :proveedores="proveedores"
+          />
         </div>
 
-        <!-- Quick-create Categoria -->
-        <div v-if="showCatQuick" class="p-3 bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800/40 rounded-xl flex items-center gap-2">
-          <BaseInput v-model="newCatNombre" placeholder="Nombre de la categoría" size="sm" class="flex-1" @enter="quickCreateCategoria" />
-          <BaseButton variant="primary" size="xs" @click="quickCreateCategoria">Crear</BaseButton>
-          <BaseButton variant="ghost" size="xs" @click="showCatQuick = false"><i class="fa-solid fa-xmark"></i></BaseButton>
-        </div>
-
-        <!-- Quick-create Proveedor -->
-        <div v-if="showProvQuick" class="p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl space-y-2">
-          <BaseInput v-model="newProvNombre" placeholder="Nombre del proveedor" size="sm" />
-          <BaseInput v-model="newProvCelular" placeholder="Celular (opcional)" type="tel" size="sm" />
-          <div class="flex items-center gap-2">
-            <BaseButton variant="primary" size="xs" @click="quickCreateProveedor">Crear Proveedor</BaseButton>
-            <BaseButton variant="ghost" size="xs" @click="showProvQuick = false"><i class="fa-solid fa-xmark"></i></BaseButton>
-          </div>
-        </div>
-
-        <!-- Quick-create Sector -->
-        <div v-if="showSectorQuick" class="p-3 bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800/40 rounded-xl flex items-center gap-2">
-          <BaseInput v-model="newSectorNombre" placeholder="Nombre del sector" size="sm" class="flex-1" @enter="quickCreateSector" />
-          <BaseButton variant="primary" size="xs" @click="quickCreateSector">Crear</BaseButton>
-          <BaseButton variant="ghost" size="xs" @click="showSectorQuick = false"><i class="fa-solid fa-xmark"></i></BaseButton>
-        </div>
-
-        <div v-if="formError" class="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 rounded-xl border border-red-100 dark:border-red-800/50 text-xs font-medium flex items-center gap-2">
+        <div v-if="formError" role="alert" class="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 rounded-xl border border-red-100 dark:border-red-800/50 text-xs font-medium flex items-center gap-2">
           <i class="fa-solid fa-triangle-exclamation"></i>{{ formError }}
         </div>
       </form>
 
       <template #footer>
-        <div class="flex items-center gap-3">
-          <BaseButton variant="secondary" class="flex-1" @click="closeModal">Cancelar</BaseButton>
-          <BaseButton variant="primary" type="submit" :loading="saving" class="flex-1" @click.prevent="saveProduct">
+        <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 sm:gap-3">
+          <p class="hidden sm:block flex-1 text-[11px] text-slate-400">
+            {{ editingProduct ? 'Los cambios se guardan al confirmar.' : 'El producto queda disponible para venderlo al instante.' }}
+          </p>
+          <BaseButton variant="secondary" class="sm:flex-none" @click="closeModal">Cancelar</BaseButton>
+          <BaseButton variant="primary" type="button" :loading="saving" class="sm:min-w-[170px]" @click="saveProduct">
             <i :class="saving ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-floppy-disk'"></i>
-            {{ saving ? 'Guardando...' : (editingProduct ? 'Actualizar' : 'Crear Producto') }}
+            {{ saving ? 'Guardando...' : (editingProduct ? 'Guardar cambios' : 'Crear producto') }}
           </BaseButton>
         </div>
       </template>
@@ -2083,79 +2121,121 @@ function formatFecha(fechaStr) {
       </div>
     </BaseModal>
 
-    <!-- Ver Producto Modal -->
-    <BaseModal v-model="showViewModal" title="Detalle del Producto" size="4xl">
-      <div v-if="viewProduct" class="space-y-4">
-        <!-- Header: identidad del producto -->
-        <div class="flex items-start gap-4">
-          <img
-            v-if="viewProduct.producto.imagen_url"
-            :src="viewProduct.producto.imagen_url"
-            :alt="viewProduct.producto.nombre"
-            class="w-16 h-16 rounded-xl object-cover border border-slate-200 dark:border-slate-700 flex-shrink-0"
-          />
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="text-base font-semibold text-slate-900 dark:text-white leading-tight">{{ viewProduct.producto.nombre }}</h3>
-              <span v-if="viewProduct.producto.marca" class="text-xs text-slate-500 dark:text-slate-400">{{ viewProduct.producto.marca }}</span>
+    <!-- Ver Producto Modal (v2) -->
+    <BaseModal v-model="showViewModal" size="4xl" :show-close="false" @close="closeViewModal">
+      <template #header="{ close }">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-indigo-600 text-white shadow-lg shadow-brand-900/25">
+            <i class="fa-solid fa-eye"></i>
+          </div>
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Detalle de producto</p>
+            <h3 class="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate leading-tight">
+              {{ viewProduct?.producto?.nombre || 'Cargando…' }}
+            </h3>
+          </div>
+        </div>
+        <button type="button" aria-label="Cerrar" class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" @click="close">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </template>
+
+      <div v-if="viewProduct" class="space-y-5">
+        <!-- Hero del producto -->
+        <div class="relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-gradient-to-br from-slate-50 via-white to-brand-50/40 dark:from-slate-800/80 dark:via-slate-900 dark:to-brand-950/30 p-4 sm:p-5">
+          <div class="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-brand-500/10 blur-2xl"></div>
+          <div class="relative flex flex-col sm:flex-row sm:items-center gap-4">
+            <img
+              v-if="viewProduct.producto.imagen_url"
+              :src="viewProduct.producto.imagen_url"
+              :alt="viewProduct.producto.nombre"
+              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-white/60 dark:border-slate-700 shadow-md shrink-0"
+            />
+            <div v-else class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl shrink-0 flex items-center justify-center bg-gradient-to-br from-brand-500 to-violet-600 text-white font-display text-2xl font-bold shadow-lg shadow-brand-900/20 ring-1 ring-white/20">
+              {{ (viewProduct.producto.nombre || '?').trim().slice(0, 2).toUpperCase() }}
             </div>
-            <div class="flex items-center gap-2 mt-1.5 flex-wrap">
-              <span v-if="viewProduct.producto.codigo_barras" class="font-mono-data text-[11px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">{{ viewProduct.producto.codigo_barras }}</span>
-              <BaseBadge v-if="viewProduct.producto.tipo_venta" variant="default" size="xs">{{ viewProduct.producto.tipo_venta }}</BaseBadge>
-              <BaseBadge v-if="viewProduct.producto.controla_stock === false" variant="default" size="xs" title="No controla stock">s/ctrl stock</BaseBadge>
-              <BaseBadge v-else-if="esStockBajo(viewProduct.producto)" variant="danger" size="xs">Stock bajo</BaseBadge>
-              <BaseBadge v-else-if="esAgotado(viewProduct.producto)" variant="danger" size="xs">Sin stock</BaseBadge>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h4 class="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-tight">{{ viewProduct.producto.nombre }}</h4>
+                <BaseBadge v-if="viewProduct.producto.controla_stock === false" variant="default" size="xs" title="No controla stock">s/ctrl stock</BaseBadge>
+                <BaseBadge v-else-if="esStockBajo(viewProduct.producto)" variant="danger" size="xs">Stock bajo</BaseBadge>
+                <BaseBadge v-else-if="esAgotado(viewProduct.producto)" variant="danger" size="xs">Sin stock</BaseBadge>
+              </div>
+              <p v-if="viewProduct.producto.marca" class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ viewProduct.producto.marca }}</p>
+              <div class="flex items-center gap-2 mt-2 flex-wrap">
+                <span v-if="viewProduct.producto.codigo_barras" class="inline-flex items-center gap-1.5 font-mono-data text-[11px] text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-lg">
+                  <i class="fa-solid fa-barcode text-slate-400 text-[10px]"></i>{{ viewProduct.producto.codigo_barras }}
+                  <button type="button" class="text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 transition-colors" aria-label="Copiar código de barras" title="Copiar código" @click="copiarCodigo(viewProduct.producto.codigo_barras)">
+                    <i class="fa-regular fa-copy text-[10px]"></i>
+                  </button>
+                </span>
+                <BaseBadge v-if="viewProduct.producto.tipo_venta" variant="default" size="xs">{{ viewProduct.producto.tipo_venta === 'kilo' ? 'Por kilo' : 'Por unidad' }}</BaseBadge>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- KPIs compactos -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Stock</div>
-            <div class="font-mono-data font-bold text-lg" :class="esStockBajo(viewProduct.producto) || esAgotado(viewProduct.producto) ? 'text-rose-600' : 'text-slate-900 dark:text-white'">
-              {{ formatNumber(viewProduct.producto.stock_actual) }}
+        <!-- KPIs -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-2xl border p-4" :class="esStockBajo(viewProduct.producto) || esAgotado(viewProduct.producto) ? 'border-rose-200 dark:border-rose-800/50 bg-rose-50/60 dark:bg-rose-950/20' : 'border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40'">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Stock</span>
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg text-xs" :class="esStockBajo(viewProduct.producto) || esAgotado(viewProduct.producto) ? 'bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-300' : 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300'">
+                <i class="fa-solid fa-boxes-stacked"></i>
+              </span>
             </div>
-            <div class="text-[11px] text-slate-400 mt-0.5">Mín: {{ formatNumber(viewProduct.producto.stock_minimo) }}</div>
+            <div class="font-mono-data font-bold text-2xl mt-2" :class="esStockBajo(viewProduct.producto) || esAgotado(viewProduct.producto) ? 'text-rose-600 dark:text-rose-300' : 'text-slate-900 dark:text-white'">{{ formatNumber(viewProduct.producto.stock_actual) }}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Mínimo: {{ formatNumber(viewProduct.producto.stock_minimo) }}</div>
           </div>
-          <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Precio Venta</div>
-            <div class="font-mono-data font-bold text-lg text-emerald-600 dark:text-emerald-400">{{ fc(viewProduct.producto.precio_venta) }}</div>
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-4">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Precio venta</span>
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300 text-xs"><i class="fa-solid fa-tag"></i></span>
+            </div>
+            <div class="font-mono-data font-bold text-2xl mt-2 text-emerald-600 dark:text-emerald-300">{{ fc(viewProduct.producto.precio_venta) }}</div>
             <div class="text-[11px] text-slate-400 mt-0.5">Costo: {{ fc(viewProduct.producto.precio_costo) }}</div>
           </div>
-          <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Margen</div>
-            <div class="font-mono-data font-bold text-lg" :class="margen >= 0 ? 'text-emerald-600' : 'text-rose-600'">
-              {{ margen >= 0 ? '+' : '' }}{{ fc(margen) }}
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-4">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Margen</span>
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg text-xs" :class="margen >= 0 ? 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300' : 'bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-300'"><i class="fa-solid fa-chart-line"></i></span>
             </div>
-            <div class="text-[11px] text-slate-400 mt-0.5">{{ margenPct }}%</div>
+            <div class="font-mono-data font-bold text-2xl mt-2" :class="margen >= 0 ? 'text-indigo-600 dark:text-indigo-300' : 'text-rose-600 dark:text-rose-300'">{{ margen >= 0 ? '+' : '' }}{{ fc(margen) }}</div>
+            <div class="mt-2 flex items-center gap-2">
+              <div class="h-1.5 flex-1 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                <div class="h-full rounded-full" :class="margen >= 0 ? 'bg-indigo-500' : 'bg-rose-500'" :style="{ width: Math.max(0, Math.min(100, margenPct)) + '%' }"></div>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{{ margenPct }}%</span>
+            </div>
           </div>
-          <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Total Vendido</div>
-            <div class="font-mono-data font-bold text-lg text-slate-900 dark:text-white">{{ formatNumber(viewProduct.historial_ventas.total_vendido) }}</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">Prom: {{ formatNumber(viewProduct.historial_ventas.promedio_semanal) }}/sem</div>
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-4">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total vendido</span>
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-300 text-xs"><i class="fa-solid fa-cart-shopping"></i></span>
+            </div>
+            <div class="font-mono-data font-bold text-2xl mt-2 text-slate-900 dark:text-white">{{ formatNumber(viewProduct.historial_ventas.total_vendido) }}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Promedio: {{ formatNumber(viewProduct.historial_ventas.promedio_semanal) }}/sem</div>
           </div>
         </div>
 
-        <!-- Historiales lado a lado -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <!-- Compras -->
-          <div class="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-            <div class="flex items-center gap-2 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700">
-              <i class="fa-solid fa-truck text-indigo-500 text-xs"></i>
-              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Compras</span>
-              <span class="text-[11px] text-slate-400 ml-auto">{{ viewProduct.historial_compras.length }} regist.</span>
+        <!-- Historiales -->
+        <div class="space-y-4">
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 overflow-hidden">
+            <div class="flex items-center gap-2 px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 text-xs"><i class="fa-solid fa-truck"></i></span>
+              <span class="font-display text-sm font-bold text-slate-800 dark:text-slate-100">Compras</span>
+              <span class="ml-auto text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">{{ viewProduct.historial_compras.length }} registro{{ viewProduct.historial_compras.length === 1 ? '' : 's' }}</span>
             </div>
-            <div v-if="viewProduct.historial_compras.length" class="max-h-64 overflow-y-auto">
+            <div v-if="viewProduct.historial_compras.length" class="max-h-72 overflow-auto">
               <table class="w-full text-xs">
-                <thead class="sticky top-0 bg-white dark:bg-slate-900 z-10">
+                <thead class="sticky top-0 z-10 bg-white dark:bg-slate-900">
                   <tr class="text-left text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800">
-                    <th class="px-3 py-2 font-medium">Fecha</th>
-                    <th class="px-3 py-2 font-medium">Proveedor</th>
-                    <th class="px-3 py-2 font-medium">N°</th>
-                    <th class="px-3 py-2 font-medium text-right">Cant.</th>
-                    <th class="px-3 py-2 font-medium text-right">$/u</th>
-                    <th class="px-3 py-2 font-medium text-right">Subt.</th>
+                    <th class="px-3 py-2.5 font-semibold">Fecha</th>
+                    <th class="px-3 py-2.5 font-semibold">Proveedor</th>
+                    <th class="px-3 py-2.5 font-semibold">N°</th>
+                    <th class="px-3 py-2.5 font-semibold text-right">Cant.</th>
+                    <th class="px-3 py-2.5 font-semibold text-right">$/u</th>
+                    <th class="px-3 py-2.5 font-semibold text-right">Subt.</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2166,68 +2246,76 @@ function formatFecha(fechaStr) {
                     title="Ver detalle de la compra"
                     @click="verCompra(c.compra_id)"
                   >
-                    <td class="px-3 py-2 font-mono-data text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ formatFecha(c.fecha) }}</td>
-                    <td class="px-3 py-2 text-slate-700 dark:text-slate-300 break-words">{{ c.proveedor }}</td>
-                    <td class="px-3 py-2 font-mono-data text-[10px] text-indigo-600 dark:text-indigo-400 whitespace-nowrap">{{ c.numero_orden }}</td>
-                    <td class="px-3 py-2 font-mono-data text-slate-600 dark:text-slate-400 text-right">{{ c.cantidad }}</td>
-                    <td class="px-3 py-2 font-mono-data text-slate-600 dark:text-slate-400 text-right">{{ fc(c.precio_unitario) }}</td>
-                    <td class="px-3 py-2 font-mono-data font-semibold text-slate-900 dark:text-white text-right">{{ fc(c.subtotal) }}</td>
+                    <td class="px-3 py-2.5 font-mono-data text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ formatFecha(c.fecha) }}</td>
+                    <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300 break-words">{{ c.proveedor }}</td>
+                    <td class="px-3 py-2.5 font-mono-data text-[10px] text-indigo-600 dark:text-indigo-400 whitespace-nowrap">{{ c.numero_orden }}</td>
+                    <td class="px-3 py-2.5 font-mono-data text-slate-600 dark:text-slate-400 text-right">{{ c.cantidad }}</td>
+                    <td class="px-3 py-2.5 font-mono-data text-slate-600 dark:text-slate-400 text-right">{{ fc(c.precio_unitario) }}</td>
+                    <td class="px-3 py-2.5 font-mono-data font-semibold text-slate-900 dark:text-white text-right">{{ fc(c.subtotal) }}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <div v-else class="px-4 py-8 text-center text-xs text-slate-400">Sin compras registradas</div>
+            <div v-else class="px-4 py-10 text-center">
+              <i class="fa-solid fa-truck text-slate-300 dark:text-slate-600 text-2xl"></i>
+              <p class="mt-2 text-xs text-slate-400">Sin compras registradas</p>
+            </div>
           </div>
 
-          <!-- Ventas -->
-          <div class="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-            <div class="flex items-center gap-2 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700">
-              <i class="fa-solid fa-chart-line text-emerald-500 text-xs"></i>
-              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Ventas</span>
-              <span class="text-[11px] text-slate-400 ml-auto">
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 overflow-hidden">
+            <div class="flex items-center gap-2 px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300 text-xs"><i class="fa-solid fa-chart-line"></i></span>
+              <span class="font-display text-sm font-bold text-slate-800 dark:text-slate-100">Ventas</span>
+              <span class="ml-auto text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
                 {{ viewProduct.historial_ventas.total_vendido > 0 ? `Últimas ${viewProduct.historial_ventas.detalle?.length || 0}` : 'Sin ventas' }}
               </span>
             </div>
-            <div v-if="viewProduct.historial_ventas.detalle?.length" class="max-h-64 overflow-y-auto">
+            <div v-if="viewProduct.historial_ventas.detalle?.length" class="max-h-72 overflow-auto">
               <table class="w-full text-xs">
-                <thead class="sticky top-0 bg-white dark:bg-slate-900 z-10">
+                <thead class="sticky top-0 z-10 bg-white dark:bg-slate-900">
                   <tr class="text-left text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800">
-                    <th class="px-3 py-2 font-medium">Fecha</th>
-                    <th class="px-3 py-2 font-medium">Venta</th>
-                    <th class="px-3 py-2 font-medium text-right">Cant.</th>
-                    <th class="px-3 py-2 font-medium text-right">$/u</th>
-                    <th class="px-3 py-2 font-medium text-right">Subt.</th>
-                    <th class="px-3 py-2 font-medium">Pago</th>
+                    <th class="px-3 py-2.5 font-semibold">Fecha</th>
+                    <th class="px-3 py-2.5 font-semibold">Venta</th>
+                    <th class="px-3 py-2.5 font-semibold text-right">Cant.</th>
+                    <th class="px-3 py-2.5 font-semibold text-right">$/u</th>
+                    <th class="px-3 py-2.5 font-semibold text-right">Subt.</th>
+                    <th class="px-3 py-2.5 font-semibold">Pago</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="v in viewProduct.historial_ventas.detalle" :key="v.venta_id" class="border-b border-slate-50 dark:border-slate-800/50 last:border-0">
-                    <td class="px-3 py-2 font-mono-data text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ formatFecha(v.fecha) }}</td>
-                    <td class="px-3 py-2 font-mono-data text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ v.numero }}</td>
-                    <td class="px-3 py-2 font-mono-data text-slate-600 dark:text-slate-400 text-right">{{ v.cantidad }}</td>
-                    <td class="px-3 py-2 font-mono-data text-slate-600 dark:text-slate-400 text-right">{{ fc(v.precio_unitario) }}</td>
-                    <td class="px-3 py-2 font-mono-data font-semibold text-slate-900 dark:text-white text-right">{{ fc(v.subtotal) }}</td>
-                    <td class="px-3 py-2 text-[10px] text-slate-400 whitespace-nowrap">{{ v.medio_pago || '—' }}</td>
+                    <td class="px-3 py-2.5 font-mono-data text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ formatFecha(v.fecha) }}</td>
+                    <td class="px-3 py-2.5 font-mono-data text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ v.numero }}</td>
+                    <td class="px-3 py-2.5 font-mono-data text-slate-600 dark:text-slate-400 text-right">{{ v.cantidad }}</td>
+                    <td class="px-3 py-2.5 font-mono-data text-slate-600 dark:text-slate-400 text-right">{{ fc(v.precio_unitario) }}</td>
+                    <td class="px-3 py-2.5 font-mono-data font-semibold text-slate-900 dark:text-white text-right">{{ fc(v.subtotal) }}</td>
+                    <td class="px-3 py-2.5 text-[10px] text-slate-400 whitespace-nowrap">{{ v.medio_pago || '—' }}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <div v-else class="px-4 py-8 text-center text-xs text-slate-400">Sin ventas registradas</div>
+            <div v-else class="px-4 py-10 text-center">
+              <i class="fa-solid fa-chart-line text-slate-300 dark:text-slate-600 text-2xl"></i>
+              <p class="mt-2 text-xs text-slate-400">Sin ventas registradas</p>
+            </div>
           </div>
         </div>
 
         <!-- Proveedores asociados -->
-        <div v-if="viewProduct.proveedores.length" class="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-          <div class="flex items-center gap-2 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700">
-            <i class="fa-solid fa-handshake text-brand-500 text-xs"></i>
-            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Proveedores</span>
-            <span class="text-[11px] text-slate-400 ml-auto">{{ viewProduct.proveedores.length }}</span>
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 overflow-hidden">
+          <div class="flex items-center gap-2 px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700">
+            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-300 text-xs"><i class="fa-solid fa-handshake"></i></span>
+            <span class="font-display text-sm font-bold text-slate-800 dark:text-slate-100">Proveedores</span>
+            <span class="ml-auto text-[11px] font-semibold text-slate-400">{{ viewProduct.proveedores.length }}</span>
           </div>
-          <div class="divide-y divide-slate-100 dark:divide-slate-800/60">
-            <div v-for="p in viewProduct.proveedores" :key="p.id" class="flex items-center gap-3 px-4 py-2.5 text-xs">
+          <div v-if="viewProduct.proveedores.length" class="divide-y divide-slate-100 dark:divide-slate-800/60">
+            <div v-for="p in viewProduct.proveedores" :key="p.id" class="flex items-center gap-3 px-4 py-3 text-xs">
+              <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                <i class="fa-solid fa-truck-field"></i>
+              </div>
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-medium text-slate-900 dark:text-white">{{ p.nombre }}</span>
+                  <span class="font-semibold text-slate-900 dark:text-white">{{ p.nombre }}</span>
                   <BaseBadge v-if="p.es_principal" variant="warning" size="xs">Principal</BaseBadge>
                   <BaseBadge v-else-if="!p.activo" variant="default" size="xs">Inactivo</BaseBadge>
                 </div>
@@ -2237,14 +2325,35 @@ function formatFecha(fechaStr) {
                   <span v-if="p.plazo_entrega_dias"><i class="fa-solid fa-truck mr-1 text-[9px]"></i>{{ p.plazo_entrega_dias }} días</span>
                 </div>
               </div>
-              <span class="text-slate-400 font-mono-data whitespace-nowrap">{{ p.cuit || '' }}</span>
+              <span class="text-slate-400 font-mono-data whitespace-nowrap hidden sm:inline">{{ p.cuit || '' }}</span>
             </div>
+          </div>
+          <div v-else class="px-4 py-8 text-center">
+            <i class="fa-solid fa-handshake text-slate-300 dark:text-slate-600 text-2xl"></i>
+            <p class="mt-2 text-xs text-slate-400">Sin proveedores asociados</p>
           </div>
         </div>
       </div>
-      <div v-else class="flex items-center justify-center py-12 text-slate-400">
-        <i class="fa-solid fa-circle-notch animate-spin mr-2"></i> Cargando...
+
+      <div v-else class="space-y-5" aria-busy="true" aria-label="Cargando detalle del producto">
+        <div class="h-28 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse"></div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div v-for="n in 4" :key="n" class="h-28 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse"></div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="h-64 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse"></div>
+          <div class="h-64 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse"></div>
+        </div>
       </div>
+
+      <template #footer>
+        <div class="flex items-center justify-end gap-2">
+          <BaseButton variant="secondary" @click="closeViewModal">Cerrar</BaseButton>
+          <BaseButton variant="primary" :disabled="!viewProduct" @click="editarDesdeVista">
+            <i class="fa-solid fa-pen"></i> Editar producto
+          </BaseButton>
+        </div>
+      </template>
     </BaseModal>
   </div>
 </template>

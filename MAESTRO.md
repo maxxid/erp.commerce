@@ -516,6 +516,8 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 
 ### Modal: Crear/Editar Producto
 
+**v2 (30/12/2026):** modal `3xl` (pantalla completa en móvil) con header propio (ícono + marca · nombre en vivo). Al editar se organiza en pestañas **General / Lotes / Proveedores**; en alta solo se muestra General. General agrupa los campos en tarjetas **Identificación**, **Precios y stock** (costo, venta, margen estimado en vivo, stock según lotes con acceso a la pestaña Lotes, tipo de venta segmentado unidad/kilo y toggle controlar stock) y **Etiquetas y otros**; footer fijo con Cancelar / Guardar cambios (o Crear producto). El modal de detalle (ojo) muestra hero del producto, 4 KPIs (stock, precio, margen, total vendido), historiales de compras y ventas apilados y proveedores, con botón **Editar producto** al pie. `BaseModal` acepta un slot `#header` opcional.
+
 | Campo | Tipo | Detalle |
 |-------|------|---------|
 | Código de barras | Input text | Enter → `lookupBarcode()` busca en fuentes externas. **Al editar, el código de un producto existente no se modifica** (ni `*MANUAL*` ni `GEN-`): antes se regeneraba un `GEN-XXXX` con el número de la lista filtrada, que podía chocar con otro producto y dejar el guardado en 500. Si el campo llega vacío, el backend asigna un `MAN-XXXXXXXXXX` |

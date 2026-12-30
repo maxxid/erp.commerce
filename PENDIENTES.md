@@ -113,6 +113,13 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Productos: modales de detalle y edición v2 — 30/12/2026
+
+- **BaseModal:** nuevo slot `#header` opcional con slot props `{ close, title }`; si no se usa, sigue el header clásico.
+- **Editar/Nuevo producto v2:** modal más ancho (`3xl`, pantalla completa en móvil), header propio con ícono y subtítulo vivo (marca · nombre). Al editar, pestañas **General / Lotes / Proveedores** (General agrupada en tarjetas: Identificación, Precios y stock, Etiquetas y otros); margen estimado en vivo, tipo de venta segmentado, link directo a Lotes desde el hint del stock, footer fijo con acciones. En alta no hay tabs y se mantienen las altas rápidas de categoría/sector/proveedor.
+- **Detalle (ojo) v2:** hero del producto con imagen o iniciales + código copiable + badges; 4 KPIs con íconos (stock, precio, margen con barra y %, total vendido); historiales de Compras y Ventas apilados con scroll y estados vacíos; proveedores con estado vacío; skeleton de carga; footer con **Editar producto** que cierra el detalle y abre la edición.
+- Verificado en navegador (1280×800 y 390×844): detalle, editar desde detalle, tabs Lotes/Proveedores, guardar (PUT OK + toast), modal Nuevo producto. `pytest` exit 0, build OK.
+
 ### Descartar lotes vencidos en un paso + tab Ofertas en Productos — 29/12/2026
 
 - **Lotes vencidos:** nuevo `POST /api/lotes/{id}/descartar` (`lote_service.descartar_lote`): pone el stock del lote en 0, lo desactiva, recalcula `producto.stock_actual` y registra `MovimientoStock` (`tipo=ajuste`, `referencia_tipo=descarte_lote`) con motivo. En el gestor de lotes del producto, un lote vencido con stock muestra aviso + botón **Descartar N**; cualquier lote con stock tiene además la acción de descarte. Se bloquea si el producto está en revisión de stock; sin stock, solo desactiva sin movimiento.
