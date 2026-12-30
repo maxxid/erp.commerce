@@ -113,6 +113,11 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Contador de billetes sin ceros y placeholder de login — 30/12/2026
+
+- **Contador de billetes (abrir/cerrar caja):** las denominaciones sin cantidad arrancan vacías (con placeholder `0`) en vez de mostrar un `0` literal que al tipear delante terminaba en `50` en lugar de `5`. Si hay un monto inicial (desglose), las que tienen cantidad siguen precargadas.
+- **Login:** el placeholder del campo Usuario pasó de `admin` a `Usuario`.
+
 ### Productos: modales de detalle y edición v2 — 30/12/2026
 
 - **BaseModal:** nuevo slot `#header` opcional con slot props `{ close, title }`; si no se usa, sigue el header clásico.

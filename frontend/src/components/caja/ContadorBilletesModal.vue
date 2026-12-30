@@ -49,7 +49,7 @@ const DENOMINACIONES = computed(() => [...billetes.value, ...monedas.value].sort
 
 function reiniciar(conMontoInicial) {
   const nuevo = {}
-  for (const d of DENOMINACIONES.value) nuevo[d] = 0
+  for (const d of DENOMINACIONES.value) nuevo[d] = ''
   let resto = conMontoInicial ? Math.round(Number(props.valorActual) || 0) : 0
   for (const d of DENOMINACIONES.value) {
     const c = Math.floor(resto / d)

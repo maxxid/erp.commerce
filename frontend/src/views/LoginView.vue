@@ -416,7 +416,7 @@ async function copyMachineId() {
                 v-model="auth.loginForm.username"
                 class="group"
                 label="Usuario"
-                placeholder="admin"
+                placeholder="Usuario"
                 size="lg"
                 required
                 :error="usernameError"
