@@ -71,6 +71,10 @@ class Producto(Base):
     # campo, tipo SQL crudo o instalaciones viejas, no rompen).
     controla_stock = Column(Boolean, default=True, server_default=true(), nullable=False, index=True)
 
+    # True = aparece primero en la grilla de POS 1 y POS 2 (incluso al buscar).
+    # Lo marca el dueño desde Productos; no afecta stock, precios ni ventas.
+    destacado_pos = Column(Boolean, default=False, server_default=false(), nullable=False, index=True)
+
     # True = el producto es un SERVICIO DE RECARGA (SUBE, saldo, etc.).
     # No descuenta stock y además, al confirmar la venta, registra el egreso
     # real del dinero cargado (que sale de una cuenta digital, no del cajón).

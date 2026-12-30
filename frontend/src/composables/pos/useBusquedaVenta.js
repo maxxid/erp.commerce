@@ -2,6 +2,7 @@ import { computed, reactive, ref } from 'vue'
 import api from '@/services/api'
 import { useProductosStore } from '@/stores/productos'
 import { aNumero, normalizar } from '@/composables/pos/numeros'
+import { ordenarParaPos } from '@/composables/pos/orden'
 
 const ENTRADA_MANUAL = /^\*([^*]+)\*(\d[\d.,]*)$/
 
@@ -23,7 +24,7 @@ export function useBusquedaVenta({ venta, feedback, alPedirPeso }) {
   }
 
   const indice = computed(() =>
-    productosStore.productos.filter(Boolean).map(p => ({
+    ordenarParaPos(productosStore.productos.filter(Boolean)).map(p => ({
       p,
       t: `${normalizar(p.nombre)} ${normalizar(p.marca)} ${normalizar(p.codigo_barras)}`,
     }))

@@ -113,6 +113,12 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Productos fijados primero en POS 1 y POS 2 — 30/12/2026
+
+- **Producto:** nueva columna `destacado_pos` (BOOLEAN NOT NULL DEFAULT 0) con migración automática en `_migrate_new_columns()`.
+- **Productos:** botón de estrella en las acciones de cada fila para fijar/quitar del inicio del POS, y switch **Fijar primero en POS** en el modal de edición (General → Etiquetas y otros). El detalle muestra el badge "Fijado en POS".
+- **POS 1 y POS 2:** los productos con `destacado_pos` aparecen siempre primeros en la grilla y resultados de búsqueda, conservando el orden relativo del resto (`composables/pos/orden.js`). La búsqueda, categorías y ofertas no se alteran.
+
 ### Contador de billetes sin ceros y placeholder de login — 30/12/2026
 
 - **Contador de billetes (abrir/cerrar caja):** las denominaciones sin cantidad arrancan vacías (con placeholder `0`) en vez de mostrar un `0` literal que al tipear delante terminaba en `50` en lugar de `5`. Si hay un monto inicial (desglose), las que tienen cantidad siguen precargadas.

@@ -435,6 +435,10 @@ def _migrate_new_columns():
         if "etiqueta_propia" not in existentes_prod:
             conn.execute(sa.text("ALTER TABLE productos ADD COLUMN etiqueta_propia BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
+        if "destacado_pos" not in existentes_prod:
+            conn.execute(sa.text("ALTER TABLE productos ADD COLUMN destacado_pos BOOLEAN NOT NULL DEFAULT 0"))
+            conn.execute(sa.text("CREATE INDEX IF NOT EXISTS ix_productos_destacado_pos ON productos (destacado_pos)"))
+            conn.commit()
         # Lo que la IA ya miró (escaneo incremental del panel). En la base de
         # producción ya existe por un ALTER manual; acá queda para el resto.
         if "ia_analizado" not in existentes_prod:

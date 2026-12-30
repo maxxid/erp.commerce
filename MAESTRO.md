@@ -530,6 +530,7 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 | Grupo de etiqueta | Input text | Opcional. Las variantes con el mismo grupo (sabores, colores) comparten **una sola etiqueta** de precio en Etiquetas. No afecta stock, lotes ni ventas. Mayúsculas/espacios no parten el grupo ("ades 1 l" = "Ades 1 L"). Solo se edita al **editar** un producto (en el alta no se pide) |
 | Etiqueta propia | Toggle | Solo si hay grupo. Imprime este producto con su etiqueta individual aunque tenga grupo (oferta, edición especial con otro precio) |
 | **Controlar stock** | BaseToggle | Desactivado en fraccionados: vender no descuenta lotes, no genera movimientos ni alertas (solo queda registrado lo vendido) |
+| **Fijar primero en POS** | BaseToggle | `destacado_pos`: el producto aparece arriba de todo en la grilla y búsqueda de POS 1 y POS 2. También se activa con la estrella en la tabla de Productos |
 | Categoría | BaseSelect + botón `+` | Quick-create inline: nombre + botón Crear |
 | Proveedor | Combobox + botón `+` | Quick-create inline: nombre + CUIT |
 | Fecha vencimiento | Input date | Opcional |

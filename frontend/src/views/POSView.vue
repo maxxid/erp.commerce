@@ -1373,6 +1373,7 @@ import { useToastStore } from '@/stores/toasts'
 import { confirmar } from '@/composables/useConfirmar'
 import { useProductosStore } from '@/stores/productos'
 import { formatCurrency as fc, formatTimeShort, fechaLocalAR } from '@/composables/useUtils'
+import { ordenarParaPos } from '@/composables/pos/orden'
 import { MEDIOS_CUENTA } from '@/composables/cajaCuentas'
 import QRCode from 'qrcode'
 import api from '@/services/api'
@@ -1936,7 +1937,7 @@ const filteredPOSProducts = computed(() => {
       return nombre.includes(q) || marca.includes(q) || codigo.includes(q)
     })
   }
-  return list
+  return ordenarParaPos(list)
 })
 
 onMounted(async () => {

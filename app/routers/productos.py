@@ -422,6 +422,7 @@ def info_detallada_producto(
                 "imagen_url": producto.imagen_url,
                 "tipo_venta": producto.tipo_venta,
                 "controla_stock": producto.controla_stock,
+                "destacado_pos": bool(producto.destacado_pos),
             },
             "proveedores": proveedores_data,
             "historial_compras": historial_compras,

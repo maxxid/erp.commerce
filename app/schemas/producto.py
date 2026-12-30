@@ -29,6 +29,7 @@ class ProductoBase(BaseModel):
     precio_por_unidad: Optional[float] = None
     controla_stock: Optional[bool] = True
     es_recarga: Optional[bool] = False
+    destacado_pos: Optional[bool] = False
 
 
 class ProductoCreate(ProductoBase):
@@ -64,6 +65,7 @@ class ProductoUpdate(BaseModel):
     es_recarga: Optional[bool] = None
     grupo_etiqueta: Optional[str] = None
     etiqueta_propia: Optional[bool] = None
+    destacado_pos: Optional[bool] = None
 
 
 class ProductoOut(ProductoBase):
@@ -81,6 +83,7 @@ class ProductoOut(ProductoBase):
     flag_revision_stock: Optional[bool] = False
     deficit_stock: Optional[float] = 0.0
     es_recarga: bool = False
+    destacado_pos: bool = False
     grupo_etiqueta: Optional[str] = None
     etiqueta_propia: bool = False
     proveedor_ids: List[int] = []

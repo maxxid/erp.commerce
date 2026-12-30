@@ -314,6 +314,7 @@ const defaultForm = () => ({
   controla_stock: true,
   grupo_etiqueta: '',
   etiqueta_propia: false,
+  destacado_pos: false,
 })
 
 const form = reactive(defaultForm())
@@ -586,6 +587,7 @@ function openEditModal(product) {
     controla_stock: product.controla_stock !== false,
     grupo_etiqueta: product.grupo_etiqueta || '',
     etiqueta_propia: !!product.etiqueta_propia,
+    destacado_pos: !!product.destacado_pos,
   })
   showModal.value = true
 }
@@ -760,6 +762,21 @@ async function saveProduct() {
     formError.value = e.message || 'Error al guardar'
   }
   saving.value = false
+}
+
+async function toggleDestacado(row) {
+  const nuevo = !row.destacado_pos
+  try {
+    const resp = await api.put(`/api/productos/${row.id}`, { destacado_pos: nuevo })
+    const idx = products.value.findIndex(p => p.id === row.id)
+    if (idx !== -1) {
+      products.value[idx] = { ...products.value[idx], destacado_pos: resp?.destacado_pos ?? nuevo }
+    }
+    toast.success(nuevo ? `"${row.nombre}" fijado primero en POS` : `"${row.nombre}" ya no está fijado en POS`)
+    productosStore.refreshProductos()
+  } catch (e) {
+    toast.error(e.message || 'No se pudo cambiar el orden en POS')
+  }
 }
 
 const recuperando = ref(null)
@@ -1449,6 +1466,17 @@ function formatFecha(fechaStr) {
             <i class="fa-solid fa-eye text-[10px]"></i>
           </button>
           <button
+            type="button"
+            :aria-label="row.destacado_pos ? 'Quitar de fijados en POS' : 'Fijar primero en POS'"
+            :aria-pressed="!!row.destacado_pos"
+            class="w-7 h-7 rounded-lg flex items-center justify-center transition"
+            :class="row.destacado_pos ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20' : 'text-slate-300 hover:text-amber-500 hover:bg-amber-50 dark:text-slate-600 dark:hover:bg-amber-900/20'"
+            :title="row.destacado_pos ? 'Fijado primero en POS (clic para quitar)' : 'Fijar primero en POS'"
+            @click="toggleDestacado(row)"
+          >
+            <i :class="row.destacado_pos ? 'fa-solid fa-star' : 'fa-regular fa-star'" class="text-[10px]"></i>
+          </button>
+          <button
             v-if="row.flag_revision_stock"
             type="button"
             aria-label="Resolver revisión de stock"
@@ -1827,6 +1855,7 @@ function formatFecha(fechaStr) {
               <template #hint><span class="text-[10px] text-slate-400">Las variantes con el mismo grupo (sabores, colores) comparten una sola etiqueta de precio</span></template>
             </BaseInput>
             <BaseToggle v-if="form.grupo_etiqueta" v-model="form.etiqueta_propia" label="Etiqueta propia" description="Imprimir este producto con su propia etiqueta aunque tenga grupo (oferta, edición especial con otro precio)." />
+            <BaseToggle v-model="form.destacado_pos" label="Fijar primero en POS" description="Aparece arriba de todo en POS 1 y POS 2, incluso al buscar." />
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <BaseInput v-model="form.fecha_vencimiento" label="Fecha de vencimiento (opcional)" type="date" />
               <BaseInput v-model="form.observaciones" label="Observaciones (opcional)" placeholder="Notas internas sobre este producto..." />
@@ -2157,6 +2186,7 @@ function formatFecha(fechaStr) {
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 <h4 class="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-tight">{{ viewProduct.producto.nombre }}</h4>
+                <BaseBadge v-if="viewProduct.producto.destacado_pos" variant="warning" size="xs" title="Fijado primero en POS"><i class="fa-solid fa-star mr-1"></i>Fijado en POS</BaseBadge>
                 <BaseBadge v-if="viewProduct.producto.controla_stock === false" variant="default" size="xs" title="No controla stock">s/ctrl stock</BaseBadge>
                 <BaseBadge v-else-if="esStockBajo(viewProduct.producto)" variant="danger" size="xs">Stock bajo</BaseBadge>
                 <BaseBadge v-else-if="esAgotado(viewProduct.producto)" variant="danger" size="xs">Sin stock</BaseBadge>
