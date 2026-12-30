@@ -113,6 +113,11 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Service worker: sin errores de fetch en consola — 30/12/2026
+
+- El SW ya no intercepta pedidos a otros dominios (imágenes externas, fuentes, extensiones): los maneja el navegador directamente.
+- Si un recurso propio no está en caché y la red falla, en vez de dejar la promesa rechazada (`Uncaught (in promise) TypeError: Failed to fetch` en `sw.js:122`) responde `503`; la navegación offline cae a `index.html` o a un texto de sin conexión.
+
 ### Productos fijados primero en POS 1 y POS 2 — 30/12/2026
 
 - **Producto:** nueva columna `destacado_pos` (BOOLEAN NOT NULL DEFAULT 0) con migración automática en `_migrate_new_columns()`.

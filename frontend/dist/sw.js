@@ -2,7 +2,7 @@
 // así cada deploy cambia los bytes del SW y el browser lo instala solo
 // (limpia los caches viejos en activate y deja de servir un index.html
 // obsoleto que pedía chunks hasheados que ya no existen).
-const CACHE_VERSION = 'apex-erp-245ad1f6'
+const CACHE_VERSION = 'apex-erp-fe04a65d'
 const STATIC_CACHE = `${CACHE_VERSION}-static`
 const DATA_CACHE = `${CACHE_VERSION}-data`
 
@@ -60,6 +60,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
 
+  // Los pedidos a otros dominios (imágenes externas, fuentes, extensiones) los
+  // maneja el navegador: si los interceptamos y fallan, el error sale como
+  // promesa rechazada del SW. Solo cacheamos lo propio.
+  if (url.origin !== self.location.origin) return
+
   if (url.pathname.startsWith('/api/')) {
     if (event.request.method !== 'GET') return
 
@@ -99,7 +104,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response
         })
-        .catch(() => caches.match('/app/index.html'))
+        .catch(async () => (await caches.match('/app/index.html')) || new Response('Sin conexión', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }))
     )
     return
   }
@@ -119,13 +124,15 @@ self.addEventListener('fetch', (event) => {
         return cached
       }
 
-      return fetch(event.request).then((response) => {
-        if (response && response.status === 200) {
-          const clone = response.clone()
-          caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, clone))
-        }
-        return response
-      })
+      return fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone()
+            caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, clone))
+          }
+          return response
+        })
+        .catch(() => new Response('', { status: 503 }))
     })
   )
 })
