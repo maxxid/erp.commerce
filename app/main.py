@@ -5,6 +5,7 @@ FastAPI + SQLAlchemy + JWT.
 Arranca con: uvicorn app.main:app --reload
 """
 
+import os
 import re
 import secrets
 
@@ -190,30 +191,45 @@ def crear_app() -> FastAPI:
     app.include_router(avisos.router)
 
     # Servir el frontend Vue 3 (producción)
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    frontend_dist = os.path.realpath(os.path.join(raiz, "frontend", "dist"))
+    index_vue = os.path.join(frontend_dist, "index.html")
+
+    def _pagina_principal(request: Request) -> HTMLResponse:
+        if os.path.exists(index_vue):
+            return _pagina_html(request, index_vue)
+        # Fallback al viejo index.html
+        return _pagina_html(request, os.path.join(raiz, "index.html"), csp=_CSP_LEGADO)
+
     @app.get("/app")
     async def serve_frontend(request: Request):
-        import os
-        frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
-        index_path = os.path.join(frontend_dist, "index.html")
-        if os.path.exists(index_path):
-            return _pagina_html(request, index_path)
-        # Fallback al viejo index.html
-        fallback = os.path.join(os.path.dirname(os.path.dirname(__file__)), "index.html")
-        return _pagina_html(request, fallback, csp=_CSP_LEGADO)
+        return _pagina_principal(request)
 
     # SPA fallback: todas las rutas bajo /app/ sirven el index.html de Vue
     @app.get("/app/{full_path:path}")
     async def serve_vue_spa(request: Request, full_path: str):
-        import os
-        frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
-        file_path = os.path.join(frontend_dist, full_path)
-        if os.path.exists(file_path) and os.path.isfile(file_path):
-            return FileResponse(file_path)
-        index_path = os.path.join(frontend_dist, "index.html")
-        if os.path.exists(index_path):
-            return _pagina_html(request, index_path)
-        fallback = os.path.join(os.path.dirname(os.path.dirname(__file__)), "index.html")
-        return _pagina_html(request, fallback, csp=_CSP_LEGADO)
+        # Nunca salir de dist: "../" o una ruta absoluta entregaban cualquier
+        # archivo del servidor (configuración, base de datos) sin iniciar sesión.
+        try:
+            file_path = os.path.realpath(os.path.join(frontend_dist, full_path))
+            adentro = os.path.commonpath([frontend_dist, file_path]) == frontend_dist
+        except ValueError:  # otra unidad (Windows) o caracteres nulos
+            adentro = False
+        if not adentro:
+            raise HTTPException(status_code=404, detail="No encontrado")
+
+        # Se decide con la ruta ya resuelta: "assets/../sw.js" no es un asset.
+        relativa = os.path.relpath(file_path, frontend_dist).replace(os.sep, "/")
+        es_asset = relativa.startswith("assets/")
+        if os.path.isfile(file_path) and file_path != index_vue:
+            # Los assets llevan hash en el nombre; el resto (sw.js, manifest) se
+            # revisa siempre, para no quedar con la versión del deploy anterior.
+            cache = "public, max-age=31536000, immutable" if es_asset else "no-cache"
+            return FileResponse(file_path, headers={"Cache-Control": cache})
+        if es_asset:
+            # Sin esto el navegador recibía la página en lugar del archivo.
+            raise HTTPException(status_code=404, detail="No encontrado")
+        return _pagina_principal(request)
 
     @app.get("/movil")
     async def serve_movil():
