@@ -10,9 +10,12 @@ const STATIC_ASSETS = [
   '/app/',
   '/app/index.html',
   '/app/manifest.json',
+  '/app/icons/icon.svg',
   '/app/icons/icon-180.png',
   '/app/icons/icon-192.png',
-  '/app/icons/icon-512.png'
+  '/app/icons/icon-512.png',
+  '/app/icons/icon-maskable-192.png',
+  '/app/icons/icon-maskable-512.png'
 ]
 
 const CACHEABLE_API_PATTERNS = [

@@ -2,7 +2,7 @@
 // así cada deploy cambia los bytes del SW y el browser lo instala solo
 // (limpia los caches viejos en activate y deja de servir un index.html
 // obsoleto que pedía chunks hasheados que ya no existen).
-const CACHE_VERSION = 'apex-erp-c626f5f7'
+const CACHE_VERSION = 'apex-erp-1d2e51f6'
 const STATIC_CACHE = `${CACHE_VERSION}-static`
 const DATA_CACHE = `${CACHE_VERSION}-data`
 
@@ -10,9 +10,12 @@ const STATIC_ASSETS = [
   '/app/',
   '/app/index.html',
   '/app/manifest.json',
+  '/app/icons/icon.svg',
   '/app/icons/icon-180.png',
   '/app/icons/icon-192.png',
-  '/app/icons/icon-512.png'
+  '/app/icons/icon-512.png',
+  '/app/icons/icon-maskable-192.png',
+  '/app/icons/icon-maskable-512.png'
 ]
 
 const CACHEABLE_API_PATTERNS = [

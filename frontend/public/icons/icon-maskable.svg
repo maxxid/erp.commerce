@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ApexERP">
+  <rect width="512" height="512" fill="#4f46e5"/>
+  <path d="M166 376 L256 146 L346 376" fill="none" stroke="#ffffff" stroke-width="52" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M206 298 H342" fill="none" stroke="#ffffff" stroke-width="52" stroke-linecap="round"/>
+  <circle cx="402" cy="298" r="27" fill="#6ee7b7"/>
+</svg>
