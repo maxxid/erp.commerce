@@ -87,7 +87,7 @@ function saveSettings() {
 </script>
 
 <template>
-  <header class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 h-16 shrink-0 flex items-center justify-between px-4 md:px-6 lg:px-8 z-10 sticky top-0">
+  <header class="app-header bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 h-16 shrink-0 flex items-center justify-between px-4 md:px-6 lg:px-8 z-10 sticky top-0">
     <div class="flex items-center gap-2 md:gap-3 min-w-0">
       <button
         type="button"

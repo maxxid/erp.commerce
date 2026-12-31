@@ -22,6 +22,10 @@ import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fortawesome/fontawesome-free/css/all.min.css'
 import './assets/main.css'
 
+const esIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const esStandalone = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches
+if (esIos && esStandalone) document.documentElement.classList.add('ios-standalone')
+
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)

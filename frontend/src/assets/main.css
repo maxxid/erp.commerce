@@ -333,3 +333,15 @@ tr.fila-leave-active { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .pos-btn-primary, .pos-btn-success, .pos-btn-ghost, .pos-chip, .pos-input { transition: none; }
 }
+
+html.ios-standalone .app-header {
+  height: calc(4rem + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+}
+html.ios-standalone .sidebar-top {
+  height: calc(4rem + env(safe-area-inset-top));
+  padding-top: calc(1rem + env(safe-area-inset-top));
+}
+html.ios-standalone .sidebar-foot {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+}

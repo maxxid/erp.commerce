@@ -162,7 +162,7 @@ function doLogout() {
     <EditorMenu v-if="editando" :blocks="blocks" @guardado="onMenuGuardado" @cancelar="editando = false" />
 
     <div v-show="!editando" class="flex-1 flex flex-col min-h-0 overflow-y-auto no-scrollbar">
-      <div class="p-4 flex items-center gap-3 border-b border-slate-800 h-16">
+      <div class="sidebar-top p-4 flex items-center gap-3 border-b border-slate-800 h-16">
         <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white shadow-lg shadow-brand-600/20 shrink-0">
           <i class="fa-solid fa-cubes-stacked text-xl"></i>
         </div>
@@ -247,7 +247,7 @@ function doLogout() {
       </nav>
     </div>
 
-    <div v-show="!editando" class="p-3 border-t border-slate-800 space-y-2">
+    <div v-show="!editando" class="sidebar-foot p-3 border-t border-slate-800 space-y-2">
       <button
         type="button"
         class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
