@@ -89,6 +89,7 @@ def generar_etiquetas_pdf(
     borderless: bool,
     descripciones_editadas: Dict[int, str],
     modelo: str = "completa",
+    ofertas_auto: bool = False,
 ) -> bytes:
     """Genera PDF con etiquetas de precios en A4 horizontal.
 
@@ -97,6 +98,8 @@ def generar_etiquetas_pdf(
       - "sencilla": solo precio grande + descripción, ocupando todo el espacio
       - "oferta": banner OFERTA + precio viejo tachado + precio nuevo grande.
         Si el producto no tiene oferta activa, cae a la etiqueta completa.
+    ofertas_auto: si es True, cada producto con oferta activa sale con formato
+      de oferta y el resto con `modelo` (aunque `modelo` sea "sencilla").
     """
     if not REPORTLAB_DISPONIBLE:
         raise ReportlabNoDisponible(
@@ -148,10 +151,10 @@ def generar_etiquetas_pdf(
             c.setLineWidth(0.3)
             c.rect(x, y, label_w, label_h)
 
-        if modelo == "sencilla":
-            _dibujar_etiqueta_sencilla(c, x, y, label_w, label_h, prod, descripciones_editadas.get(prod.id))
-        elif modelo == "oferta" and getattr(prod, "precio_oferta", None):
+        if getattr(prod, "precio_oferta", None) and (modelo == "oferta" or ofertas_auto):
             _dibujar_etiqueta_oferta(c, x, y, label_w, label_h, prod, descripciones_editadas.get(prod.id))
+        elif modelo == "sencilla":
+            _dibujar_etiqueta_sencilla(c, x, y, label_w, label_h, prod, descripciones_editadas.get(prod.id))
         else:
             _dibujar_etiqueta(c, x, y, label_w, label_h, prod, descripciones_editadas.get(prod.id))
 

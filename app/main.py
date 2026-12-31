@@ -406,6 +406,9 @@ def _migrate_new_columns():
         if "precio_etiqueta" not in existentes_prod:
             conn.execute(sa.text("ALTER TABLE productos ADD COLUMN precio_etiqueta FLOAT"))
             conn.commit()
+        if "precio_oferta_etiqueta" not in existentes_prod:
+            conn.execute(sa.text("ALTER TABLE productos ADD COLUMN precio_oferta_etiqueta FLOAT"))
+            conn.commit()
         if "sector_id" not in existentes_prod:
             conn.execute(sa.text("ALTER TABLE productos ADD COLUMN sector_id INTEGER REFERENCES sectores (id)"))
             conn.execute(sa.text("CREATE INDEX IF NOT EXISTS ix_productos_sector_id ON productos (sector_id)"))

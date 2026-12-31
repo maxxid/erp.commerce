@@ -69,6 +69,7 @@ class GenerarPDFRequest(BaseModel):
     productos_ids: Optional[list[int]] = None   # ids de fila (el representante en los grupos); None = todo lo filtrado
     forzar: bool = False   # Generar igual con productos de stock cero (omite el 409)
     modelo: Literal["completa", "sencilla", "oferta"] = "completa"  # oferta: precio viejo tachado + nuevo, sin código
+    ofertas_auto: bool = False  # las ofertas activas salen con formato de oferta y el resto con `modelo`
 
 
 class HistorialImpresionOut(BaseModel):
@@ -86,3 +87,4 @@ class MarcarImpresoRequest(BaseModel):
     productos_ids: list[int]
     tamano: Literal["70x35", "60x40"]
     borderless: bool = False
+    tipo: Literal["normal", "auto"] = "normal"  # auto: también marca la oferta activa como impresa

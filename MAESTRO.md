@@ -2101,24 +2101,66 @@ Cajero escribe en buscador de texto → Enter
 
 ## Etiquetas de Precios
 
-**Ruta:** `/etiquetas-precios` — **Componente:** `EtiquetasPreciosView.vue` — **Backend:** `app/routers/etiquetas.py`, `app/services/etiquetas_service.py`, `app/services/etiquetas_pdf.py`
+**Ruta:** `/etiquetas-precios` — **Componente:** `EtiquetasPreciosView.vue` (+ `components/etiquetas/{PendientesImpresion,TarjetaImpresion,EtiquetaPreview}.vue`) — **Backend:** `app/routers/etiquetas.py`, `app/services/etiquetas_service.py`, `app/services/etiquetas_pdf.py`
+
+### Rediseño (31/12/2026): hoja de ruta de impresión
+
+La pantalla abre en **Para imprimir hoy** (vista `pendientes`): lo que sí o sí falta imprimir, sin ventana de fechas. El catálogo con filtros queda como segunda vista (**Explorar catálogo**), a la que se entra desde la tarjeta "¿Necesitás otra etiqueta?" del riel, desde el botón del estado vacío o desde "Volver a lo pendiente" para volver. Grilla `1fr 320px` desde `xl` (`360px` desde `2xl`): izquierda el contenido, derecha el riel de impresión (`sticky`). Por debajo de `xl` se apila: primero el contenido, después el riel.
+
+### Encabezado
 
 | Elemento | Comportamiento |
 |----------|----------------|
-| **Sugerencias para imprimir** | Bandeja colapsable arriba de todo (abierta por defecto). Muestra **lo que hoy no tiene la etiqueta al día sin ventana de fechas**: `precio_cambiado` (precio de venta ≠ último impreso) y `sin_etiqueta` (nunca impreso). Un precio cambiado y nunca reimpreso sigue pendiente hasta que se marca impreso. `GET /api/etiquetas/pendientes` |
-| **Imprimir desde la bandeja** | "Imprimir todo" o tildar filas e "Imprimir N": genera el PDF de esos ids y **marca impreso** lo que salió en el PDF, así la fila deja la bandeja. No arrastra los filtros de la pantalla (categoría/sector) para que el PDF y lo marcado coincidan. Si un grupo tiene variantes con precios distintos pide confirmación |
-| **Orden** | Más recientes, más antiguos, nombre, **precio (menor a mayor / mayor a menor)**, categoría, sector. Lo resuelve el backend (`orden`); los sin precio quedan al final |
-| **Agrupar variantes** | Checkbox (activo por defecto, `agrupar`). Los productos con el mismo **grupo de etiqueta** salen en **una sola fila/etiqueta** ("Ades 1 L — 4 variantes") |
-| **Fila de grupo** | Ícono de capas, cantidad de variantes y "Ver variantes" (lista con el precio de cada una). Nombre y descripción de la etiqueta = nombre del grupo (editable). Stock = suma de las variantes que cubre |
-| **Precios distintos** | Si una variante tiene otro precio, la fila muestra la advertencia "Precios distintos" y la variante distinta se resalta. La etiqueta usa el precio más común. Desde la lista, **"Etiqueta propia"** saca esa variante del grupo y la imprime aparte (a propósito); si fue un descuido se corrige el precio en Productos. Al generar el PDF con grupos así, se pide confirmación ("Revisar" / "Imprimir igual") |
-| **Variante nueva en grupo ya etiquetado** | No genera etiqueta si otra variante del grupo ya tiene impreso ese mismo precio |
-| **Agrupar / Sacar del grupo** | En la barra de selección: se eligen productos, se escribe el nombre del grupo (autocompleta con los existentes) y "Agrupar" (mínimo 2). "Sacar del grupo" pide confirmación inline. Solo admin/encargado |
-| **Etiqueta de grupo** | Nunca lleva código de barras (modelo "completa"); el modelo "sencilla" no lo lleva de todos modos |
-| **Marcar impreso** | Sobre una fila de grupo actualiza `precio_etiqueta` de todas las variantes que comparten el precio impreso; las de otro precio quedan pendientes |
-| **Generar PDF** | Imprime la selección si la hay (`productos_ids` = id de fila); si no, todo lo filtrado en pantalla |
-| **Sector / descripción** | Las acciones sobre una fila de grupo se aplican a todas sus variantes |
+| **Título** | `h1` "Etiquetas de Precios" + subtítulo según la vista |
+| **Última impresión** | Píldora con `formatDateShort(historial[0].fecha_impresion)`; se oculta si no hay historial |
+| **Historial** | Abre el modal "Historial de impresiones" (fecha, rango, total, tamaño) |
 
-Endpoints nuevos: `POST /api/productos/asignar-grupo-etiqueta`, `POST /api/productos/etiqueta-propia`, `GET /api/productos/grupos-etiqueta`. Columnas nuevas en `productos`: `grupo_etiqueta`, `etiqueta_propia` (migración automática al arrancar).
+### Vista Para imprimir hoy (`PendientesImpresion`)
+
+| Elemento | Comportamiento |
+|----------|----------------|
+| **Conteos** | 4 tarjetas tintadas: Nuevos (`totales.sin_etiqueta`), Precio cambió (`totales.precio_cambiado`), Ofertas (`totales.ofertas`) y A imprimir (filas elegidas: la selección si hay, si no todas) |
+| **Grupos** | En orden: `precio_cambiado` (ordenado por magnitud de la diferencia), `sin_etiqueta` (nunca impresos) y `ofertas` (ofertas activas cuyo precio de oferta no se imprimió todavía). Colores: ámbar, indigo y rojo |
+| **Fila pendiente** | Casilla, nombre, meta (`código · categoría · sector` o `N variantes · categoría`), tag (`Precio +$X` / `Nuevo` / `Oferta −20%`), precio anterior tachado → actual (en ofertas: `precio_venta` tachado → `precio_oferta` en rojo) y stock (rojo si ≤ 0). En `<sm` el tag y el stock bajan debajo del nombre |
+| **Seleccionar todo** | Marca/desmarca todas las filas de los tres grupos; la selección se poda a los ids vigentes al refrescar |
+| **Cargando / error / vacío** | Skeletons; error con "Reintentar"; vacío "Todo al día" con "Explorar catálogo" |
+| **Imprimir N** | En `xl+` el botón primario vive en el riel; en `<xl` hay un botón "Imprimir N" en la cabecera de la tarjeta (`xl:hidden`). Genera el PDF de las filas elegidas (expande `ids` de grupos), marca impreso lo que salió y refresca pendientes, historial y catálogo si estaba cargado |
+| **Marcar impreso sin imprimir** | Riel: marca las filas elegidas sin generar PDF |
+
+### Riel de impresión (`TarjetaImpresion`)
+
+| Elemento | Comportamiento |
+|----------|----------------|
+| **Tamaño** | 70×35 mm o 60×40 mm. El rendimiento por hoja A4 horizontal se calcula igual que el generador: 70×35 → 20 por hoja con bordes / 24 sin bordes; 60×40 → 20 por hoja siempre |
+| **Modelo** | Completa (marca + código) o Sencilla (precio grande + descripción); aplica a las etiquetas que no son de oferta |
+| **Ofertas con formato propio** | Switch (activado por defecto, persistido en `localStorage('apex-etiquetas-ofertas-auto')`). Activado: los productos con oferta activa salen con etiqueta de oferta (banner OFERTA + precio anterior tachado + precio nuevo) y el resto con el modelo elegido. Desactivado: todo sale con el modelo. El payload manda `ofertas_auto` |
+| **Sin bordes (A4 completo)** | `borderless` |
+| **Vista previa** | Mockup (`EtiquetaPreview`): ítem = primera fila seleccionada o, si no hay selección, la primera pendiente / la primera del catálogo filtrado. Si el ítem tiene oferta y el switch está apagado, avisa que se imprime como completa/sencilla |
+| **Imprimir N etiqueta(s)** | Primario; `N` = filas elegidas en pendientes, o (selección del catálogo si hay, si no filtrados) en catálogo |
+| **Marcar impreso** / **Marcar impreso sin imprimir** | Secundario |
+| **Tarjeta de abajo** | En pendientes: "¿Necesitás otra etiqueta?" → **Explorar catálogo**. En catálogo: "Etiquetas pendientes" con el total y **Volver a lo pendiente** |
+
+### Ofertas en la bandeja (backend)
+
+- `GET /api/etiquetas/pendientes` suma `ofertas: []` y `totales.ofertas`; `totales.total` = sin_etiqueta + precio_cambiado + ofertas; `totales.productos` cuenta los productos de los tres grupos.
+- Una oferta está pendiente si el producto está activo, tiene oferta activa (vigente, `activo=True`), su precio de oferta calculado difiere de `producto.precio_oferta_etiqueta` (NULL = nunca impresa) y no pertenece a un grupo de etiqueta sin `etiqueta_propia` (la etiqueta de grupo no lleva oferta).
+- Un producto con oferta pendiente sale **solo** en `ofertas` (no se duplica en `precio_cambiado` ni `sin_etiqueta`): la etiqueta de oferta reemplaza a la normal y ya muestra precio anterior y nuevo.
+- `POST /api/etiquetas/marcar-impreso` acepta `tipo: "normal" | "auto"` (default `normal`). Con `auto` (lo que manda la pantalla cuando `ofertas_auto` está activo), además de `precio_etiqueta = precio_venta` guarda `precio_oferta_etiqueta = precio de oferta vigente` en los productos con oferta activa; así la oferta deja de estar pendiente hasta que cambie su precio de oferta. Con `normal` solo actualiza `precio_etiqueta`.
+- `POST /api/etiquetas/precios/generar-pdf` acepta `ofertas_auto: bool` (default `false` por compatibilidad): con `true`, `generar_etiquetas_pdf` dibuja con `_dibujar_etiqueta_oferta` cada producto con `precio_oferta` y el resto con `modelo` (aunque `modelo` sea `sencilla`). El modelo `"oferta"` explícito sigue funcionando como antes.
+- Columna nueva `productos.precio_oferta_etiqueta FLOAT` (migración automática en `_migrate_new_columns`).
+
+### Vista Explorar catálogo
+
+- **Tarjeta "Explorar catálogo"**: encabezado + "Volver a lo pendiente"; presets Hoy / 7 / 30 / 90 días; Desde/Hasta, Categoría, Sector, Orden; checks Cambios de precio, Productos nuevos, Solo con stock, Agrupar variantes; "Actualizar vista previa" y "Ver todo el catálogo" / "Solo pendientes"; error de carga con "Reintentar".
+- **Buscador y chips**: búsqueda local sin tildes (nombre, marca, código, categoría, grupo) y chips Sin sector, Ocultar agrupados, En oferta y Solo seleccionados.
+- **Barra de selección**: línea "Viendo X de Y · Z sel. (fuera de vista)" con "Seleccionar todo lo filtrado". La tarjeta de acciones masivas aparece solo cuando hay selección (`selectedProductos.size > 0`): "Sector para los seleccionados" + select + "Asignar sector", y "Una etiqueta para varias variantes" + input con datalist + "Agrupar" / "Sacar del grupo" (confirmación inline).
+- **Tabla** (`BaseTable`, `compact`, `scrollable`): selección, Producto (grupo con "Ver variantes", "Precios distintos", "Sectores distintos", badge de oferta, meta marca · categoría), motivo (Nuevo / Precio / Nuevo + Precio), Sector (select inline que guarda al cambiar), Descripción (input editable para el PDF), Precio (o /kg) y Stock. Orden por encabezado (asc → desc → orden del selector). En `<sm` la tabla se vuelve tarjetas: casilla, Producto, Sector, Descripción, Precio y Stock.
+- **Estados**: cargando, error con "Reintentar", sin resultados con "Limpiar búsqueda", vacío con "Ver todo el catálogo".
+- **Avisos antes de imprimir (catálogo)**: 409 `STOCK_CERO` → modal "Productos con stock cero" ("Cancelar" / "Generar igual"); grupos con `precios_distintos` → modal "Grupos con precios distintos" ("Revisar" / "Imprimir igual"). Desde la bandeja se manda `forzar: true` (sin aviso de stock cero) y se confirma con `confirmar()` si hay grupos con precios distintos.
+- **Reglas de la bandeja**: el payload usa `desde=2000-01-01`, `hasta=2999-12-31`, sin categoría/sector, `incluir_cambios_precio`/`incluir_nuevos=true`, `solo_con_stock=false`, `agrupar=true`, `forzar=true`; `productos_ids` = ids expandidos de las filas elegidas. Sin selección se toman todas las filas. Un integrante de grupo con oferta activa no aparece en `ofertas` salvo que tenga `etiqueta_propia`.
+- **Reglas heredadas**: "Etiqueta propia" saca una variante distinta del grupo y la imprime aparte; una variante nueva en un grupo ya etiquetado no genera etiqueta si otra del grupo ya tiene impreso ese mismo precio; la etiqueta de grupo nunca lleva código de barras; marcar impreso sobre una fila de grupo actualiza `precio_etiqueta` de todas las variantes que comparten el precio impreso.
+
+Endpoints: `GET /api/etiquetas/precios`, `GET /api/etiquetas/pendientes`, `POST /api/etiquetas/precios/generar-pdf`, `GET /api/etiquetas/historial`, `POST /api/etiquetas/marcar-impreso`, `GET /api/productos/grupos-etiqueta`, `POST /api/productos/asignar-grupo-etiqueta`, `POST /api/productos/etiqueta-propia`, `POST /api/productos/asignar-sector`. Columnas en `productos`: `grupo_etiqueta`, `etiqueta_propia`, `precio_etiqueta`, `precio_oferta_etiqueta` (migración automática al arrancar). Tests: `tests/test_etiquetas_ofertas.py`.
 
 ---
 

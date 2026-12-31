@@ -124,6 +124,7 @@ def generar_pdf_etiquetas(
         borderless=data.borderless,
         descripciones_editadas=data.descripciones_editadas,
         modelo=data.modelo,
+        ofertas_auto=data.ofertas_auto,
     )
     
     sufijo_modelo = f"-{data.modelo}" if data.modelo != "completa" else ""
@@ -172,7 +173,7 @@ def marcar_etiquetado(
     if not data.productos_ids:
         raise HTTPException(status_code=400, detail="No hay productos para marcar")
     
-    marcados = marcar_como_impreso(db, data.productos_ids)
+    marcados = marcar_como_impreso(db, data.productos_ids, tipo=data.tipo)
     
     if marcados > 0:
         desde = min(

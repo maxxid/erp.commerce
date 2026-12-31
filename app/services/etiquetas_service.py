@@ -367,6 +367,55 @@ def construir_filas_etiquetas(db: Session, filtros: "EtiquetasFiltros") -> List[
     return filas
 
 
+def _base_precio_oferta(p: Producto) -> float:
+    if p.tipo_venta == "kilo" and p.precio_por_kilo:
+        return float(p.precio_por_kilo)
+    return float(p.precio_venta or 0)
+
+
+def obtener_ofertas_pendientes(db: Session) -> List[dict]:
+    """Etiquetas de oferta activas cuyo precio de oferta todavía no se imprimió."""
+    productos = (
+        db.query(Producto)
+        .filter(Producto.activo == True, Producto.precio_venta.isnot(None))
+        .all()
+    )
+    ofertas = _ofertas_activas_por_producto(db, [p.id for p in productos])
+    filas = []
+    for p in productos:
+        oferta = ofertas.get(p.id)
+        if not oferta:
+            continue
+        if (p.grupo_etiqueta or "").strip() and not p.etiqueta_propia:
+            continue
+        precio = _calcular_precio_oferta(oferta.tipo, oferta.valor, _base_precio_oferta(p))
+        if precio is None:
+            continue
+        if p.precio_oferta_etiqueta is not None and _igual(p.precio_oferta_etiqueta, precio):
+            continue
+        filas.append({
+            "id": p.id,
+            "nombre": p.nombre,
+            "marca": p.marca,
+            "codigo_barras": p.codigo_barras,
+            "precio_venta": float(p.precio_venta or 0),
+            "precio_etiqueta": float(p.precio_etiqueta) if p.precio_etiqueta else None,
+            "precio_oferta": precio,
+            "oferta_texto": _texto_oferta(oferta),
+            "categoria_nombre": p.categoria.nombre if p.categoria else None,
+            "sector_nombre": p.sector.nombre if p.sector else None,
+            "stock_actual": float(p.stock_actual or 0),
+            "es_grupo": False,
+            "grupo": (p.grupo_etiqueta or "").strip() or None,
+            "ids": [p.id],
+            "variantes": 0,
+            "precios_distintos": False,
+            "diferencia": None,
+        })
+    filas.sort(key=lambda x: abs((x["precio_venta"] or 0) - (x["precio_oferta"] or 0)), reverse=True)
+    return filas
+
+
 def obtener_pendientes_etiquetado(db: Session) -> dict:
     """Todo lo que hoy necesita etiqueta, sin depender de un rango de fechas.
 
@@ -375,10 +424,13 @@ def obtener_pendientes_etiquetado(db: Session) -> dict:
     ventana**: un precio que cambió hace dos meses y nunca se reimprimió sigue
     pendiente hasta que se marque impreso.
 
-    Salen dos grupos:
+    Salen tres grupos:
     - `precio_cambiado`: el precio de venta no coincide con el último impreso.
     - `sin_etiqueta`: nunca se imprimió (producto nuevo o importado sin pasar
       por Etiquetas).
+    - `ofertas`: oferta activa cuyo precio de oferta no se imprimió todavía.
+      Un producto con oferta pendiente sale solo en `ofertas` (la etiqueta de
+      oferta reemplaza a la normal y muestra precio viejo y nuevo).
 
     Reutiliza `construir_filas_etiquetas`, así una variante cubierta por otra del
     mismo grupo no se cuenta dos veces ni se sugiere sola.
@@ -397,10 +449,14 @@ def obtener_pendientes_etiquetado(db: Session) -> dict:
         agrupar=True,
     )
     filas = construir_filas_etiquetas(db, base)
+    ofertas = obtener_ofertas_pendientes(db)
+    ofertas_ids = {o["id"] for o in ofertas}
 
     sin_etiqueta = []
     precio_cambiado = []
     for f in filas:
+        if not f.es_grupo and f.id in ofertas_ids:
+            continue
         grupo = "sin_etiqueta" if f.precio_etiqueta is None else "precio_cambiado"
         fila = {
             "id": f.id,
@@ -429,11 +485,15 @@ def obtener_pendientes_etiquetado(db: Session) -> dict:
     return {
         "sin_etiqueta": sin_etiqueta,
         "precio_cambiado": precio_cambiado,
+        "ofertas": ofertas,
         "totales": {
             "sin_etiqueta": len(sin_etiqueta),
             "precio_cambiado": len(precio_cambiado),
-            "total": len(sin_etiqueta) + len(precio_cambiado),
-            "productos": sum(len(x["ids"]) or 1 for x in sin_etiqueta + precio_cambiado),
+            "ofertas": len(ofertas),
+            "total": len(sin_etiqueta) + len(precio_cambiado) + len(ofertas),
+            "productos": sum(
+                len(x["ids"]) or 1 for x in sin_etiqueta + precio_cambiado + ofertas
+            ),
         },
     }
 
@@ -489,13 +549,29 @@ def guardar_historial(
     db.commit()
 
 
-def marcar_como_impreso(db: Session, productos_ids: List[int]) -> int:
-    """Actualiza precio_etiqueta = precio_venta para los productos dados."""
+def marcar_como_impreso(db: Session, productos_ids: List[int], tipo: str = "normal") -> int:
+    """Actualiza precio_etiqueta = precio_venta para los productos dados.
+
+    Con tipo="auto" también registra el precio de oferta vigente como impreso
+    (precio_oferta_etiqueta) para los productos que tienen una oferta activa.
+    """
+    ids = list(dict.fromkeys(productos_ids or []))
+    productos = db.query(Producto).filter(Producto.id.in_(ids)).all() if ids else []
+    ofertas = (
+        _ofertas_activas_por_producto(db, [p.id for p in productos])
+        if tipo == "auto" else {}
+    )
     count = 0
-    for pid in productos_ids:
-        p = db.query(Producto).filter(Producto.id == pid).first()
-        if p and p.precio_venta is not None:
-            p.precio_etiqueta = p.precio_venta
-            count += 1
+    for p in productos:
+        if p.precio_venta is None:
+            continue
+        p.precio_etiqueta = p.precio_venta
+        if tipo == "auto":
+            oferta = ofertas.get(p.id)
+            if oferta:
+                precio = _calcular_precio_oferta(oferta.tipo, oferta.valor, _base_precio_oferta(p))
+                if precio is not None:
+                    p.precio_oferta_etiqueta = precio
+        count += 1
     db.commit()
     return count

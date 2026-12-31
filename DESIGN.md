@@ -200,6 +200,10 @@ La profundidad es funcional y contenida: la tarjeta se separa del fondo con bord
 
 **Pestañas de análisis (`AnalisisCompra`).** `role="tablist"` con borde inferior; activa `text-brand-600 border-brand-600`; contadores en píldora; navegación con flechas ←/→. En `<sm` las tablas se vuelven filas apiladas.
 
+**Contadores de estado (Etiquetas de Precios).** Cuatro tarjetas tintadas en fila (`grid-cols-2 sm:grid-cols-4`): fondo y borde del color semántico (`brand-50`, `amber-50`, `red-50`, `emerald-50`), rótulo en mayúsculas de 10 px (`font-bold tracking-wider`) y número en `font-mono-data text-2xl font-bold`. Mientras carga o si falló la carga muestran "—", nunca 0.
+
+**Riel de impresión y vista previa de etiqueta.** Columna derecha `sticky` de 320 px (`360px` desde `2xl`): tarjeta con opciones segmentadas de tamaño y modelo (`aria-pressed`, activa con borde `brand-500` + `bg-brand-50` + `ring-1`), switch de ofertas, mockup de la etiqueta blanca sobre el fondo slate (radios `rounded-md`, borde `slate-300`, precio en mono, simulación de código de barras con barras `slate-800`) y un único botón primario indigo "Imprimir N etiqueta(s)" con su secundario "Marcar impreso". El rendimiento por hoja se calcula igual que el generador (20/24 según tamaño y bordes).
+
 **Tema oscuro.** `.dark` en `<html>` (persistido en `apex-dark-mode`), tokens `:root`/`.dark` en `assets/main.css`, `color-scheme` correspondiente y variantes `dark:` en todos los componentes.
 
 ## Do's and Don'ts
