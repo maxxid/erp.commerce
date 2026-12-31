@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-31T16:20:00.000Z",
+  "generatedAt": "2026-12-31T20:45:21.529Z",
   "title": "Design System: ApexERP",
   "extensions": {
     "colorMeta": {
@@ -454,6 +454,13 @@
       "description": "Pestañas Proveedores / Historial / Resumen con contador y borde activo indigo.",
       "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-on\" role=\"tab\" aria-selected=\"true\">Proveedores <span class=\"ds-tab-count\">3</span></button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Historial <span class=\"ds-tab-count\">3</span></button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Resumen</button></div>",
       "css": ".ds-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid #e2e8f0; overflow-x: auto; } .ds-tab { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.625rem 0.75rem; margin-bottom: -1px; border: none; border-bottom: 2px solid transparent; background: transparent; color: #64748b; font-family: Inter, system-ui, sans-serif; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer; } .ds-tab:hover { color: #1e293b; } .ds-tab:focus-visible { outline: none; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #6366f1; } .ds-tab-on, .ds-tab-on:hover { color: #4f46e5; border-bottom-color: #4f46e5; } .ds-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; padding: 0.125rem 0.375rem; border-radius: 9999px; background: #eef2ff; color: #4338ca; font-size: 0.625rem; font-weight: 700; }"
+    },
+    {
+      "name": "Caja Status Band",
+      "kind": "card",
+      "description": "Banda de estado del turno con el total bajo control y el CTA del momento; en KPIs, montos mono en una l?nea (text-lg sm:text-2xl).",
+      "html": "<section class=\"ds-cash-band\"><span class=\"ds-cash-dot\"></span><div><h2 class=\"ds-cash-title\">Caja abierta</h2><p class=\"ds-cash-sub\">Desde las 08:12 ? Ana G?mez ? hace 6 h</p></div><div class=\"ds-cash-total\"><span>Total bajo control</span><strong>$ 156.300,00</strong></div><button class=\"ds-btn-danger\">Cerrar caja</button></section>",
+      "css": ".ds-cash-band { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; padding: 1rem 1.25rem; border: 1px solid rgba(226, 232, 240, 0.7); border-radius: 1rem; background: linear-gradient(90deg, #ecfdf5 0%, #ffffff 46%); box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08); } .ds-cash-dot { width: 0.6875rem; height: 0.6875rem; border-radius: 9999px; background: #10b981; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18); } .ds-cash-title { margin: 0; font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif; font-size: 1.1875rem; font-weight: 700; color: #0f172a; } .ds-cash-sub { margin: 0.125rem 0 0; font-family: Inter, system-ui, sans-serif; font-size: 0.75rem; font-weight: 600; color: #047857; } .ds-cash-total { margin-left: auto; text-align: right; } .ds-cash-total span { display: block; font-family: Inter, system-ui, sans-serif; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #64748b; } .ds-cash-total strong { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 1.375rem; font-weight: 800; color: #4338ca; } .ds-btn-danger { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.625rem 1rem; border: none; border-radius: 0.75rem; background: #dc2626; color: #ffffff; font-family: Inter, system-ui, sans-serif; font-size: 0.875rem; font-weight: 600; cursor: pointer; }"
     }
   ],
   "narrative": {
@@ -499,6 +506,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "8e983169bd853136df12abd0ce8d7652b347574b68baa29884931e5b3ab0c166"
+    "digest": "f6f1097dccc6c700312e1753e2f347e081eb4f3bc41ea361adac3dd30f1bf404"
   }
 }

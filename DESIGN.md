@@ -207,7 +207,7 @@ La profundidad es funcional y contenida: la tarjeta se separa del fondo con bord
 
 **Consola de caja (`EstadoCajaBand`, `ResumenCajaKpis`, `RielCierreCaja`, `DiferenciasArqueo`, `ArqueoMedios`).** Banda de estado con `BaseCard`: punto semántico (esmeralda abierta, ámbar cerrada), título "Caja abierta/cerrada" en `font-display`, subtítulo "Desde las HH:MM · usuario · hace X", bloque derecho "Total bajo control" en `font-mono-data` grande y botón danger "Cerrar caja" o primary "Abrir caja". KPIs en `grid-cols-2 lg:grid-cols-4` con rótulo `text-[11px] uppercase tracking-wider`, monto `font-mono-data text-2xl font-bold`, sub-línea `text-xs` en una línea (`truncate` + `title`). Riel de cierre: badge "N de M medios", barra de progreso `h-2 rounded-full bg-brand-600`, filas de dos líneas (nombre + diferencia; Esperado + Real/Sin cargar) y botón primario al pie; diferencias: 4 tiles tintados y lista de sesiones con chips por medio. En modales de cierre/conciliación, `ArqueoMedios` usa una fila compacta por medio (nombre · Esperado · input real · diferencia inline · contador como acción sufijo), secciones plegables para extracción y pago a proveedor, y las acciones viven en el `#footer` del modal (`size="2xl"`).
 
-**Tema oscuro.** `.dark` en `<html>` (persistido en `apex-dark-mode`), tokens `:root`/`.dark` en `assets/main.css`, `color-scheme` correspondiente y variantes `dark:` en todos los componentes.
+**Tema oscuro.** `.dark` en `<html>` (persistido en `apex-dark-mode`), tokens `:root`/`.dark` en `frontend/src/assets/main.css`, `color-scheme` correspondiente y variantes `dark:` en todos los componentes.
 
 ## Do's and Don'ts
 
