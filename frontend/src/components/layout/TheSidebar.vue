@@ -9,6 +9,7 @@ import SidebarLink from './SidebarLink.vue'
 import EditorMenu from './EditorMenu.vue'
 import HelpModal from './HelpModal.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
+import BrandIcon from '@/components/ui/BrandIcon.vue'
 
 const auth = useAuthStore()
 const cajaStore = useCajaStore()
@@ -163,9 +164,7 @@ function doLogout() {
 
     <div v-show="!editando" class="flex-1 flex flex-col min-h-0 overflow-y-auto no-scrollbar">
       <div class="sidebar-top p-4 flex items-center gap-3 border-b border-slate-800 h-16">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white shadow-lg shadow-brand-600/20 shrink-0">
-          <i class="fa-solid fa-cubes-stacked text-xl"></i>
-        </div>
+        <BrandIcon class="w-10 h-10 rounded-xl shadow-lg shadow-brand-600/20" />
         <div v-if="!showCollapsed" class="overflow-hidden">
           <h1 class="text-white font-bold text-base leading-tight">ApexERP</h1>
           <span class="text-[10px] text-slate-500 font-semibold tracking-widest uppercase">Commerce</span>

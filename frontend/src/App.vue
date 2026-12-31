@@ -16,6 +16,7 @@ import ToastContainer from '@/components/layout/ToastContainer.vue'
 import CommandPalette from '@/components/layout/CommandPalette.vue'
 import OfflineIndicator from '@/components/layout/OfflineIndicator.vue'
 import KeyboardShortcutsModal from '@/components/layout/KeyboardShortcutsModal.vue'
+import BrandIcon from '@/components/ui/BrandIcon.vue'
 
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -285,7 +286,7 @@ onUnmounted(() => {
       <!-- Loading inicial mientras verifica licencia -->
       <div v-if="auth.initializing || !rutasListas" key="loading" class="fixed inset-0 bg-slate-950 z-50 flex items-center justify-center">
         <div class="flex flex-col items-center gap-4">
-          <i class="fa-solid fa-cubes-stacked text-brand-500 text-4xl animate-pulse"></i>
+          <BrandIcon class="h-14 w-14 rounded-2xl animate-pulse" />
           <span class="text-slate-400 text-sm">Verificando...</span>
         </div>
       </div>

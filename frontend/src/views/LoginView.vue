@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BrandIcon from '@/components/ui/BrandIcon.vue'
 
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -230,9 +231,7 @@ async function copyMachineId() {
             <div class="flex items-center gap-3">
               <div class="relative">
                 <span class="logo-halo absolute inset-0 rounded-2xl bg-brand-500/60 blur-lg"></span>
-                <div class="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-700 text-xl text-white shadow-lg shadow-brand-900/50 ring-1 ring-white/20">
-                  <i class="fa-solid fa-cubes-stacked"></i>
-                </div>
+                <BrandIcon class="relative h-12 w-12 rounded-2xl shadow-lg shadow-brand-900/50 ring-1 ring-white/20" />
               </div>
               <div>
                 <p class="font-display text-lg font-bold leading-none text-white">ApexERP</p>
@@ -272,9 +271,7 @@ async function copyMachineId() {
 
         <div class="relative flex flex-col p-6 sm:p-10">
           <div class="mb-8 flex items-center gap-3 lg:hidden">
-            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-700 text-white shadow-lg shadow-brand-900/40 ring-1 ring-white/20">
-              <i class="fa-solid fa-cubes-stacked"></i>
-            </div>
+            <BrandIcon class="h-10 w-10 rounded-xl shadow-lg shadow-brand-900/40 ring-1 ring-white/20" />
             <div>
               <p class="font-display text-base font-bold leading-none text-white">ApexERP</p>
               <p class="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.28em] text-slate-400">Commerce</p>
@@ -311,8 +308,8 @@ async function copyMachineId() {
               <div class="relative mx-auto h-14 w-14">
                 <span class="absolute inset-0 rounded-full border-2 border-white/10"></span>
                 <span class="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-brand-400 border-r-brand-400/40"></span>
-                <span class="absolute inset-0 flex items-center justify-center text-brand-300">
-                  <i class="fa-solid fa-cubes-stacked"></i>
+                <span class="absolute inset-0 flex items-center justify-center">
+                  <BrandIcon class="h-7 w-7 rounded-lg" />
                 </span>
               </div>
               <div class="skeleton h-11 rounded-xl opacity-60"></div>
