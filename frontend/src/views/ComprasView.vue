@@ -259,7 +259,7 @@
 
       <!-- Buscador: queda fijo mientras se recorre la lista -->
       <div class="sticky top-0 z-20 px-4 sm:px-6 py-3 bg-white dark:bg-slate-900">
-        <div class="relative">
+        <div ref="busquedaWrapRef" class="relative">
           <div class="flex gap-2">
             <div class="relative flex-1 min-w-0">
               <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
@@ -275,7 +275,6 @@
                 @input="onBusquedaInput"
                 @keydown="onBusquedaKeydown"
                 @focus="onBusquedaFocus"
-                @blur="onBusquedaBlur"
               >
               <button
                 v-if="busqueda"
@@ -297,7 +296,7 @@
           <!-- Resultados -->
           <div
             v-if="dropdownAbierto && busqueda.trim().length >= 2"
-            class="absolute z-20 mt-1 w-full max-h-[45dvh] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl"
+            class="absolute z-20 mt-1 w-full max-h-[min(55dvh,460px)] overflow-y-auto overscroll-contain touch-pan-y bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl"
           >
             <button
               v-for="(r, i) in resultados"
@@ -1149,6 +1148,7 @@ async function parsearTicket() {
 const busqueda = ref('')
 const resultados = ref([])
 const dropdownAbierto = ref(false)
+const busquedaWrapRef = ref(null)
 const indiceResaltado = ref(0)
 const busquedaInputRef = ref(null)
 let _debounceTimer = null
@@ -1247,6 +1247,7 @@ function ciclarOrden() {
 }
 
 onMounted(async () => {
+  document.addEventListener('pointerdown', onPointerDownFueraBusqueda, true)
   borradorInfo.value = !!leerBorrador()
   await Promise.all([fetchCompras(), fetchProveedores(), fetchProductosCatalogo(), fetchCategorias(), fetchSectores()])
   // Saber si la caja está abierta antes de ofrecer pagar la mercadería con ella.
@@ -1260,6 +1261,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('pointerdown', onPointerDownFueraBusqueda, true)
   clearTimeout(_debounceTimer)
   clearTimeout(_borradorTimer)
   clearTimeout(_resaltadoTimer)
@@ -1479,7 +1481,7 @@ function buscarProductos(q) {
     if (score >= 0) scored.push({ p, score })
   }
   scored.sort((a, b) => a.score - b.score || a.p.nombre.localeCompare(b.p.nombre))
-  resultados.value = scored.slice(0, 8).map(s => s.p)
+  resultados.value = scored.slice(0, 20).map(s => s.p)
   indiceResaltado.value = 0
   dropdownAbierto.value = true
 }
@@ -1488,8 +1490,13 @@ function onBusquedaFocus() {
   if (busqueda.value.trim().length >= 2) buscarProductos(busqueda.value)
 }
 
-function onBusquedaBlur() {
-  setTimeout(() => { dropdownAbierto.value = false }, 150)
+// Cierra las sugerencias solo si el clic/tap fue fuera del buscador y su lista.
+// Antes se cerraba con el blur del input: al tocar la lista para deslizarla el
+// input perdía foco y el desplegable desaparecía antes de llegar al final.
+function onPointerDownFueraBusqueda(e) {
+  if (!dropdownAbierto.value) return
+  if (busquedaWrapRef.value?.contains(e.target)) return
+  dropdownAbierto.value = false
 }
 
 function onBusquedaKeydown(e) {

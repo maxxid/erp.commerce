@@ -113,6 +113,11 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Compras: sugerencias del buscador deslizables y sin cierre al tocarlas — 31/12/2026
+
+- En **Cargar mercadería**, el desplegable de sugerencias ya no se cierra cuando el buscador pierde foco al tocarlo o arrastrarlo; ahora cierra solo al hacer clic/tap fuera, con Escape o al elegir un producto.
+- Lista con `touch-pan-y` y más altura (`min(55dvh, 460px)`), y se muestran hasta 20 coincidencias en vez de 8.
+
 ### Service worker: sin errores de fetch en consola — 30/12/2026
 
 - El SW ya no intercepta pedidos a otros dominios (imágenes externas, fuentes, extensiones): los maneja el navegador directamente.
