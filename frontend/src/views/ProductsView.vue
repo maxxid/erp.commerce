@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
 import { useProductosStore } from '@/stores/productos'
 import { formatCurrency as fc, formatDateShort } from '@/composables/useUtils'
+import { confirmar } from '@/composables/useConfirmar'
 import { colorDeCategoria } from '@/services/categorias'
 import { esStockBajo, esAgotado } from '@/services/stock'
 import api from '@/services/api'
@@ -91,6 +92,11 @@ const saving = ref(false)
 const deleting = ref(false)
 const lookingUp = ref(false)
 const loading = ref(true)
+
+const modoEdicionMasiva = ref(false)
+const guardandoMasivo = ref(false)
+const progresoMasivo = reactive({ hechos: 0, total: 0 })
+const borradoresMasivos = reactive({})
 
 // Los borrados no viven en el catálogo que usa el POS (ahí sólo entran los
 // activos), así que se piden aparte, y sólo cuando se los pide: no hay que
@@ -327,7 +333,7 @@ const margenForm = computed(() => {
   return { monto, pct: Math.round((monto / venta) * 100), ok: monto >= 0 }
 })
 
-const tableColumns = [
+const tableColumnsBase = [
   { key: 'image', label: '', width: 'w-10' },
   { key: 'nombre', label: 'Nombre' },
   { key: 'codigo_barras', label: 'Código' },
@@ -339,6 +345,20 @@ const tableColumns = [
   { key: 'categoria', label: 'Categoría' },
   { key: 'acciones', label: '', align: 'right', width: 'w-24' }
 ]
+
+// En edición masiva la tabla muestra solo los datos editables del producto:
+// stock y vencimiento salen de los lotes y quedan fuera para ganar lugar.
+const tableColumns = computed(() => modoEdicionMasiva.value
+  ? [
+      { key: 'nombre', label: 'Nombre' },
+      { key: 'codigo_barras', label: 'Código' },
+      { key: 'marca', label: 'Marca' },
+      { key: 'precio_costo', label: 'Costo', align: 'right' },
+      { key: 'precio_venta', label: 'Precio', align: 'right' },
+      { key: 'categoria', label: 'Categoría' },
+      { key: 'acciones', label: '', align: 'right', width: 'w-12' }
+    ]
+  : tableColumnsBase)
 
 // Helper to normalize string: lowercase + remove accents (tildes)
 const normalizeStr = v => {
@@ -445,6 +465,190 @@ const tableRows = computed(() => {
 function categoryName(catId) {
   const cat = categories.value.find(c => c.id === catId)
   return cat ? cat.nombre : '\u2014'
+}
+
+// --- Edición masiva en la tabla ---
+// Los borradores viven por id de producto; así se puede filtrar o buscar sin
+// perder lo que ya se tipeó. Stock y vencimiento no se editan acá: salen de lotes.
+function valoresEditablesProducto(p) {
+  const precio = p.tipo_venta === 'kilo' ? p.precio_por_kilo : p.precio_venta
+  return {
+    nombre: p.nombre ?? '',
+    codigo_barras: p.codigo_barras ?? '',
+    marca: p.marca ?? '',
+    precio_costo: p.precio_costo == null ? '' : String(p.precio_costo),
+    precio: precio == null ? '' : String(precio),
+    categoria_id: p.categoria_id ?? null,
+  }
+}
+
+function numeroBorrador(v) {
+  if (v === '' || v === null || v === undefined) return 0
+  const s = String(v).trim().replace(',', '.')
+  if (!/^\d+(\.\d+)?$/.test(s)) return NaN
+  return Number(s)
+}
+
+function originalCanonico(p) {
+  const precio = p.tipo_venta === 'kilo' ? p.precio_por_kilo : p.precio_venta
+  return {
+    nombre: String(p.nombre ?? '').trim(),
+    codigo_barras: String(p.codigo_barras ?? '').trim(),
+    marca: String(p.marca ?? '').trim(),
+    precio_costo: Number(p.precio_costo ?? 0) || 0,
+    precio: Number(precio ?? 0) || 0,
+    categoria_id: p.categoria_id == null ? null : Number(p.categoria_id),
+  }
+}
+
+function borradorCanonico(b) {
+  return {
+    nombre: String(b.nombre ?? '').trim(),
+    codigo_barras: String(b.codigo_barras ?? '').trim(),
+    marca: String(b.marca ?? '').trim(),
+    precio_costo: numeroBorrador(b.precio_costo),
+    precio: numeroBorrador(b.precio),
+    categoria_id: b.categoria_id == null || b.categoria_id === '' ? null : Number(b.categoria_id),
+  }
+}
+
+function cambiosFilaMasiva(p) {
+  const b = borradoresMasivos[p.id]
+  if (!b) return {}
+  const orig = originalCanonico(p)
+  const act = borradorCanonico(b)
+  const cambios = {}
+  if (act.nombre !== orig.nombre) cambios.nombre = act.nombre
+  if (act.codigo_barras !== orig.codigo_barras) cambios.codigo_barras = act.codigo_barras
+  if (act.marca !== orig.marca) cambios.marca = act.marca
+  if (!Object.is(act.precio_costo, orig.precio_costo)) cambios.precio_costo = act.precio_costo
+  if (!Object.is(act.precio, orig.precio)) {
+    if (p.tipo_venta === 'kilo') cambios.precio_por_kilo = act.precio
+    else cambios.precio_venta = act.precio
+  }
+  if (act.categoria_id !== orig.categoria_id) cambios.categoria_id = act.categoria_id
+  return cambios
+}
+
+const cambiosMasivosCount = computed(() => {
+  if (!modoEdicionMasiva.value) return 0
+  let n = 0
+  for (const p of products.value || []) {
+    if (p && p.activo !== false && Object.keys(cambiosFilaMasiva(p)).length) n += 1
+  }
+  return n
+})
+
+function filaTieneCambios(row) {
+  return Object.keys(cambiosFilaMasiva(row)).length > 0
+}
+
+function restablecerFilaMasiva(row) {
+  borradoresMasivos[row.id] = valoresEditablesProducto(row)
+}
+
+function activarEdicionMasiva() {
+  if (mostrarBorrados.value) return
+  if (!products.value?.length) return
+  for (const k of Object.keys(borradoresMasivos)) delete borradoresMasivos[k]
+  for (const p of products.value) {
+    if (p && p.activo !== false && p.id != null) borradoresMasivos[p.id] = valoresEditablesProducto(p)
+  }
+  modoEdicionMasiva.value = true
+}
+
+function salirEdicionMasiva() {
+  modoEdicionMasiva.value = false
+  for (const k of Object.keys(borradoresMasivos)) delete borradoresMasivos[k]
+}
+
+async function cancelarEdicionMasiva() {
+  if (guardandoMasivo.value) return
+  const n = cambiosMasivosCount.value
+  if (n && !await confirmar({
+    titulo: '¿Descartar la edición masiva?',
+    texto: `Tenés ${n} producto${n === 1 ? '' : 's'} con cambios sin guardar.`,
+    aceptar: 'Descartar cambios',
+    cancelar: 'Seguir editando',
+    peligro: true,
+  })) return
+  salirEdicionMasiva()
+}
+
+function validarEdicionMasiva(items) {
+  const porCodigo = new Map()
+  for (const p of products.value || []) {
+    if (!p || p.activo === false) continue
+    const cambios = cambiosFilaMasiva(p)
+    const codigo = cambios.codigo_barras !== undefined ? cambios.codigo_barras : String(p.codigo_barras ?? '').trim()
+    if (!codigo) continue
+    if (!porCodigo.has(codigo)) porCodigo.set(codigo, [])
+    porCodigo.get(codigo).push(p.nombre)
+  }
+  for (const { p, cambios } of items) {
+    if ('nombre' in cambios && !cambios.nombre) return `"${p.nombre}": el nombre no puede quedar vacío`
+    if ('codigo_barras' in cambios) {
+      if (!cambios.codigo_barras) return `"${p.nombre}": el código de barras no puede quedar vacío`
+      if ((porCodigo.get(cambios.codigo_barras) || []).length > 1) return `El código ${cambios.codigo_barras} está repetido`
+    }
+    if ('precio_costo' in cambios && (!Number.isFinite(cambios.precio_costo) || cambios.precio_costo < 0)) {
+      return `"${p.nombre}": precio de costo inválido`
+    }
+    const clavePrecio = p.tipo_venta === 'kilo' ? 'precio_por_kilo' : 'precio_venta'
+    if (clavePrecio in cambios && (!Number.isFinite(cambios[clavePrecio]) || cambios[clavePrecio] < 0)) {
+      return `"${p.nombre}": precio de venta inválido`
+    }
+    if ('categoria_id' in cambios && cambios.categoria_id == null) {
+      return `"${p.nombre}": elegí una categoría`
+    }
+  }
+  return ''
+}
+
+async function guardarEdicionMasiva() {
+  if (guardandoMasivo.value) return
+  const items = []
+  for (const p of products.value || []) {
+    if (!p || p.activo === false) continue
+    const cambios = cambiosFilaMasiva(p)
+    if (Object.keys(cambios).length) items.push({ p, cambios })
+  }
+  if (!items.length) return
+  const error = validarEdicionMasiva(items)
+  if (error) {
+    toast.error(error)
+    return
+  }
+  guardandoMasivo.value = true
+  progresoMasivo.total = items.length
+  progresoMasivo.hechos = 0
+  let ok = 0
+  let fallos = 0
+  let primerError = ''
+  for (const { p, cambios } of items) {
+    try {
+      const resp = await api.put(`/api/productos/${p.id}`, cambios)
+      const idx = productosStore.productos.findIndex(x => x.id === p.id)
+      const actualizado = idx !== -1
+        ? { ...productosStore.productos[idx], ...(resp || cambios) }
+        : { ...p, ...cambios }
+      if (idx !== -1) productosStore.productos[idx] = actualizado
+      borradoresMasivos[p.id] = valoresEditablesProducto(actualizado)
+      ok += 1
+    } catch (e) {
+      fallos += 1
+      if (!primerError) primerError = `${p.nombre}: ${e.message || 'error'}`
+    }
+    progresoMasivo.hechos += 1
+  }
+  guardandoMasivo.value = false
+  if (ok) toast.success(`${ok} producto${ok === 1 ? '' : 's'} actualizado${ok === 1 ? '' : 's'}`)
+  if (fallos) {
+    toast.error(`${fallos} producto${fallos === 1 ? '' : 's'} sin guardar. ${primerError}`)
+  } else {
+    salirEdicionMasiva()
+    productosStore.refreshProductos()
+  }
 }
 
 function fmtVto(vto) {
@@ -889,6 +1093,10 @@ function abrirOfertasProducto(product) {
 }
 
 function cambiarVistaProductos(vista) {
+  if (modoEdicionMasiva.value && vista !== 'productos') {
+    toast.info('Guardá o cancelá la edición masiva antes de cambiar de sección')
+    return
+  }
   vistaProductos.value = vista
   if (vista === 'ofertas') productosStore.refreshOfertas()
 }
@@ -1080,21 +1288,36 @@ function formatFecha(fechaStr) {
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <p class="text-sm text-slate-500 dark:text-slate-400">Catálogo de productos</p>
       </div>
-      <div class="flex items-center gap-3">
-        <BaseButton v-if="vistaProductos === 'productos'" variant="secondary" size="sm" :loading="syncing" @click="syncProducts">
-          <i :class="syncing ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-arrows-rotate'"></i>
-          {{ syncing ? 'Sincronizando...' : 'Sincronizar' }}
-        </BaseButton>
-        <BaseButton v-if="vistaProductos === 'productos'" variant="primary" size="sm" @click="openCreateModal(searchQuery || null)">
-          <i class="fa-solid fa-plus"></i> Nuevo Producto
-        </BaseButton>
-        <BaseButton variant="primary" size="sm" @click="openCreateOfertaModal()">
-          <i class="fa-solid fa-tag"></i> Nueva Oferta
-        </BaseButton>
+      <div class="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+        <template v-if="vistaProductos === 'productos' && modoEdicionMasiva">
+          <BaseButton variant="secondary" size="sm" :disabled="guardandoMasivo" @click="cancelarEdicionMasiva">
+            Cancelar
+          </BaseButton>
+          <BaseButton variant="primary" size="sm" :loading="guardandoMasivo" :disabled="!cambiosMasivosCount || guardandoMasivo" @click="guardarEdicionMasiva">
+            <i v-if="!guardandoMasivo" class="fa-solid fa-floppy-disk"></i>
+            {{ guardandoMasivo ? `Guardando ${progresoMasivo.hechos}/${progresoMasivo.total}...` : `Guardar cambios${cambiosMasivosCount ? ` (${cambiosMasivosCount})` : ''}` }}
+          </BaseButton>
+        </template>
+        <template v-else>
+          <BaseButton v-if="vistaProductos === 'productos'" variant="secondary" size="sm" :loading="syncing" @click="syncProducts">
+            <i :class="syncing ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-arrows-rotate'"></i>
+            {{ syncing ? 'Sincronizando...' : 'Sincronizar' }}
+          </BaseButton>
+          <BaseButton v-if="vistaProductos === 'productos'" variant="secondary" size="sm" :disabled="!products.length || mostrarBorrados" @click="activarEdicionMasiva">
+            <i class="fa-solid fa-pen-to-square"></i>
+            Edición masiva
+          </BaseButton>
+          <BaseButton v-if="vistaProductos === 'productos'" variant="primary" size="sm" @click="openCreateModal(searchQuery || null)">
+            <i class="fa-solid fa-plus"></i> Nuevo Producto
+          </BaseButton>
+          <BaseButton variant="primary" size="sm" @click="openCreateOfertaModal()">
+            <i class="fa-solid fa-tag"></i> Nueva Oferta
+          </BaseButton>
+        </template>
       </div>
     </div>
 
@@ -1300,11 +1523,12 @@ function formatFecha(fechaStr) {
 
       <button
         type="button"
-        class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 border flex items-center gap-1.5"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 border flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
         :class="mostrarBorrados
           ? 'bg-rose-600 text-white border-rose-600 shadow-sm shadow-rose-500/20'
           : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'"
         title="Muestra los productos que borraste: no aparecen en el POS ni en ninguna lista. Sirve para recuperarlos o para ver cuál retenía un código de barras"
+        :disabled="modoEdicionMasiva"
         @click="mostrarBorrados = !mostrarBorrados"
       >
         <i class="fa-solid fa-trash"></i> Borrados
@@ -1330,10 +1554,20 @@ function formatFecha(fechaStr) {
     </div>
 
     <!-- Products table -->
+    <div v-if="modoEdicionMasiva" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-brand-200 dark:border-brand-800/60 bg-brand-50/70 dark:bg-brand-900/20 px-3 py-2 text-xs">
+      <span class="inline-flex items-center gap-1.5 font-bold text-brand-700 dark:text-brand-300"><i class="fa-solid fa-pen-to-square"></i> Edición masiva</span>
+      <span class="text-slate-600 dark:text-slate-400">Editá nombre, código, marca, precios y categoría directo en la tabla. Stock y vencimiento salen de los lotes y no se tocan.</span>
+      <span class="ml-auto inline-flex items-center gap-1 font-semibold" :class="cambiosMasivosCount ? 'text-amber-700 dark:text-amber-300' : 'text-slate-400'">
+        <i class="fa-solid fa-circle text-[7px]" :class="cambiosMasivosCount ? '' : 'opacity-40'"></i>
+        {{ cambiosMasivosCount }} cambio{{ cambiosMasivosCount === 1 ? '' : 's' }} sin guardar
+      </span>
+    </div>
     <BaseTable
       :columns="tableColumns"
       :rows="tableRows"
       :loading="loading"
+      :compact="modoEdicionMasiva"
+      :scrollable="modoEdicionMasiva"
       :row-class="row => highlightedIds.has(row.id) ? 'bg-amber-100/40 dark:bg-amber-900/20' : ''"
       empty-title="Sin productos"
       empty-text="Todavía no hay productos cargados."
@@ -1347,7 +1581,14 @@ function formatFecha(fechaStr) {
         </div>
       </template>
       <template #nombre="{ row }">
-        <div class="flex items-center gap-1.5 min-w-0">
+        <input
+          v-if="modoEdicionMasiva && borradoresMasivos[row.id]"
+          v-model="borradoresMasivos[row.id].nombre"
+          type="text"
+          aria-label="Nombre"
+          class="w-full sm:min-w-[170px] px-2 py-1.5 text-xs font-semibold text-left rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
+        />
+        <div v-else class="flex items-center gap-1.5 min-w-0">
           <div class="min-h-[2.5em] flex items-center">
             <p class="text-xs font-bold text-slate-900 dark:text-white line-clamp-2 max-w-[260px] break-words">{{ row.nombre }}</p>
           </div>
@@ -1373,7 +1614,14 @@ function formatFecha(fechaStr) {
         </div>
       </template>
       <template #codigo_barras="{ row }">
-        <div class="flex items-center gap-1">
+        <input
+          v-if="modoEdicionMasiva && borradoresMasivos[row.id]"
+          v-model="borradoresMasivos[row.id].codigo_barras"
+          type="text"
+          aria-label="Código de barras"
+          class="w-full sm:min-w-[125px] px-2 py-1.5 text-xs text-left font-mono-data rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
+        />
+        <div v-else class="flex items-center gap-1">
           <span class="text-xs font-mono-data text-slate-500 dark:text-slate-400" :title="row.codigo_barras">
             {{ row.codigo_barras ? '\u2026' + String(row.codigo_barras).slice(-5) : '\u2014' }}
           </span>
@@ -1389,15 +1637,44 @@ function formatFecha(fechaStr) {
         </div>
       </template>
       <template #marca="{ row }">
-        <div class="min-h-[2.5em] flex items-center">
+        <input
+          v-if="modoEdicionMasiva && borradoresMasivos[row.id]"
+          v-model="borradoresMasivos[row.id].marca"
+          type="text"
+          aria-label="Marca"
+          class="w-full sm:min-w-[95px] px-2 py-1.5 text-xs text-left rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
+        />
+        <div v-else class="min-h-[2.5em] flex items-center">
           <span class="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 break-words">{{ row.marca || '\u2014' }}</span>
         </div>
       </template>
       <template #precio_costo="{ row }">
-        <span class="text-xs font-mono-data text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ fc(row.precio_costo) }}</span>
+        <input
+          v-if="modoEdicionMasiva && borradoresMasivos[row.id]"
+          v-model="borradoresMasivos[row.id].precio_costo"
+          type="number"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+          aria-label="Precio de costo"
+          class="w-full sm:min-w-[88px] max-w-[110px] ml-auto px-2 py-1.5 text-xs text-right font-mono-data rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
+        />
+        <span v-else class="text-xs font-mono-data text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ fc(row.precio_costo) }}</span>
       </template>
       <template #precio_venta="{ row }">
-        <span class="text-xs font-mono-data font-bold text-brand-600 dark:text-brand-400 whitespace-nowrap">
+        <div v-if="modoEdicionMasiva && borradoresMasivos[row.id]" class="flex items-center justify-end gap-1">
+          <input
+            v-model="borradoresMasivos[row.id].precio"
+            type="number"
+            min="0"
+            step="0.01"
+            inputmode="decimal"
+            :aria-label="row.tipo_venta === 'kilo' ? 'Precio por kilo' : 'Precio de venta'"
+            class="w-full sm:min-w-[92px] max-w-[110px] px-2 py-1.5 text-xs text-right font-mono-data font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
+          />
+          <span v-if="row.tipo_venta === 'kilo'" class="text-[9px] text-amber-500 shrink-0">/kg</span>
+        </div>
+        <span v-else class="text-xs font-mono-data font-bold text-brand-600 dark:text-brand-400 whitespace-nowrap">
           {{ fc(row.tipo_venta === 'kilo' ? row.precio_por_kilo : row.precio_venta) }}
           <span v-if="row.tipo_venta === 'kilo'" class="text-[9px] text-amber-500">/kg</span>
         </span>
@@ -1446,7 +1723,16 @@ function formatFecha(fechaStr) {
         <span v-else class="text-slate-300 dark:text-slate-600 text-xs">—</span>
       </template>
         <template #categoria="{ row }">
-          <span class="flex items-center gap-1.5 min-w-0">
+          <select
+            v-if="modoEdicionMasiva && borradoresMasivos[row.id]"
+            v-model="borradoresMasivos[row.id].categoria_id"
+            aria-label="Categoría"
+            class="w-full sm:min-w-[125px] px-2 py-1.5 text-xs text-left rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
+          >
+            <option v-if="row.categoria_id == null" :value="null" disabled>Sin categoría</option>
+            <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.nombre }}</option>
+          </select>
+          <span v-else class="flex items-center gap-1.5 min-w-0">
             <span
               class="w-2 h-2 rounded-full shrink-0"
               :style="{ backgroundColor: colorDeFila(row) }"
@@ -1455,7 +1741,20 @@ function formatFecha(fechaStr) {
           </span>
         </template>
       <template #acciones="{ row }">
-        <div class="flex items-center justify-end gap-1">
+        <div v-if="modoEdicionMasiva" class="flex items-center justify-end">
+          <button
+            v-if="filaTieneCambios(row)"
+            type="button"
+            class="w-7 h-7 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-900/20 flex items-center justify-center transition"
+            title="Restablecer esta fila"
+            aria-label="Restablecer fila"
+            @click.stop="restablecerFilaMasiva(row)"
+          >
+            <i class="fa-solid fa-rotate-left text-[10px]"></i>
+          </button>
+          <span v-else class="text-[10px] text-slate-300 dark:text-slate-600" title="Sin cambios en esta fila">—</span>
+        </div>
+        <div v-else class="flex items-center justify-end gap-1">
           <button
             type="button"
             aria-label="Ver detalle"

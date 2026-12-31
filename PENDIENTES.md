@@ -113,6 +113,12 @@ Usable con el pulgar en 360×740, targets ≥44px, inputs sin zoom, modales full
 
 ## ✅ Completados recientemente
 
+### Productos: edición masiva en la tabla — 31/12/2026
+
+- Botón **Edición masiva** en Productos (no disponible en Borrados) que convierte la tabla en un editor inline: nombre, código de barras, marca, costo, precio y categoría por producto. Stock y vencimiento no se editan (salen de los lotes).
+- Borradores por producto que sobreviven a filtros y búsqueda; contador de cambios, restablecer fila, validación de campos vacíos/precios inválidos/códigos repetidos y guardado con progreso. Si una fila falla, el resto se guarda y la fila fallida queda editable.
+- Cancelar con cambios pide confirmación; durante la edición se bloquean el cambio a Ofertas y el filtro Borrados. `BaseTable` suma la prop `scrollable`; en modo edición usa columnas compactas y scroll horizontal si hace falta.
+
 ### Compras: sugerencias del buscador deslizables y sin cierre al tocarlas — 31/12/2026
 
 - En **Cargar mercadería**, el desplegable de sugerencias ya no se cierra cuando el buscador pierde foco al tocarlo o arrastrarlo; ahora cierra solo al hacer clic/tap fuera, con Escape o al elegir un producto.

@@ -21,7 +21,8 @@ const props = defineProps({
   expandedRows: { type: Array, default: () => [] },
   rowKey: { type: String, default: 'id' },
   sortKey: { type: String, default: '' },
-  sortDir: { type: String, default: 'asc' }
+  sortDir: { type: String, default: 'asc' },
+  scrollable: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['sort', 'row-click', 'reintentar', 'limpiar-filtros'])
@@ -139,7 +140,7 @@ const mobileCols = computed(() =>
     <div
       v-else
       class="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900 shadow-sm"
-      :class="{ 'overflow-y-auto': maxHeight }"
+      :class="{ 'overflow-y-auto': maxHeight, '!overflow-x-auto': scrollable }"
       :style="maxHeight ? { maxHeight } : {}"
     >
       <table class="w-full text-sm text-left">
