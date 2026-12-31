@@ -1,0 +1,504 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-31T16:20:00.000Z",
+  "title": "Design System: ApexERP",
+  "extensions": {
+    "colorMeta": {
+      "brand-indigo": {
+        "role": "primary",
+        "displayName": "Indigo de marca",
+        "canonical": "#4f46e5",
+        "tonalRamp": [
+          "#1e1b4b",
+          "#312e81",
+          "#3730a3",
+          "#4338ca",
+          "#4f46e5",
+          "#6366f1",
+          "#a5b4fc",
+          "#e0e7ff"
+        ]
+      },
+      "brand-indigo-deep": {
+        "role": "primary",
+        "displayName": "Indigo profundo",
+        "canonical": "#4338ca",
+        "tonalRamp": [
+          "#1e1b4b",
+          "#312e81",
+          "#3730a3",
+          "#4338ca",
+          "#4f46e5",
+          "#6366f1",
+          "#a5b4fc",
+          "#e0e7ff"
+        ]
+      },
+      "brand-indigo-soft": {
+        "role": "primary",
+        "displayName": "Indigo suave",
+        "canonical": "#eef2ff",
+        "tonalRamp": [
+          "#1e1b4b",
+          "#312e81",
+          "#3730a3",
+          "#4338ca",
+          "#6366f1",
+          "#a5b4fc",
+          "#c7d2fe",
+          "#eef2ff"
+        ]
+      },
+      "savings-emerald": {
+        "role": "secondary",
+        "displayName": "Esmeralda de ahorro",
+        "canonical": "#059669",
+        "tonalRamp": [
+          "#022c22",
+          "#064e3b",
+          "#065f46",
+          "#047857",
+          "#059669",
+          "#34d399",
+          "#6ee7b7",
+          "#d1fae5"
+        ]
+      },
+      "savings-emerald-deep": {
+        "role": "secondary",
+        "displayName": "Esmeralda profundo",
+        "canonical": "#047857",
+        "tonalRamp": [
+          "#022c22",
+          "#064e3b",
+          "#065f46",
+          "#047857",
+          "#059669",
+          "#34d399",
+          "#6ee7b7",
+          "#d1fae5"
+        ]
+      },
+      "savings-emerald-soft": {
+        "role": "secondary",
+        "displayName": "Esmeralda suave",
+        "canonical": "#ecfdf5",
+        "tonalRamp": [
+          "#022c22",
+          "#064e3b",
+          "#065f46",
+          "#059669",
+          "#34d399",
+          "#6ee7b7",
+          "#a7f3d0",
+          "#ecfdf5"
+        ]
+      },
+      "attention-amber": {
+        "role": "tertiary",
+        "displayName": "Ámbar de atención",
+        "canonical": "#f59e0b",
+        "tonalRamp": [
+          "#451a03",
+          "#78350f",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#f59e0b",
+          "#fcd34d",
+          "#fef3c7"
+        ]
+      },
+      "attention-amber-soft": {
+        "role": "tertiary",
+        "displayName": "Ámbar suave",
+        "canonical": "#fffbeb",
+        "tonalRamp": [
+          "#451a03",
+          "#78350f",
+          "#b45309",
+          "#d97706",
+          "#f59e0b",
+          "#fbbf24",
+          "#fde68a",
+          "#fffbeb"
+        ]
+      },
+      "danger-red": {
+        "role": "danger",
+        "displayName": "Rojo de peligro",
+        "canonical": "#dc2626",
+        "tonalRamp": [
+          "#450a0a",
+          "#7f1d1d",
+          "#991b1b",
+          "#b91c1c",
+          "#dc2626",
+          "#f87171",
+          "#fca5a5",
+          "#fee2e2"
+        ]
+      },
+      "ink-900": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "canonical": "#0f172a",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "slate-700": {
+        "role": "neutral",
+        "displayName": "Slate 700",
+        "canonical": "#334155",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0"
+        ]
+      },
+      "slate-500": {
+        "role": "neutral",
+        "displayName": "Slate 500",
+        "canonical": "#64748b",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#f1f5f9"
+        ]
+      },
+      "slate-200": {
+        "role": "neutral",
+        "displayName": "Slate 200",
+        "canonical": "#e2e8f0",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#e2e8f0"
+        ]
+      },
+      "slate-50": {
+        "role": "neutral",
+        "displayName": "Slate 50",
+        "canonical": "#f8fafc",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "surface-white": {
+        "role": "neutral",
+        "displayName": "Blanco de superficie",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#cbd5e1",
+          "#f1f5f9",
+          "#ffffff"
+        ]
+      },
+      "night-950": {
+        "role": "neutral",
+        "displayName": "Noche 950",
+        "canonical": "#020617",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0"
+        ]
+      },
+      "night-900": {
+        "role": "neutral",
+        "displayName": "Noche 900",
+        "canonical": "#0f172a",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0"
+        ]
+      },
+      "night-800": {
+        "role": "neutral",
+        "displayName": "Noche 800",
+        "canonical": "#1e293b",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0"
+        ]
+      },
+      "night-700": {
+        "role": "neutral",
+        "displayName": "Noche 700",
+        "canonical": "#334155",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Título de pantalla (h1), Plus Jakarta Sans 700."
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Títulos de tarjeta y secciones."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texto general, tablas y botones."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Etiquetas de campos, badges y subtítulos auxiliares."
+      },
+      "amount": {
+        "displayName": "Amount",
+        "purpose": "Montos, códigos y datos tabulares en JetBrains Mono."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-rest",
+        "value": "0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08)",
+        "purpose": "Tarjetas en reposo (shadow-sm)."
+      },
+      {
+        "name": "card-hover",
+        "value": "0 4px 6px -1px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.08)",
+        "purpose": "Hover de tarjeta interactiva y botón primario en hover (shadow-md)."
+      },
+      {
+        "name": "active-glow",
+        "value": "0 0 0 3px rgba(99, 102, 241, 0.15)",
+        "purpose": "Tarjeta activa o seleccionada (shadow-glow)."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 2px var(--bg-page), 0 0 0 4px var(--border-focus)",
+        "purpose": "Foco visible global (:focus-visible)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Transiciones de tarjetas, botones y página."
+      },
+      {
+        "name": "duration-fast",
+        "value": "150ms",
+        "purpose": "Hover y cambios de color."
+      },
+      {
+        "name": "duration-base",
+        "value": "200ms",
+        "purpose": "Transiciones estándar de componentes."
+      },
+      {
+        "name": "duration-slow",
+        "value": "300ms",
+        "purpose": "Transición de página."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acción principal de la vista o de una tarjeta; una sola por bloque.",
+      "html": "<button class=\"ds-btn-primary\">Buscar</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.625rem 1.25rem; border: none; border-radius: 0.75rem; background: #4f46e5; color: #ffffff; font-family: Inter, system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08); transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1); cursor: pointer; } .ds-btn-primary:hover { background: #4338ca; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.08); } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px #f8fafc, 0 0 0 4px #6366f1; } .ds-btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Acción complementaria: borde fino, fondo blanco, texto slate-700.",
+      "html": "<button class=\"ds-btn-secondary\">Ficha PDF</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.625rem 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0; background: #ffffff; color: #334155; font-family: Inter, system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1); cursor: pointer; } .ds-btn-secondary:hover { background: #f8fafc; border-color: #cbd5e1; } .ds-btn-secondary:active { transform: scale(0.97); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 2px #f8fafc, 0 0 0 4px #6366f1; }"
+    },
+    {
+      "name": "Best-Offer Button",
+      "kind": "button",
+      "description": "CTA de la fila más barata: secundario esmeralda con borde; nunca lleno.",
+      "html": "<button class=\"ds-btn-best\">Ver en Vea</button>",
+      "css": ".ds-btn-best { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.375rem 0.75rem; border-radius: 0.75rem; border: 1px solid #6ee7b7; background: #ecfdf5; color: #065f46; font-family: Inter, system-ui, sans-serif; font-size: 0.75rem; font-weight: 600; line-height: 1rem; transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1); cursor: pointer; } .ds-btn-best:hover { background: #d1fae5; } .ds-btn-best:active { transform: scale(0.97); } .ds-btn-best:focus-visible { outline: none; box-shadow: 0 0 0 2px #f8fafc, 0 0 0 4px #6366f1; }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Campo de texto con label arriba, prefijo/sufijo opcional y foco indigo.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-label\">Código de barras</span><input class=\"ds-input\" type=\"text\" placeholder=\"Escaneá o ingresá el código…\"></label>",
+      "css": ".ds-field { display: block; font-family: Inter, system-ui, sans-serif; } .ds-label { display: block; margin-bottom: 0.375rem; font-size: 0.75rem; font-weight: 600; color: #334155; } .ds-input { width: 100%; box-sizing: border-box; padding: 0.625rem 0.875rem; border-radius: 0.75rem; border: 1px solid #e2e8f0; background: #ffffff; color: #0f172a; font-family: Inter, system-ui, sans-serif; font-size: 0.875rem; transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-input::placeholder { color: #64748b; } .ds-input:hover { border-color: #cbd5e1; } .ds-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }"
+    },
+    {
+      "name": "Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Píldora de estado o fuente; variantes semánticas con fondo suave.",
+      "html": "<span class=\"ds-badge ds-badge-success\">Más barato</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.125rem 0.5rem; border-radius: 9999px; font-family: Inter, system-ui, sans-serif; font-size: 0.75rem; font-weight: 500; line-height: 1rem; } .ds-badge-success { background: #ecfdf5; color: #047857; } .ds-badge-warning { background: #fffbeb; color: #b45309; } .ds-badge-brand { background: #eef2ff; color: #4338ca; } .ds-badge-danger { background: #fef2f2; color: #b91c1c; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Superficie base de la vista: blanca, borde 1px, rounded-xl, sombra mínima.",
+      "html": "<section class=\"ds-card\"><h2 class=\"ds-card-title\">Precios online</h2><p class=\"ds-card-sub\">4 fuentes · ordenadas de menor a mayor</p></section>",
+      "css": ".ds-card { box-sizing: border-box; background: #ffffff; border: 1px solid rgba(226, 232, 240, 0.7); border-radius: 1rem; padding: 1.25rem; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08); } .ds-card-title { margin: 0; font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif; font-size: 1rem; font-weight: 700; color: #0f172a; } .ds-card-sub { margin: 0.25rem 0 0; font-family: Inter, system-ui, sans-serif; font-size: 0.75rem; color: #64748b; }"
+    },
+    {
+      "name": "Mode Segment",
+      "kind": "nav",
+      "description": "Segmento de dos modos con píldora activa indigo y contador opcional.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Modo de trabajo\"><button class=\"ds-seg-btn ds-seg-on\" aria-pressed=\"true\">Comparar por código</button><button class=\"ds-seg-btn\" aria-pressed=\"false\">Reponer stock bajo <span class=\"ds-seg-count\">4</span></button></div>",
+      "css": ".ds-seg { display: inline-flex; gap: 0.25rem; padding: 0.25rem; border-radius: 1.25rem; border: 1px solid #e0e7ff; background: rgba(238, 242, 255, 0.7); } .ds-seg-btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.625rem 1rem; border: none; border-radius: 0.75rem; background: transparent; color: #4338ca; font-family: Inter, system-ui, sans-serif; font-size: 0.875rem; font-weight: 600; cursor: pointer; transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-seg-btn:hover { background: rgba(255, 255, 255, 0.7); } .ds-seg-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px #eef2ff, 0 0 0 4px #6366f1; } .ds-seg-on, .ds-seg-on:hover { background: #4f46e5; color: #ffffff; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08); } .ds-seg-count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; padding: 0.125rem 0.375rem; border-radius: 9999px; background: #fef3c7; color: #92400e; font-size: 0.6875rem; font-weight: 700; }"
+    },
+    {
+      "name": "Comparison Table",
+      "kind": "custom",
+      "description": "Tres filas de decisión: precio propio, costo y online más barato.",
+      "html": "<dl class=\"ds-compare\"><div class=\"ds-compare-row\"><dt>Tu precio de venta</dt><dd class=\"ds-amount ds-amount-brand\">$ 4.200,00</dd></div><div class=\"ds-compare-row\"><dt>Costo actual</dt><dd class=\"ds-amount\">$ 2.950,00</dd></div><div class=\"ds-compare-row ds-compare-best\"><dt>Online más barato · Vea</dt><dd class=\"ds-amount ds-amount-emerald\">$ 3.926,67</dd></div></dl>",
+      "css": ".ds-compare { margin: 0; border: 1px solid #e2e8f0; border-radius: 0.75rem; overflow: hidden; } .ds-compare-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid #f1f5f9; font-family: Inter, system-ui, sans-serif; } .ds-compare-row:last-child { border-bottom: none; } .ds-compare-row dt { font-size: 0.75rem; font-weight: 500; color: #64748b; } .ds-compare-row dd { margin: 0; white-space: nowrap; } .ds-compare-best { background: rgba(236, 253, 245, 0.7); } .ds-compare-best dt { color: #047857; } .ds-amount { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 700; color: #334155; } .ds-amount-brand { font-size: 1.125rem; color: #4f46e5; } .ds-amount-emerald { font-size: 1.25rem; color: #047857; }"
+    },
+    {
+      "name": "Verdict Banner",
+      "kind": "custom",
+      "description": "Frase de una línea que traduce la comparación en una decisión de compra.",
+      "html": "<p class=\"ds-verdict\">Comprar online hoy te deja <strong>$ 273,33</strong> por unidad de margen (7%).</p>",
+      "css": ".ds-verdict { margin: 0; padding: 0.75rem 1rem; border-radius: 0.75rem; background: #ecfdf5; color: #065f46; font-family: Inter, system-ui, sans-serif; font-size: 0.875rem; font-weight: 600; line-height: 1.375; } .ds-verdict strong { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Analysis Tabs",
+      "kind": "nav",
+      "description": "Pestañas Proveedores / Historial / Resumen con contador y borde activo indigo.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-on\" role=\"tab\" aria-selected=\"true\">Proveedores <span class=\"ds-tab-count\">3</span></button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Historial <span class=\"ds-tab-count\">3</span></button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Resumen</button></div>",
+      "css": ".ds-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid #e2e8f0; overflow-x: auto; } .ds-tab { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.625rem 0.75rem; margin-bottom: -1px; border: none; border-bottom: 2px solid transparent; background: transparent; color: #64748b; font-family: Inter, system-ui, sans-serif; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer; } .ds-tab:hover { color: #1e293b; } .ds-tab:focus-visible { outline: none; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #6366f1; } .ds-tab-on, .ds-tab-on:hover { color: #4f46e5; border-bottom-color: #4f46e5; } .ds-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; padding: 0.125rem 0.375rem; border-radius: 9999px; background: #eef2ff; color: #4338ca; font-size: 0.625rem; font-weight: 700; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Mostrador iluminado",
+    "overview": "ApexERP se usa de pie, con apuro y con el código de barras en la mano. La interfaz se comporta como un mostrador bien iluminado: superficies claras y tranquilas, bordes finos que separan sin gritar, y el color reservado para lo que exige una decisión (el precio que conviene, el stock que falta, el error que hay que resolver). No hay decoración: cada tarjeta existe porque agrupa una tarea y cada número usa monoespaciada porque se compara de un vistazo.\n\nEl sistema es el mismo en tema claro y oscuro; el oscuro invierte la superficie pero no la lógica: el indigo de marca sigue marcando acción y precio propio, el esmeralda lo conveniente, el ámbar la atención y el rojo el peligro. En pantallas de trabajo (POS, Caja, Precios Online) el lujo es la precisión: jerarquía por tamaño y peso, alineación estricta y estados completos (cargando, vacío, error con reintento).",
+    "keyCharacteristics": [
+      "Superficies blancas sobre fondo `slate-50` (`#f8fafc`), con borde de 1 px `slate-200` y sombra suave; en oscuro `slate-900` sobre `slate-950`.",
+      "Marca indigo (`#4f46e5`) para acción primaria y precio de venta propio; esmeralda para ahorro y éxito; ámbar para atención; rojo para peligro.",
+      "Montos siempre en JetBrains Mono con `font-variant-numeric: tabular-nums`.",
+      "Radios generosos (`0.75rem`–`1rem`) y targets táctiles de 44 px en móvil.",
+      "Tema oscuro por clase (`dark`), soporte `prefers-reduced-motion` global."
+    ],
+    "rules": [
+      {
+        "name": "La Regla del Color con Trabajo",
+        "body": "Indigo = acción o precio propio; esmeralda = conviene; ámbar = atención; rojo = problema. Un color sin ese trabajo vuelve a neutro.",
+        "section": "colors"
+      },
+      {
+        "name": "La Regla del Texto Chico",
+        "body": "En tema claro, el texto informativo por debajo de 18 px nunca baja de `slate-500`; el texto esmeralda chico usa `emerald-700`.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** usar `fc` (`formatCurrency` de `composables/useUtils`) y `font-mono-data` para todo monto, con `whitespace-nowrap` para que el `$` no se separe del número.",
+      "**Do** usar los componentes base (`BaseCard`, `BaseButton`, `BaseInput`, `BaseBadge`, `BaseModal`, `BaseSkeleton`) y los tokens de `tailwind.config.js` antes de escribir estilos nuevos.",
+      "**Do** mantener `min-h-[44px]` en controles táctiles en móvil y `:focus-visible` visible en todo control.",
+      "**Do** dar a cada estado su salida: cargando con skeleton, vacío con instructivo, error con detalle y \"Reintentar\".",
+      "**Do** respetar `prefers-reduced-motion` y usar transiciones `ease-out-expo` (`cubic-bezier(0.16, 1, 0.3, 1)`).",
+      "**Do** escribir en español rioplatense, con la acción nombrada en el botón (\"Buscar\", \"Reintentar\", \"Ver en Vea\")."
+    ],
+    "donts": [
+      "**Don't** usar `text-slate-400` para texto informativo en tema claro (no llega a 4.5:1); reservarlo para iconos decorativos.",
+      "**Don't** repetir dos botones primarios llenos para la misma acción en una vista (ej. \"Ver en {fuente}\" en la tarjeta y en la fila más barata).",
+      "**Don't** usar gradientes en texto, vidrio/blur decorativo, sombras duras desplazadas ni bordes laterales de color.",
+      "**Don't** mostrar una tabla ancha cortada a mitad de columna en móvil: apilar filas o esconder columnas con criterio.",
+      "**Don't** reemplazar iconos FontAwesome por emojis o glifos Unicode.",
+      "**Don't** crear tarjetas dentro de tarjetas ni grillas de tarjetas decorativas como estructura de página.",
+      "**Don't** cambiar el color semántico por gusto: esmeralda/ámbar/rojo tienen significado fijo."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "44bacbe147b35465f2b81306ccd3dda570c3cf40c989c2a9528c80c310d53aed"
+  }
+}

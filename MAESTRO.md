@@ -1140,88 +1140,104 @@ Al tocar una venta se abre al costado (desde 1200 px) o desde abajo. Escape lo c
 
 Compara el precio de un producto en comercios online contra el precio de venta propio, para decidir si conviene comprar en esa fuente.
 
+### Rediseño (31/12/2026): dos modos
+
+La pantalla es un taller de dos modos: **Comparar por código** (escaneás o tipeás un código) y **Reponer stock bajo** (recorrés la cola de productos con stock bajo). El panel izquierdo es la entrada (búsqueda + producto, o la cola) y el derecho es el resultado (precios online + análisis). En escritorio (`xl`) la columna izquierda queda fija con `sticky`; por debajo de `xl` se apila en una columna. Componentes: `components/precios-online/{ProductoResumen,PreciosOnlinePanel,AnalisisCompra,ColaStockBajo}.vue` y `fuentes.js` (helpers de fuente: color, ícono, nombre canónico y flag experimental).
+
 ### Encabezado
 
 | Elemento | Acción |
 |----------|--------|
-| **Input "Código de barras"** | `v-model="barcodeInput"`, Enter → `buscarPrecios()` |
-| **Botón "Stock Bajo"** | `toggleStockBajo()` — variant dinámico: `primary` si el panel está abierto, `secondary` si está cerrado |
-| **Botón "Buscar"** | `buscarPrecios()` — bloqueado mientras `loading` (guard de reentrada) |
-| **Hint de espera** | Visible solo durante la búsqueda: "Consultando las fuentes online. Puede tardar unos segundos." |
+| **Segmento de modo** | `cambiarModo('comparar' \| 'reponer')` — `role="group"` con `aria-pressed`. El conteo de stock bajo se carga al montar (`GET /api/productos/stock-bajo`) y aparece junto a "Reponer stock bajo" (oculto en <640 px) |
+| **Botón "Actualizar"** | `refrescar()` — en Reponer recarga la cola y el análisis del producto en foco; en Comparar relanza `buscarPrecios()` si hay código. En `<640 px` queda solo el ícono (con `aria-label`) |
+| **Título del header** | `TheHeader.routeNames['precios-online'] = 'Precios Online'` |
 
-### Flujo de búsqueda
-
-Tres pasos **independientes**: un error en uno no cancela los otros.
-
-1. `POST /api/productos/lookup { barcode }` — busca en BD local, luego catálogo central, luego fuentes externas
-   - Si devuelve `id` → se pide `GET /api/productos/{id}/info-detallada` y se arma la card del producto local
-   - Si responde **404** → no es un error: se marca `noEstaEnLocal` y la búsqueda sigue
-2. `GET /api/productos/precios-online/{barcode}` — precios de las 4 fuentes, ordenados de menor a mayor
-3. Si no hay producto local **ni** resultados → `toast.info` de que no se encontró en ninguna fuente
-
-### KPIs de decisión de compra
-
-Se muestran solo cuando el producto está en el catálogo local **y** hay resultados online.
-
-| KPI | Cálculo |
-|-----|---------|
-| **Precio de venta local** | `productoInfo.precio_local` |
-| **Mejor precio online** | Primer resultado tras ordenar por precio ascendente |
-| **Ganancia por unidad** | `precio_local - mejor_precio`. Ícono `arrow-trend-up` en verde si es positiva, `arrow-trend-down` en ámbar si el local está más barato que el online |
-
-### Card: Producto Local
+### Modo Comparar por código
 
 | Elemento | Comportamiento |
 |----------|----------------|
-| Nombre + marca | Del `info-detallada` |
-| Badges | Precio local, costo, stock (`success` / `danger`) |
-| Última compra | Fecha con `formatDateShort` + número de orden |
-| Chips de proveedores | `es_principal` → badge "Principal". Click → `verProductosProveedor(prov)` abre el modal con los productos del proveedor |
-| Botón "No está en tu catálogo" | Solo si `noEstaEnLocal`: avisa que se puede crear desde Productos |
+| **Formulario "Código de barras"** | `BaseInput` (`ref="barcodeRef"`) + botón `type="submit"` "Buscar" (`buscarPrecios()`); Enter envía el formulario. `loading` bloquea la reentrada. Auto-focus al montar y al volver a este modo solo en escritorio (`min-width: 1024px`) |
+| **Botón limpiar (x)** | Vacía `barcodeInput` (slot `#suffix` del input, solo visible con texto y sin carga) |
+| **Tarjeta Producto** | `ProductoResumen`: imagen, nombre, badges (En tu catálogo, stock), marca, última compra; tabla comparativa de 3 líneas (Tu precio de venta, Costo actual, Online más barato en verde); veredicto; acciones Ficha PDF + "Ver en {fuente}" (URL del más barato); chips de proveedores con costo y badge "Principal" (ocultos en `<640 px`: se accede desde la pestaña Proveedores) |
+| **Sin producto todavía** | Placeholder punteado con instructivo y acceso directo a "Reponer stock bajo" |
+| **Producto no local con resultados** | Aviso ámbar "Ese producto no está en tu catálogo" en lugar del placeholder |
+| **Cargando** | Skeletons en la tarjeta mientras `loading \|\| loadingInfo` |
 
-### Card: Precios Online
-
-Resultados ordenados de menor a mayor. La fila más barata se resalta con fondo `emerald-50/50` + badge "Más barato" + precio en verde.
-
-| Elemento | Comportamiento |
-|----------|----------------|
-| **Badge de fuente** | `variant` según fuente: Carrefour `info`, Vea `danger`, Mas Online `success`, Super Coco `brand`. Fuente desconocida → `default` + ícono `fa-globe` |
-| **Precio** | `resultado.precio` (el campo que devuelve `comparar_precios`, no `precio_referencia`) |
-| **Diferencia vs precio local** | `diferencia_vs_local` con el signo invertido según convenga: verde si comprar online deja margen, rojo si el local ya es más barato |
-| **Oferta** | `descuento.activo` + `precio_oferta` → precio tachado; `descuento.promocion` → badge ámbar con el texto de la promoción |
-| **Botón "Ver en {fuente}"** | `window.open(url, '_blank', 'noopener,noreferrer')` |
-| **Imagen** | `imagen_url` cuando la fuente la expone; si no, ícono de tienda |
-
-### Panel: Stock Bajo
+### Modo Reponer stock bajo
 
 | Elemento | Comportamiento |
 |----------|----------------|
-| **Header** | Cantidad de productos + botón de recarga (solo si hay resultados) |
-| **Carga** | Skeletons (`BaseSkeleton`), 4 filas |
-| **Vacío** | Ícono de check verde: "Todos los productos tienen stock suficiente" |
-| **Fila** | Imagen, nombre, marca, código, badge `stock/min` (`danger` si 0, `warning` si bajo) y precio local. Click → `buscarDesdeStockBajo(producto)` |
+| **Cola (`ColaStockBajo`)** | Lista con scroll interno (`max-h-[600px]`): miniatura, nombre, marca, código, badge `stock/min` (`danger` si 0, `warning` si bajo), precio local y chevron. Cada fila es un `<button>` con `aria-pressed` |
+| **Filtro de la cola** | `stockFiltro` (nombre, marca o código), con botón de limpiar; estado "Ningún producto coincide con «…»" + "Limpiar filtro" |
+| **Click en una fila** | `seleccionarDesdeStock(producto)` → setea `barcodeInput`, marca `seleccionadoId` y llama `buscarPrecios()`. En `<1024 px` hace `scrollIntoView` al panel de resultado (respeta `prefers-reduced-motion`) |
+| **Columna derecha** | `ProductoResumen` (sin chips de proveedores: viven en la pestaña Proveedores) + `PreciosOnlinePanel` + `AnalisisCompra` del producto seleccionado |
+| **Cargando / vacío** | Skeletons; vacío "Todos los productos tienen stock suficiente" (check verde); error con "Reintentar" |
+
+### Veredicto de compra (en `ProductoResumen`)
+
+Se muestra cuando hay producto local **y** al menos un precio online.
+
+| Caso | Cálculo | Texto |
+|------|---------|-------|
+| Conviene online (`ahorro >= 0`) | `ahorro = precio_local − mejor_precio`; `porcentaje = (ahorro / mejor_precio) × 100` redondeado a 1 decimal | "Comprar online hoy te deja $X por unidad de margen (Y%)." (verde, `fa-arrow-trend-down`) |
+| No conviene (`ahorro < 0`) | mismo cálculo en valor absoluto | "Tu precio está $X por debajo del online más barato (fuente)." (neutro, `fa-arrow-trend-up`) |
+
+La fila "Online más barato · {fuente}" de la tabla comparativa resalta en verde con el precio más bajo.
+
+### Panel: Precios online (`PreciosOnlinePanel`)
+
+Estados derivados en `estadoPrecios`:
+
+| Estado | Cuándo | Qué muestra |
+|--------|--------|-------------|
+| `inicial` | Sin búsqueda ni producto | Instructivo según modo ("Buscá un producto" / "Elegí un producto de la lista") |
+| `cargando` | `loading` | Texto "Consultando las fuentes online. Puede tardar unos segundos." + 3 filas skeleton |
+| `error` | Falló lookup (no 404) o precios y no hay resultados | Alerta `role="alert"` con el detalle + "Reintentar" |
+| `sin-fuentes` | Hay producto local pero 0 resultados online | "Hoy no hay precios online para este producto" + "Volver a consultar" |
+| `sin-resultados` | Se buscó y no hay producto local ni resultados | "Sin resultados para {código}" + "Reintentar" / "Limpiar búsqueda" |
+| `resultados` | Hay resultados que pasan el filtro | Lista rankeada |
+| `sin-coincidencias` | Hay resultados pero el filtro no matchea | "Ninguna fuente coincide con «{filtro}»" + "Limpiar filtro" |
+
+- **Filtro de resultados** (`textSearch`): `BaseInput` en el header del panel (visible si hay resultados o filtro activo); filtra por nombre, marca, fuente y nombre canónico de la fuente; botón x para limpiar. Se limpia al iniciar una búsqueda nueva.
+- **Fila de fuente**: badge de fuente (colores en `fuentes.js`: Carrefour `info`, Vea `danger`, MasOnline `success`, Supercoco `brand`), "Más barato" (verde) en la más barata (fila con fondo `emerald-50/60`), "Experimental" (ámbar) + aviso "El precio puede no corresponder al mismo producto"; nombre del producto en la fuente; promoción (`descuento.promocion` badge ámbar, `precio_original` tachado + "Ahorrás $X · hasta el dd/mm/aaaa", `cantidad_minima` → "Válido comprando N o más"); precio grande a la derecha con `diferencia_vs_local` ("− $X vs tu precio" verde si conviene, "+ $X vs tu precio" rojo si no); botón "Ver en {fuente}" (`window.open` con `noopener,noreferrer`).
+- Un resultado sin `precio` numérico se descarta antes de ordenar. Un 404 del lookup nunca es error: marca `noEstaEnLocal`.
+
+### Panel: Análisis de compra (`AnalisisCompra`)
+
+Tarjeta debajo de "Precios online" cuando hay producto local. Título + botón de refresco (`cargarAnalisis(productoInfo.id)`).
+
+| Pestaña | Contenido |
+|---------|-----------|
+| **Proveedores** (por defecto) | Tabla Proveedor (nombre clickeable → abre el modal de productos del proveedor), Costo actual, Último pagado (+ fecha), Plazo. Fila del mejor costo (`mejor_oferta_proveedor`) en verde + badge "Mejor"; badge "Principal" |
+| **Historial** | Tabla Fecha (+ badge "Mínimo" para la compra de `mejor_historico.compra_id`), Proveedor, Cant., Precio unit. + pie "Las compras anuladas quedan excluidas del historial." |
+| **Resumen** | 4 tiles (Último costo pagado, Mejor costo histórico, Mejor oferta proveedor, Mejor precio online), banner `ahorro_vs_mejor_historico` ("Comprar hoy online sale $X menos…" / "Hoy ningún canal online le gana a tu mejor compra histórica por $X") y banner `margen_actual` ("Vendiendo a $X y comprando al precio online más bajo te quedan $Y por unidad (Z%)") |
+
+Las pestañas son `role="tablist"` / `role="tab"` con `aria-selected` y navegación con flechas ←/→. Estados: skeleton al cargar, error con "Reintentar", "No se pudo cargar el análisis" si no hay datos. Un `analisisSeq` descarta respuestas viejas si se lanza otra búsqueda.
 
 ### Modal: Productos del Proveedor
 
 | Elemento | Comportamiento |
 |----------|----------------|
 | **Título** | `Productos de {nombre}` |
-| **Carga** | Skeletons, 5 filas |
-| **Vacío** | "Este proveedor no tiene productos asociados" |
-| **Fila** | Imagen, nombre, marca, código, precio y stock. Click → `buscarDesdeProveedor(producto)`: setea el código, cierra el modal y relanza la búsqueda |
+| **Carga / error / vacío** | Skeletons (5 filas); error en línea con "Reintentar"; "Este proveedor no tiene productos asociados" |
+| **Fila** | `<button>` con imagen, nombre, marca, código, precio y badge de stock. Click → `buscarDesdeProveedor(producto)`: setea el código, cierra el modal, vuelve a modo Comparar y relanza la búsqueda |
 | **Stock** | Viene de `_suma_lotes_activos()`, igual que el resto del sistema |
 
 ### Reglas
 
-- El estado vacío inicial (`EmptyState`) solo aparece si no hubo búsqueda alguna: `!loading && !productoInfo && !resultados.length && !noEstaEnLocal`
-- Un 404 en el lookup **nunca** se muestra como error, solo como aviso informativo
-- Todos los errores van por `toast.error(e?.data?.detail || e.message || fallback)` — el wrapper `api.js` ya deja el `detail` del backend en `Error.message`
-- Se ignora cualquier resultado sin precio numérico antes de ordenar
+- Un 404 en el lookup nunca se muestra como error: marca `noEstaEnLocal` y la búsqueda sigue.
+- Errores de lookup (no 404) o de precios se muestran en línea en el panel (`estadoPrecios = 'error'`) con "Reintentar"; si hay resultados parciales, se muestran los resultados. `cargarInfoLocal`, PDF y análisis siguen avisando por `toast.error(e?.data?.detail || e.message || fallback)`.
+- El campo vacío al buscar avisa por `toast.warning('Ingresá un código de barras')` y devuelve el foco al input.
+- Se ignora cualquier resultado sin precio numérico antes de ordenar.
+- Al iniciar una búsqueda nueva se limpian `resultados`, `productoInfo`, `analisis`, `textSearch`, `noEstaEnLocal`, `seleccionadoId` y el error; el análisis viejo se descarta con `analisisSeq++`.
+- `loading` es el guard de reentrada de `buscarPrecios()`; el botón "Buscar" queda deshabilitado mientras tanto.
 
 ### API
 - `POST /api/productos/lookup` — producto local / catálogo central / fuentes externas
 - `GET /api/productos/precios-online/{barcode}` — precios por fuente, ordenados de menor a mayor, con `diferencia_vs_local` y `porcentaje_vs_local` si el producto está en el catálogo local
 - `GET /api/productos/{id}/info-detallada` — producto + proveedores + última compra
+- `GET /api/productos/{id}/analisis-precios` — historial, proveedores, mejor histórico, margen
+- `GET /api/productos/{id}/analisis-precios/pdf` — Ficha PDF (blob)
 - `GET /api/productos/stock-bajo` — productos con stock <= mínimo o sin stock
 - `GET /api/proveedores/{id}/productos` — productos asociados a un proveedor
 

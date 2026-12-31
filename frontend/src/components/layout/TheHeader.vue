@@ -23,6 +23,7 @@ const routeNames = {
   pos: 'POS de Ventas',
   pos2: 'POS de Ventas 2',
   products: 'Productos',
+  'precios-online': 'Precios Online',
   caja: 'Caja y Arqueos',
   ventas: 'Ventas',
   calendario: 'Calendario',

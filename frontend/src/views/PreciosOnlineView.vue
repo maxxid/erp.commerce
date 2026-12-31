@@ -1,7 +1,7 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useToastStore } from '@/stores/toasts'
-import { formatCurrency as fc, formatDateShort as fd } from '@/composables/useUtils'
+import { formatCurrency as fc } from '@/composables/useUtils'
 import api from '@/services/api'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -9,55 +9,48 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSkeleton from '@/components/ui/BaseSkeleton.vue'
-import EmptyState from '@/components/ui/EmptyState.vue'
-import KpiCard from '@/components/ui/KpiCard.vue'
+import ProductoResumen from '@/components/precios-online/ProductoResumen.vue'
+import PreciosOnlinePanel from '@/components/precios-online/PreciosOnlinePanel.vue'
+import AnalisisCompra from '@/components/precios-online/AnalisisCompra.vue'
+import ColaStockBajo from '@/components/precios-online/ColaStockBajo.vue'
+import { nombreFuenteDe } from '@/components/precios-online/fuentes'
 
 const toast = useToastStore()
 
+const modo = ref('comparar')
 const barcodeInput = ref('')
+const barcodeRef = ref(null)
 const textSearch = ref('')
 const loading = ref(false)
 const loadingInfo = ref(false)
 const resultados = ref([])
 const productoInfo = ref(null)
 const noEstaEnLocal = ref(false)
-const mostrarStockBajo = ref(false)
+const busquedaRealizada = ref(false)
+const errorPrecios = ref('')
+const resultadoRef = ref(null)
+
 const productosStockBajo = ref([])
 const loadingStockBajo = ref(false)
+const errorStockBajo = ref('')
+const stockCargado = ref(false)
+const stockFiltro = ref('')
+const seleccionadoId = ref(null)
+
+const analisis = ref(null)
+const loadingAnalisis = ref(false)
+const errorAnalisis = ref('')
+const descargandoPdf = ref(false)
+let analisisSeq = 0
+
 const mostrarProductosProveedor = ref(false)
 const productosProveedor = ref([])
 const proveedorSeleccionado = ref(null)
 const loadingProductosProveedor = ref(false)
-
-const fuentesConocidas = {
-  carrefour: { nombre: 'Carrefour', variant: 'info', icon: 'fa-store' },
-  vea: { nombre: 'Vea', variant: 'danger', icon: 'fa-store' },
-  masonline: { nombre: 'MasOnline', variant: 'success', icon: 'fa-store' },
-  supercoco: { nombre: 'Supercoco (experimental)', variant: 'brand', icon: 'fa-store', experimental: true }
-}
-
-function getFuenteInfo(fuente) {
-  return fuentesConocidas[String(fuente || '').toLowerCase()] || {
-    nombre: fuente || 'Desconocido',
-    variant: 'default',
-    icon: 'fa-globe'
-  }
-}
-
-// El nombre canonico lo manda el backend (lookup_service.FUENTES). El mapa local
-// solo aporta el color y el icono, que son cosas de presentacion.
-function nombreFuenteDe(resultado) {
-  if (!resultado) return ''
-  return resultado.nombre_fuente || getFuenteInfo(resultado.fuente).nombre
-}
-
-function esFuenteExperimental(resultado) {
-  if (!resultado) return false
-  if (typeof resultado.experimental === 'boolean') return resultado.experimental
-  return !!getFuenteInfo(resultado.fuente).experimental
-}
+const errorProductosProveedor = ref('')
 
 function num(v) {
+  if (v === null || v === undefined || v === '') return null
   const n = Number(v)
   return Number.isFinite(n) ? n : null
 }
@@ -67,17 +60,18 @@ async function cargarInfoLocal(id) {
   try {
     const info = await api.get(`/api/productos/${id}/info-detallada`)
     if (info?.producto) {
+      const p = info.producto
       productoInfo.value = {
         id,
-        nombre: info.producto.nombre,
-        marca: info.producto.marca,
-        precio_local: num(info.producto.precio_venta),
-        precio_costo: num(info.producto.precio_costo),
-        stock: num(info.producto.stock_actual),
-        stock_minimo: num(info.producto.stock_minimo),
-        imagen: info.producto.imagen_url,
+        nombre: p.nombre,
+        marca: p.marca,
+        precio_local: num(p.precio_venta),
+        precio_costo: num(p.precio_costo),
+        stock: num(p.stock_actual),
+        stock_minimo: num(p.stock_minimo),
+        imagen: p.imagen_url,
         proveedores: Array.isArray(info.proveedores) ? info.proveedores : [],
-        ultima_compra: info.ultima_compra
+        ultima_compra: info.ultima_compra || null
       }
     }
   } catch (e) {
@@ -87,18 +81,44 @@ async function cargarInfoLocal(id) {
   }
 }
 
+async function cargarAnalisis(id) {
+  const seq = ++analisisSeq
+  loadingAnalisis.value = true
+  errorAnalisis.value = ''
+  try {
+    const resp = await api.get(`/api/productos/${id}/analisis-precios`)
+    if (seq !== analisisSeq) return
+    analisis.value = resp
+  } catch (e) {
+    if (seq !== analisisSeq) return
+    errorAnalisis.value = e?.data?.detail || e.message || 'No se pudo cargar el historial de precios'
+  } finally {
+    if (seq === analisisSeq) loadingAnalisis.value = false
+  }
+}
+
 async function buscarPrecios() {
   const barcode = barcodeInput.value.trim()
   if (!barcode) {
     toast.warning('Ingresá un código de barras')
+    barcodeRef.value?.focus?.()
     return
   }
   if (loading.value) return
 
+  analisisSeq++
   loading.value = true
+  errorPrecios.value = ''
   resultados.value = []
   productoInfo.value = null
+  analisis.value = null
+  errorAnalisis.value = ''
+  loadingAnalisis.value = false
   noEstaEnLocal.value = false
+  textSearch.value = ''
+  busquedaRealizada.value = true
+
+  let fallo = ''
 
   try {
     let idLocal = null
@@ -106,11 +126,8 @@ async function buscarPrecios() {
       const lookup = await api.post('/api/productos/lookup', { barcode })
       idLocal = lookup?.id ?? null
     } catch (e) {
-      if (e?.status === 404) {
-        noEstaEnLocal.value = true
-      } else {
-        toast.error(e?.data?.detail || e.message || 'No se pudo consultar el catálogo')
-      }
+      if (e?.status === 404) noEstaEnLocal.value = true
+      else fallo = e?.data?.detail || e.message || 'No se pudo consultar el catálogo'
     }
 
     if (idLocal) {
@@ -119,7 +136,7 @@ async function buscarPrecios() {
     }
 
     try {
-      const precios = await api.get(`/api/productos/precios-online/${barcode}`)
+      const precios = await api.get(`/api/productos/precios-online/${encodeURIComponent(barcode)}`)
       if (Array.isArray(precios)) {
         resultados.value = precios
           .map(r => ({
@@ -139,44 +156,56 @@ async function buscarPrecios() {
           .sort((a, b) => a.precio - b.precio)
       }
     } catch (e) {
-      toast.error(e?.data?.detail || e.message || 'Error al buscar precios online')
+      fallo = fallo || e?.data?.detail || e.message || 'Error al buscar precios online'
     }
 
-    if (!productoInfo.value && resultados.value.length === 0) {
-      toast.info('No se encontró el producto en ninguna fuente')
-    }
+    if (fallo && resultados.value.length === 0) errorPrecios.value = fallo
   } finally {
     loading.value = false
   }
 }
 
-async function toggleStockBajo() {
-  mostrarStockBajo.value = !mostrarStockBajo.value
-  if (mostrarStockBajo.value && productosStockBajo.value.length === 0) {
-    await cargarProductosStockBajo()
-  }
-}
-
 async function cargarProductosStockBajo() {
   loadingStockBajo.value = true
+  errorStockBajo.value = ''
   try {
     const resp = await api.get('/api/productos/stock-bajo')
     productosStockBajo.value = Array.isArray(resp) ? resp : []
+    stockCargado.value = true
   } catch (e) {
-    toast.error(e?.data?.detail || e.message || 'Error al cargar productos con stock bajo')
+    errorStockBajo.value = e?.data?.detail || e.message || 'Error al cargar productos con stock bajo'
   } finally {
     loadingStockBajo.value = false
   }
 }
 
-function buscarDesdeStockBajo(producto) {
+function cambiarModo(nuevo) {
+  if (modo.value === nuevo) return
+  modo.value = nuevo
+  if (nuevo === 'reponer' && !stockCargado.value && !loadingStockBajo.value) {
+    cargarProductosStockBajo()
+  }
+  if (nuevo === 'comparar' && window.matchMedia('(min-width: 1024px)').matches) {
+    nextTick(() => barcodeRef.value?.focus?.())
+  }
+}
+
+function seleccionarDesdeStock(producto) {
+  seleccionadoId.value = producto.id
   barcodeInput.value = producto.codigo_barras
-  mostrarStockBajo.value = false
   buscarPrecios()
+  if (window.matchMedia('(max-width: 1023px)').matches) {
+    nextTick(() => {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      resultadoRef.value?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+    })
+  }
 }
 
 function buscarDesdeProveedor(producto) {
   barcodeInput.value = producto.codigo_barras
+  seleccionadoId.value = null
+  modo.value = 'comparar'
   mostrarProductosProveedor.value = false
   buscarPrecios()
 }
@@ -185,13 +214,13 @@ async function verProductosProveedor(proveedor) {
   proveedorSeleccionado.value = proveedor
   mostrarProductosProveedor.value = true
   loadingProductosProveedor.value = true
+  errorProductosProveedor.value = ''
   productosProveedor.value = []
-
   try {
     const resp = await api.get(`/api/proveedores/${proveedor.id}/productos`)
     productosProveedor.value = Array.isArray(resp) ? resp : []
   } catch (e) {
-    toast.error(e?.data?.detail || e.message || 'Error al cargar productos del proveedor')
+    errorProductosProveedor.value = e?.data?.detail || e.message || 'Error al cargar productos del proveedor'
   } finally {
     loadingProductosProveedor.value = false
   }
@@ -199,71 +228,6 @@ async function verProductosProveedor(proveedor) {
 
 function abrirFuente(url) {
   if (url) window.open(url, '_blank', 'noopener,noreferrer')
-}
-
-const precioMasBajo = computed(() => {
-  const conPrecio = resultados.value.filter(r => r.precio !== null)
-  return conPrecio.length ? conPrecio[0] : null
-})
-
-const precioLocal = computed(() => {
-  const p = productoInfo.value?.precio_local
-  return p === null || p === undefined ? null : p
-})
-
-const ahorroContraLocal = computed(() => {
-  const local = precioLocal.value
-  const bajo = precioMasBajo.value
-  if (local === null || !bajo) return null
-  return Number((local - bajo.precio).toFixed(2))
-})
-
-const porcentajeContraLocal = computed(() => {
-  const local = precioLocal.value
-  const bajo = precioMasBajo.value
-  if (local === null || !bajo || !bajo.precio) return null
-  return Number((((local - bajo.precio) / bajo.precio) * 100).toFixed(1))
-})
-
-const gananciaPorUnidad = computed(() => {
-  const local = precioLocal.value
-  const bajo = precioMasBajo.value
-  if (local === null || !bajo) return null
-  return Number((local - bajo.precio).toFixed(2))
-})
-
-const renderedResultados = computed(() =>
-  filteredResultados.value.map(r => ({ ...r, esMasBajo: precioMasBajo.value?.fuente === r.fuente && r.precio === precioMasBajo.value?.precio }))
-)
-
-const hayBusqueda = computed(() => loading.value || !!productoInfo.value || filteredResultados.value.length > 0 || noEstaEnLocal.value)
-
-// Filtrado por texto en resultados
-const filteredResultados = computed(() => {
-  const q = textSearch.value.trim().toLowerCase()
-  if (!q) return resultados.value
-  return resultados.value.filter(r => 
-    (r.nombre || '').toLowerCase().includes(q) ||
-    (r.marca || '').toLowerCase().includes(q) ||
-    (r.fuente || '').toLowerCase().includes(q)
-  )
-})
-
-const analisis = ref(null)
-const loadingAnalisis = ref(false)
-const descargandoPdf = ref(false)
-
-async function cargarAnalisis(id) {
-  loadingAnalisis.value = true
-  analisis.value = null
-  try {
-    const resp = await api.get(`/api/productos/${id}/analisis-precios`)
-    analisis.value = resp
-  } catch (e) {
-    toast.error(e?.data?.detail || e.message || 'No se pudo cargar el historial de precios')
-  } finally {
-    loadingAnalisis.value = false
-  }
 }
 
 async function descargarAnalisisPdf() {
@@ -286,610 +250,310 @@ async function descargarAnalisisPdf() {
   }
 }
 
-const proveedoresOrdenados = computed(() => {
-  const lista = Array.isArray(analisis.value?.proveedores) ? analisis.value.proveedores : []
-  const mejor = num(analisis.value?.mejor_oferta_proveedor)
-  return lista.map(p => ({ ...p, esMejorOferta: mejor !== null && num(p.costo_actual) === mejor }))
+function limpiarBusqueda() {
+  if (loading.value) return
+  barcodeInput.value = ''
+  textSearch.value = ''
+  resultados.value = []
+  productoInfo.value = null
+  analisis.value = null
+  errorAnalisis.value = ''
+  loadingAnalisis.value = false
+  noEstaEnLocal.value = false
+  busquedaRealizada.value = false
+  errorPrecios.value = ''
+  seleccionadoId.value = null
+  barcodeRef.value?.focus?.()
+}
+
+function refrescar() {
+  if (modo.value === 'reponer') {
+    if (!loadingStockBajo.value) cargarProductosStockBajo()
+    if (productoInfo.value?.id) cargarAnalisis(productoInfo.value.id)
+    return
+  }
+  if (barcodeInput.value.trim()) buscarPrecios()
+}
+
+const precioMasBajo = computed(() => resultados.value.find(r => r.precio !== null) || null)
+
+const precioLocal = computed(() => productoInfo.value?.precio_local ?? null)
+
+const ahorroContraLocal = computed(() => {
+  const local = precioLocal.value
+  const bajo = precioMasBajo.value
+  if (local === null || !bajo) return null
+  return Number((local - bajo.precio).toFixed(2))
 })
 
-const historialOrdenado = computed(() => {
-  const lista = Array.isArray(analisis.value?.historial) ? analisis.value.historial : []
-  const mejorId = analisis.value?.mejor_historico?.compra_id
-  return lista.map(h => ({ ...h, esMejorPrecio: mejorId !== null && h.compra_id === mejorId }))
+const porcentajeContraLocal = computed(() => {
+  const local = precioLocal.value
+  const bajo = precioMasBajo.value
+  if (local === null || !bajo || !bajo.precio) return null
+  return Number((((local - bajo.precio) / bajo.precio) * 100).toFixed(1))
 })
 
-const sinHistorial = computed(() => (analisis.value ? !analisis.value.tiene_historico : false))
-const sinProveedores = computed(() => proveedoresOrdenados.value.length === 0)
+const filteredResultados = computed(() => {
+  const q = textSearch.value.trim().toLowerCase()
+  if (!q) return resultados.value
+  return resultados.value.filter(r =>
+    (r.nombre || '').toLowerCase().includes(q) ||
+    (r.marca || '').toLowerCase().includes(q) ||
+    (r.fuente || '').toLowerCase().includes(q) ||
+    nombreFuenteDe(r).toLowerCase().includes(q)
+  )
+})
+
+const renderedResultados = computed(() =>
+  filteredResultados.value.map(r => ({
+    ...r,
+    esMasBajo: precioMasBajo.value?.fuente === r.fuente && r.precio === precioMasBajo.value?.precio
+  }))
+)
+
+const estadoPrecios = computed(() => {
+  if (loading.value) return 'cargando'
+  if (errorPrecios.value) return 'error'
+  if (resultados.value.length > 0) return renderedResultados.value.length > 0 ? 'resultados' : 'sin-coincidencias'
+  if (productoInfo.value) return 'sin-fuentes'
+  if (busquedaRealizada.value) return 'sin-resultados'
+  return 'inicial'
+})
+
+const mostrarResumenDerecha = computed(() => modo.value === 'reponer')
+const cargandoProducto = computed(() => loadingInfo.value || loading.value)
+const refrescando = computed(() => loading.value || loadingStockBajo.value)
+
+onMounted(() => {
+  if (window.matchMedia('(min-width: 1024px)').matches) {
+    nextTick(() => barcodeRef.value?.focus?.())
+  }
+  cargarProductosStockBajo()
+})
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="flex items-center justify-between">
-      <div>
-        <p class="text-sm text-slate-500 dark:text-slate-400">Comparador de precios online</p>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Compará precios en supermercados online</p>
+  <div class="space-y-5">
+    <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center">
+      <div class="min-w-0">
+        <h1 class="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white">Precios Online</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Compará precios online contra tu precio de venta y tu costo.</p>
       </div>
-    </div>
 
-    <BaseCard padding="lg">
-      <div class="flex flex-col sm:flex-row gap-3">
-        <div class="flex-1">
-          <BaseInput
-            v-model="barcodeInput"
-            label="Código de barras"
-            placeholder="Escanear o ingresar código..."
-            size="lg"
-            :loading="loading"
-            @enter="buscarPrecios"
+      <div class="flex items-center gap-2 w-full lg:contents">
+        <div
+          role="group"
+          aria-label="Modo de trabajo"
+          class="grid grid-cols-2 sm:flex gap-1 flex-1 lg:flex-none lg:justify-self-center rounded-2xl border border-brand-100 dark:border-brand-900/60 bg-brand-50/70 dark:bg-brand-900/20 p-1"
+        >
+          <button
+            type="button"
+            :aria-pressed="modo === 'comparar'"
+            class="inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 sm:px-4 py-2.5 text-[12px] sm:text-sm font-semibold whitespace-nowrap transition-all duration-200"
+            :class="modo === 'comparar'
+              ? 'bg-brand-600 text-white shadow-sm shadow-brand-500/30'
+              : 'text-brand-700 dark:text-brand-300 hover:bg-white/70 dark:hover:bg-slate-800/70'"
+            @click="cambiarModo('comparar')"
           >
-            <template #prefix>
-              <i class="fa-solid fa-barcode text-slate-400"></i>
-            </template>
-          </BaseInput>
-        </div>
-        <div class="flex-1 min-w-[200px]">
-          <BaseInput
-            v-model="textSearch"
-            label="Buscar en resultados"
-            placeholder="Filtrar por nombre, marca, fuente..."
-            size="lg"
-            :loading="loading"
-            @input="() => {}"
-          >
-            <template #prefix>
-              <i class="fa-solid fa-filter text-slate-400"></i>
-            </template>
-          </BaseInput>
-        </div>
-        <div class="flex items-end gap-2">
-          <BaseButton
-            :variant="mostrarStockBajo ? 'primary' : 'secondary'"
-            size="lg"
-            @click="toggleStockBajo"
+            <i class="fa-solid fa-barcode"></i>
+            Comparar por código
+          </button>
+          <button
+            type="button"
+            :aria-pressed="modo === 'reponer'"
+            class="inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 sm:px-4 py-2.5 text-[12px] sm:text-sm font-semibold whitespace-nowrap transition-all duration-200"
+            :class="modo === 'reponer'
+              ? 'bg-brand-600 text-white shadow-sm shadow-brand-500/30'
+              : 'text-brand-700 dark:text-brand-300 hover:bg-white/70 dark:hover:bg-slate-800/70'"
+            @click="cambiarModo('reponer')"
           >
             <i class="fa-solid fa-triangle-exclamation"></i>
-            Stock Bajo
-          </BaseButton>
-          <BaseButton
-            variant="primary"
-            size="lg"
-            :loading="loading"
-            @click="buscarPrecios"
-          >
-            <i v-if="!loading" class="fa-solid fa-search"></i>
-            {{ loading ? 'Buscando...' : 'Buscar' }}
-          </BaseButton>
+            Reponer stock bajo
+            <span
+              v-if="stockCargado && productosStockBajo.length"
+              class="hidden sm:inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold min-w-[22px]"
+              :class="modo === 'reponer' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'"
+            >{{ productosStockBajo.length }}</span>
+          </button>
         </div>
-      </div>
-      <p v-if="loading" class="text-xs text-slate-500 dark:text-slate-400 mt-3">
-        <i class="fa-solid fa-circle-notch fa-spin mr-1"></i>
-        Consultando las fuentes online. Puede tardar unos segundos.
-      </p>
-    </BaseCard>
 
-    <BaseCard v-if="mostrarStockBajo" padding="none">
-      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-        <div>
-          <h3 class="font-bold text-slate-900 dark:text-white text-sm">Productos con Stock Bajo</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {{ productosStockBajo.length }} producto(s) necesitan reposición
-          </p>
-        </div>
         <BaseButton
-          v-if="productosStockBajo.length > 0"
-          variant="ghost"
-          size="xs"
-          :loading="loadingStockBajo"
-          @click="cargarProductosStockBajo"
+          variant="secondary"
+          size="md"
+          :loading="refrescando"
+          :disabled="modo === 'comparar' && !barcodeInput.trim()"
+          aria-label="Actualizar"
+          class="shrink-0 px-3 sm:px-4 lg:justify-self-end"
+          @click="refrescar"
         >
-          <i class="fa-solid fa-refresh"></i>
+          <i v-if="!refrescando" class="fa-solid fa-arrows-rotate"></i>
+          <span class="hidden sm:inline">Actualizar</span>
         </BaseButton>
       </div>
+    </div>
 
-      <div v-if="loadingStockBajo" class="p-6 space-y-3">
-        <div v-for="i in 4" :key="i" class="flex items-center gap-4">
-          <BaseSkeleton width="3rem" height="3rem" rounded="lg" />
-          <div class="flex-1 space-y-2">
-            <BaseSkeleton height="0.875rem" width="60%" />
-            <BaseSkeleton height="0.75rem" width="30%" />
-          </div>
-          <BaseSkeleton width="4rem" height="1.5rem" rounded="full" />
-        </div>
-      </div>
-
-      <div v-else-if="productosStockBajo.length === 0" class="p-8 text-center">
-        <i class="fa-solid fa-check-circle text-4xl text-emerald-500"></i>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-2">Todos los productos tienen stock suficiente</p>
-      </div>
-
-      <div v-else class="divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
-        <div
-          v-for="producto in productosStockBajo"
-          :key="producto.id"
-          class="p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
-          @click="buscarDesdeStockBajo(producto)"
-        >
-          <div class="flex items-center gap-4">
-            <div v-if="producto.imagen_url" class="w-12 h-12 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex-shrink-0">
-              <img :src="producto.imagen_url" :alt="producto.nombre" class="w-full h-full object-cover" />
-            </div>
-            <div v-else class="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0">
-              <i class="fa-solid fa-box text-slate-400"></i>
-            </div>
-
-            <div class="flex-1 min-w-0">
-              <h4 class="font-semibold text-slate-900 dark:text-white text-sm truncate">{{ producto.nombre }}</h4>
-              <p v-if="producto.marca" class="text-xs text-slate-500 dark:text-slate-400 truncate">{{ producto.marca }}</p>
-              <p class="text-xs text-slate-400 font-mono mt-1">{{ producto.codigo_barras }}</p>
-            </div>
-
-            <div class="text-right flex-shrink-0">
-              <BaseBadge
-                :variant="producto.stock_actual === 0 ? 'danger' : 'warning'"
-                size="sm"
+    <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,440px)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,470px)_minmax(0,1fr)] gap-5 items-start">
+      <div class="space-y-4 min-w-0 xl:sticky xl:top-4">
+        <BaseCard v-if="modo === 'comparar'" padding="lg">
+          <form @submit.prevent="buscarPrecios">
+            <div class="flex flex-col sm:flex-row sm:items-end gap-2">
+              <BaseInput
+                id="precios-barcode"
+                ref="barcodeRef"
+                v-model="barcodeInput"
+                class="flex-1 w-full"
+                label="Código de barras"
+                placeholder="Escaneá o ingresá el código…"
+                size="lg"
+                :loading="loading"
+                :input-attrs="{ autocomplete: 'off', autocapitalize: 'off', spellcheck: false, enterkeyhint: 'search' }"
               >
-                {{ producto.stock_actual }} / {{ producto.stock_minimo }}
-              </BaseBadge>
-              <p class="text-xs text-slate-400 mt-1">
-                {{ producto.stock_actual === 0 ? 'Sin stock' : 'Stock bajo' }}
+                <template #prefix>
+                  <i class="fa-solid fa-barcode text-slate-400"></i>
+                </template>
+                <template v-if="barcodeInput && !loading" #suffix>
+                  <button
+                    type="button"
+                    class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                    aria-label="Limpiar código"
+                    @click="barcodeInput = ''"
+                  >
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </template>
+              </BaseInput>
+              <BaseButton type="submit" variant="primary" size="lg" :loading="loading" class="h-[50px] w-full sm:w-auto shrink-0">
+                <i v-if="!loading" class="fa-solid fa-magnifying-glass"></i>
+                Buscar
+              </BaseButton>
+            </div>
+          </form>
+
+          <div class="mt-5">
+            <ProductoResumen
+              v-if="productoInfo"
+              :producto="productoInfo"
+              :precio-mas-bajo="precioMasBajo"
+              :ahorro="ahorroContraLocal"
+              :porcentaje="porcentajeContraLocal"
+              :descargando-pdf="descargandoPdf"
+              :mostrar-proveedores="true"
+              @descargar-pdf="descargarAnalisisPdf"
+              @abrir-fuente="abrirFuente"
+              @ver-proveedor="verProductosProveedor"
+            />
+
+            <div v-else-if="cargandoProducto" class="space-y-4" aria-hidden="true">
+              <div class="flex items-start gap-4">
+                <BaseSkeleton width="4.5rem" height="4.5rem" rounded="lg" />
+                <div class="flex-1 space-y-2 pt-1">
+                  <BaseSkeleton height="1.25rem" width="70%" />
+                  <BaseSkeleton height="0.75rem" width="40%" />
+                </div>
+              </div>
+              <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+                <BaseSkeleton height="1rem" width="100%" />
+                <BaseSkeleton height="1rem" width="100%" />
+                <BaseSkeleton height="1rem" width="100%" />
+              </div>
+              <BaseSkeleton height="2.75rem" width="100%" rounded="lg" />
+              <div class="flex gap-2">
+                <BaseSkeleton height="2.5rem" width="7rem" rounded="lg" />
+                <BaseSkeleton height="2.5rem" width="9rem" rounded="lg" />
+              </div>
+            </div>
+
+            <div
+              v-else-if="noEstaEnLocal && resultados.length > 0"
+              class="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-4 flex items-start gap-3"
+            >
+              <i class="fa-solid fa-circle-info text-amber-500 mt-0.5"></i>
+              <div>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white">Ese producto no está en tu catálogo</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Encontramos precios online, pero para comparar contra tu precio y costo podés crearlo desde Productos.
+                </p>
+              </div>
+            </div>
+
+            <div v-else class="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 px-5 py-6 text-center">
+              <i class="fa-solid fa-barcode text-2xl text-slate-300 dark:text-slate-600"></i>
+              <p class="text-sm font-medium text-slate-600 dark:text-slate-300 mt-2">Escaneá el código o escribilo y presioná Enter</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Si el producto no tiene stock, también podés buscarlo desde
+                <button type="button" class="font-semibold text-brand-600 dark:text-brand-400 hover:underline" @click="cambiarModo('reponer')">Reponer stock bajo</button>.
               </p>
             </div>
-
-            <div class="text-right flex-shrink-0">
-              <p class="font-mono-data font-bold text-sm text-slate-900 dark:text-white">{{ fc(producto.precio_venta) }}</p>
-              <p class="text-xs text-slate-400">Precio local</p>
-            </div>
           </div>
-        </div>
+        </BaseCard>
+
+        <ColaStockBajo
+          v-else
+          :productos="productosStockBajo"
+          :loading="loadingStockBajo"
+          :filtro="stockFiltro"
+          :seleccionado-id="seleccionadoId"
+          :error="errorStockBajo"
+          @update:filtro="stockFiltro = $event"
+          @seleccionar="seleccionarDesdeStock"
+          @recargar="cargarProductosStockBajo"
+        />
       </div>
-    </BaseCard>
 
-    <div v-if="loadingInfo" class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <BaseCard v-for="i in 3" :key="i" padding="lg">
-        <BaseSkeleton height="1.5rem" width="70%" />
-        <BaseSkeleton height="2rem" width="50%" class="mt-3" />
-      </BaseCard>
-    </div>
+      <div ref="resultadoRef" class="space-y-4 min-w-0">
+        <BaseCard v-if="mostrarResumenDerecha && productoInfo" padding="lg">
+          <ProductoResumen
+            :producto="productoInfo"
+            :precio-mas-bajo="precioMasBajo"
+            :ahorro="ahorroContraLocal"
+            :porcentaje="porcentajeContraLocal"
+            :descargando-pdf="descargandoPdf"
+            :mostrar-proveedores="false"
+            @descargar-pdf="descargarAnalisisPdf"
+            @abrir-fuente="abrirFuente"
+            @ver-proveedor="verProductosProveedor"
+          />
+        </BaseCard>
 
-    <div v-else-if="productoInfo && precioMasBajo" class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <KpiCard
-        label="Precio de venta local"
-        :value="precioLocal ?? 0"
-        :decimals="2"
-        prefix="$ "
-        icon="fa-tag"
-        icon-color="brand"
-        :sublabel="productoInfo.marca || productoInfo.nombre"
-      />
-      <KpiCard
-        label="Mejor precio online"
-        :value="precioMasBajo.precio ?? 0"
-        :decimals="2"
-        prefix="$ "
-        icon="fa-cart-shopping"
-        icon-color="info"
-        :sublabel="nombreFuenteDe(precioMasBajo)"
-      />
-      <KpiCard
-        label="Ganancia por unidad"
-        :value="Math.abs(gananciaPorUnidad ?? 0)"
-        :decimals="2"
-        prefix="$ "
-        :icon="(ahorroContraLocal ?? 0) >= 0 ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'"
-        :icon-color="(ahorroContraLocal ?? 0) >= 0 ? 'success' : 'warning'"
-        :sublabel="(ahorroContraLocal ?? 0) >= 0
-          ? `Comprar online te deja ${fc(ahorroContraLocal)} de margen`
-          : `Tu precio está ${fc(Math.abs(ahorroContraLocal ?? 0))} por debajo del online`"
-      />
-    </div>
-
-    <BaseCard v-if="productoInfo" padding="lg">
-      <div class="flex items-start justify-between gap-4">
-        <div class="flex items-start gap-4 flex-1 min-w-0">
-        <div v-if="productoInfo.imagen" class="w-20 h-20 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 flex-shrink-0">
-          <img :src="productoInfo.imagen" :alt="productoInfo.nombre" class="w-full h-full object-cover" />
-        </div>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h3 class="font-bold text-lg text-slate-900 dark:text-white">{{ productoInfo.nombre }}</h3>
-            <BaseBadge v-if="productoInfo.id" variant="default" size="xs">En tu catálogo</BaseBadge>
+        <BaseCard v-else-if="mostrarResumenDerecha && cargandoProducto" padding="lg" aria-hidden="true">
+          <div class="space-y-4">
+            <div class="flex items-start gap-4">
+              <BaseSkeleton width="4.5rem" height="4.5rem" rounded="lg" />
+              <div class="flex-1 space-y-2 pt-1">
+                <BaseSkeleton height="1.25rem" width="70%" />
+                <BaseSkeleton height="0.75rem" width="40%" />
+              </div>
+            </div>
+            <BaseSkeleton height="9rem" width="100%" rounded="lg" />
+            <BaseSkeleton height="2.75rem" width="100%" rounded="lg" />
           </div>
-          <p v-if="productoInfo.marca" class="text-sm text-slate-500 dark:text-slate-400">{{ productoInfo.marca }}</p>
-          <div class="flex items-center gap-4 mt-2 flex-wrap">
-            <div>
-              <span class="text-xs text-slate-400">Precio local:</span>
-              <span class="font-mono-data font-bold text-brand-600 dark:text-brand-400 ml-1">{{ fc(productoInfo.precio_local) }}</span>
-            </div>
-            <div v-if="productoInfo.precio_costo !== null">
-              <span class="text-xs text-slate-400">Costo:</span>
-              <span class="font-mono-data font-bold text-slate-700 dark:text-slate-300 ml-1">{{ fc(productoInfo.precio_costo) }}</span>
-            </div>
-            <div>
-              <span class="text-xs text-slate-400">Stock:</span>
-              <BaseBadge :variant="productoInfo.stock > 0 ? 'success' : 'danger'" size="sm" class="ml-1">
-                {{ productoInfo.stock }}
-              </BaseBadge>
-            </div>
-          </div>
+        </BaseCard>
 
-          <div v-if="productoInfo.ultima_compra" class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
-              <i class="fa-solid fa-clock"></i>
-              <span>Última compra: <strong>{{ fd(productoInfo.ultima_compra.fecha) }}</strong></span>
-              <span v-if="productoInfo.ultima_compra.numero" class="text-slate-400">({{ productoInfo.ultima_compra.numero }})</span>
-            </div>
-          </div>
+        <PreciosOnlinePanel
+          :estado="estadoPrecios"
+          :resultados="renderedResultados"
+          :total="resultados.length"
+          :filtro="textSearch"
+          :error="errorPrecios"
+          :contexto="modo"
+          :barcode="barcodeInput.trim()"
+          @update:filtro="textSearch = $event"
+          @abrir-fuente="abrirFuente"
+          @reintentar="buscarPrecios"
+          @limpiar-filtro="textSearch = ''"
+          @limpiar="limpiarBusqueda"
+        />
 
-          <div v-if="productoInfo.proveedores.length" class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <p class="text-xs text-slate-400 mb-2">Proveedores:</p>
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="prov in productoInfo.proveedores"
-                :key="prov.id"
-                type="button"
-                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors text-xs font-medium text-slate-700 dark:text-slate-300"
-                @click="verProductosProveedor(prov)"
-              >
-                <i class="fa-solid fa-truck text-slate-500 dark:text-slate-400"></i>
-                {{ prov.nombre }}
-                <span v-if="prov.costo" class="text-emerald-600 dark:text-emerald-400 font-mono-data">({{ fc(prov.costo) }})</span>
-                <BaseBadge v-if="prov.es_principal" variant="warning" size="xs">Principal</BaseBadge>
-              </button>
-            </div>
-          </div>
-        </div>
-        </div>
-        <BaseButton
-          variant="outline"
-          size="sm"
-          class="flex-shrink-0"
-          :loading="descargandoPdf"
-          @click="descargarAnalisisPdf"
-        >
-          <i class="fa-solid fa-file-pdf"></i>
-          <span class="hidden sm:inline">Ficha PDF</span>
-        </BaseButton>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="productoInfo" padding="none">
-      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-        <div>
-          <h3 class="font-bold text-slate-900 dark:text-white text-sm">Análisis de Compra</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Lo que realmente pagaste contra lo que hay hoy
-          </p>
-        </div>
-        <BaseButton
-          variant="ghost"
-          size="xs"
+        <AnalisisCompra
+          v-if="productoInfo"
+          :analisis="analisis"
           :loading="loadingAnalisis"
-          @click="cargarAnalisis(productoInfo.id)"
-        >
-          <i class="fa-solid fa-refresh"></i>
-        </BaseButton>
+          :error="errorAnalisis"
+          @reintentar="cargarAnalisis(productoInfo.id)"
+          @ver-proveedor="verProductosProveedor"
+        />
       </div>
-
-      <div v-if="loadingAnalisis" class="p-5 space-y-3">
-        <div v-for="i in 3" :key="i" class="flex items-center gap-4">
-          <BaseSkeleton width="6rem" height="1.25rem" />
-          <BaseSkeleton height="0.875rem" width="40%" />
-        </div>
-      </div>
-
-      <div v-else-if="!analisis" class="p-6 text-center text-sm text-slate-400">
-        No se pudo cargar el análisis
-      </div>
-
-      <div v-else class="p-5 space-y-6">
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
-            <p class="text-xs text-amber-700 dark:text-amber-400">Último costo pagado</p>
-            <p class="font-mono-data font-bold text-amber-900 dark:text-amber-200 mt-1">
-              {{ analisis.ultimo_costo ? fc(analisis.ultimo_costo.precio_unitario) : '—' }}
-            </p>
-            <p v-if="analisis.ultimo_costo" class="text-xs text-amber-700/80 dark:text-amber-500/80 mt-1 truncate">
-              {{ fd(analisis.ultimo_costo.fecha) }} · {{ analisis.ultimo_costo.proveedor_nombre }}
-            </p>
-          </div>
-
-          <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
-            <p class="text-xs text-emerald-700 dark:text-emerald-400">Mejor costo histórico</p>
-            <p class="font-mono-data font-bold text-emerald-900 dark:text-emerald-200 mt-1">
-              {{ analisis.mejor_historico ? fc(analisis.mejor_historico.precio_unitario) : '—' }}
-            </p>
-            <p v-if="analisis.mejor_historico" class="text-xs text-emerald-700/80 dark:text-emerald-500/80 mt-1 truncate">
-              {{ fd(analisis.mejor_historico.fecha) }} · {{ analisis.mejor_historico.proveedor_nombre }}
-            </p>
-          </div>
-
-          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-            <p class="text-xs text-slate-500 dark:text-slate-400">Mejor oferta proveedor</p>
-            <p class="font-mono-data font-bold text-slate-900 dark:text-white mt-1">
-              {{ analisis.mejor_oferta_proveedor !== null ? fc(analisis.mejor_oferta_proveedor) : '—' }}
-            </p>
-            <p class="text-xs text-slate-400 mt-1">Costo de lista actual</p>
-          </div>
-
-          <div class="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900">
-            <p class="text-xs text-blue-700 dark:text-blue-400">Mejor precio online</p>
-            <p class="font-mono-data font-bold text-blue-900 dark:text-blue-200 mt-1">
-              {{ analisis.online ? fc(analisis.online.precio) : '—' }}
-            </p>
-            <p v-if="analisis.online" class="text-xs text-blue-700/80 dark:text-blue-500/80 mt-1">
-              {{ nombreFuenteDe(analisis.online) }} hoy
-            </p>
-          </div>
-        </div>
-
-        <div
-          v-if="analisis.ahorro_vs_mejor_historico"
-          class="p-3 rounded-xl text-sm"
-          :class="analisis.ahorro_vs_mejor_historico.conviene_online
-            ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
-            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'"
-        >
-          <i
-            class="fa-solid mr-1"
-            :class="analisis.ahorro_vs_mejor_historico.conviene_online ? 'fa-circle-check' : 'fa-circle-info'"
-          ></i>
-          <template v-if="analisis.ahorro_vs_mejor_historico.conviene_online">
-            Comprar hoy online sale
-            <strong>{{ fc(analisis.ahorro_vs_mejor_historico.diferencia) }}</strong>
-            menos que tu mejor compra histórica
-            ({{ analisis.ahorro_vs_mejor_historico.porcentaje }}% menos).
-          </template>
-          <template v-else>
-            Hoy ningún canal online le gana a tu mejor compra histórica por
-            <strong>{{ fc(Math.abs(analisis.ahorro_vs_mejor_historico.diferencia)) }}</strong>.
-          </template>
-        </div>
-
-        <div v-if="analisis.margen_actual" class="p-3 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300">
-          <i class="fa-solid fa-calculator mr-1"></i>
-          Vendiendo a <strong>{{ fc(analisis.margen_actual.precio_venta) }}</strong> y comprando al
-          precio online más bajo te quedan
-          <strong :class="analisis.margen_actual.positivo ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">
-            {{ fc(analisis.margen_actual.utilidad) }}
-          </strong>
-          por unidad ({{ analisis.margen_actual.porcentaje }}%).
-        </div>
-
-        <div>
-          <h4 class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">
-            Costo por proveedor
-          </h4>
-          <p v-if="sinProveedores" class="text-sm text-slate-400 py-2">
-            Este producto no tiene proveedores cargados.
-          </p>
-          <div v-else class="overflow-x-auto -mx-5 px-5">
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-left text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
-                  <th class="py-2 pr-3 font-medium">Proveedor</th>
-                  <th class="py-2 px-3 font-medium text-right">Costo actual</th>
-                  <th class="py-2 px-3 font-medium text-right">Último pagado</th>
-                  <th class="py-2 pl-3 font-medium text-right">Plazo</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="p in proveedoresOrdenados"
-                  :key="p.proveedor_id"
-                  class="border-b border-slate-100 dark:border-slate-800 last:border-0"
-                  :class="p.esMejorOferta ? 'bg-emerald-50/60 dark:bg-emerald-950/20' : ''"
-                >
-                  <td class="py-2 pr-3 text-slate-900 dark:text-white">
-                    {{ p.nombre }}
-                    <BaseBadge v-if="p.es_principal" variant="warning" size="xs" class="ml-1">Principal</BaseBadge>
-                    <BaseBadge v-if="p.esMejorOferta" variant="success" size="xs" class="ml-1">Mejor</BaseBadge>
-                  </td>
-                  <td class="py-2 px-3 text-right font-mono-data" :class="p.esMejorOferta ? 'text-emerald-700 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300'">
-                    {{ p.costo_actual !== null ? fc(p.costo_actual) : '—' }}
-                  </td>
-                  <td class="py-2 px-3 text-right font-mono-data text-slate-600 dark:text-slate-400">
-                    {{ p.ultimo_precio_pagado !== null ? fc(p.ultimo_precio_pagado) : 'Nunca' }}
-                    <span v-if="p.ultima_fecha_pago" class="block text-xs text-slate-400">{{ fd(p.ultima_fecha_pago) }}</span>
-                  </td>
-                  <td class="py-2 pl-3 text-right text-slate-500 dark:text-slate-400">
-                    {{ p.plazo_entrega_dias !== null ? `${p.plazo_entrega_dias} d` : '—' }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div>
-          <h4 class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">
-            Historial de compras
-          </h4>
-          <p v-if="sinHistorial" class="text-sm text-slate-400 py-2">
-            Este producto todavía no tiene compras registradas.
-          </p>
-          <div v-else class="overflow-x-auto -mx-5 px-5">
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-left text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
-                  <th class="py-2 pr-3 font-medium">Fecha</th>
-                  <th class="py-2 px-3 font-medium">Proveedor</th>
-                  <th class="py-2 px-3 font-medium text-right">Cant.</th>
-                  <th class="py-2 pl-3 font-medium text-right">Precio unit.</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="h in historialOrdenado"
-                  :key="h.compra_id"
-                  class="border-b border-slate-100 dark:border-slate-800 last:border-0"
-                  :class="h.esMejorPrecio ? 'bg-amber-50/60 dark:bg-amber-950/20' : ''"
-                >
-                  <td class="py-2 pr-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                    {{ fd(h.fecha) }}
-                    <BaseBadge v-if="h.esMejorPrecio" variant="warning" size="xs" class="ml-1">Mínimo</BaseBadge>
-                  </td>
-                  <td class="py-2 px-3 text-slate-900 dark:text-white">{{ h.proveedor_nombre }}</td>
-                  <td class="py-2 px-3 text-right font-mono-data text-slate-600 dark:text-slate-400">{{ h.cantidad_recibida }}</td>
-                  <td class="py-2 pl-3 text-right font-mono-data font-semibold" :class="h.esMejorPrecio ? 'text-amber-700 dark:text-amber-400' : 'text-slate-900 dark:text-white'">
-                    {{ fc(h.precio_unitario) }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <p class="text-xs text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
-          Las compras anuladas quedan excluidas del historial.
-        </p>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="loading && !productoInfo" padding="none">
-      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
-        <h3 class="font-bold text-slate-900 dark:text-white text-sm">Precios Online</h3>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Buscando en las fuentes...</p>
-      </div>
-      <div class="p-4 space-y-4">
-        <div v-for="i in 3" :key="i" class="flex items-start gap-4">
-          <BaseSkeleton width="4rem" height="4rem" rounded="lg" />
-          <div class="flex-1 space-y-2">
-            <BaseSkeleton height="0.875rem" width="70%" />
-            <BaseSkeleton height="0.75rem" width="40%" />
-            <BaseSkeleton height="1.5rem" width="30%" class="mt-2" />
-          </div>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-else-if="resultados.length > 0" padding="none">
-      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h3 class="font-bold text-slate-900 dark:text-white text-sm">Precios Online</h3>
-          <p v-if="precioMasBajo" class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Precio más bajo:
-            <span class="font-mono-data font-bold text-emerald-600 dark:text-emerald-400">{{ fc(precioMasBajo.precio) }}</span>
-            en {{ nombreFuenteDe(precioMasBajo) }}
-            <span v-if="porcentajeContraLocal !== null" class="text-slate-400">
-              ({{ porcentajeContraLocal > 0 ? '+' : '' }}{{ porcentajeContraLocal }}% vs tu precio)
-            </span>
-          </p>
-        </div>
-        <span class="text-xs text-slate-400">{{ resultados.length }} fuente(s)</span>
-      </div>
-
-      <div class="divide-y divide-slate-100 dark:divide-slate-800">
-        <div
-          v-for="resultado in renderedResultados"
-          :key="resultado.fuente"
-          class="p-4 transition-colors"
-          :class="resultado.esMasBajo ? 'bg-emerald-50/50 dark:bg-emerald-900/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'"
-        >
-          <div class="flex items-start gap-4">
-            <div v-if="resultado.imagen" class="w-16 h-16 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex-shrink-0">
-              <img :src="resultado.imagen" :alt="resultado.nombre" class="w-full h-full object-cover" />
-            </div>
-            <div v-else class="w-16 h-16 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0">
-              <i class="fa-solid fa-store text-slate-300 dark:text-slate-600"></i>
-            </div>
-
-            <div class="flex-1 min-w-0">
-              <div class="flex items-start justify-between gap-3">
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2">
-                    <BaseBadge :variant="getFuenteInfo(resultado.fuente).variant" size="xs">
-                      <i :class="`fa-solid ${getFuenteInfo(resultado.fuente).icon} mr-1`"></i>
-                      {{ nombreFuenteDe(resultado) }}
-                    </BaseBadge>
-                    <BaseBadge v-if="resultado.esMasBajo" variant="success" size="xs">Más barato</BaseBadge>
-                  </div>
-                  <p v-if="esFuenteExperimental(resultado)" class="text-xs text-amber-600 dark:text-amber-400 mt-1.5 flex items-center gap-1">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                    El precio puede no corresponder al mismo producto
-                  </p>
-                  <h4 class="font-semibold text-slate-900 dark:text-white text-sm truncate mt-1.5">{{ resultado.nombre }}</h4>
-                  <p v-if="resultado.marca" class="text-xs text-slate-500 dark:text-slate-400 truncate">{{ resultado.marca }}</p>
-                </div>
-
-                <div class="text-right flex-shrink-0">
-                  <div
-                    v-if="resultado.descuento?.activo && resultado.descuento.precio_original"
-                    class="text-xs text-slate-400 line-through"
-                  >
-                    {{ fc(resultado.descuento.precio_original) }}
-                  </div>
-                  <div
-                    class="font-mono-data font-bold text-lg"
-                    :class="resultado.esMasBajo ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'"
-                  >
-                    {{ fc(resultado.precio) }}
-                  </div>
-                  <div v-if="resultado.diferencia_vs_local !== null" class="text-xs mt-0.5">
-                    <span :class="resultado.diferencia_vs_local >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">
-                      {{ resultado.diferencia_vs_local >= 0 ? '-' : '+' }}{{ fc(Math.abs(resultado.diferencia_vs_local)) }} vs tu precio
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                v-if="resultado.descuento?.activo && (resultado.descuento.promocion || resultado.descuento.precio_original)"
-                class="mt-2 flex items-center gap-2 flex-wrap"
-              >
-                <BaseBadge v-if="resultado.descuento.promocion" variant="amber" size="xs">
-                  <i class="fa-solid fa-bolt mr-1"></i>{{ resultado.descuento.promocion }}
-                </BaseBadge>
-                <span
-                  v-if="resultado.descuento.precio_original"
-                  class="text-xs text-emerald-600 dark:text-emerald-400"
-                >
-                  ahorrás {{ fc(resultado.descuento.precio_original - resultado.precio) }}
-                  <span v-if="resultado.descuento.vigencia">· hasta el {{ fd(resultado.descuento.vigencia) }}</span>
-                </span>
-                <span
-                  v-if="resultado.descuento.cantidad_minima"
-                  class="text-xs text-amber-600 dark:text-amber-400"
-                >
-                  <i class="fa-solid fa-cart-shopping mr-1"></i>válido comprando
-                  {{ resultado.descuento.cantidad_minima }} o más
-                </span>
-              </div>
-
-              <div class="flex items-center justify-end mt-3">
-                <BaseButton
-                  v-if="resultado.url"
-                  variant="secondary"
-                  size="xs"
-                  @click="abrirFuente(resultado.url)"
-                >
-                  <i class="fa-solid fa-external-link-alt mr-1"></i>
-                  Ver en {{ nombreFuenteDe(resultado) }}
-                </BaseButton>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard v-if="!loading && noEstaEnLocal && resultados.length === 0" padding="lg">
-      <div class="flex items-start gap-3">
-        <i class="fa-solid fa-circle-info text-amber-500 mt-0.5"></i>
-        <div>
-          <p class="text-sm font-semibold text-slate-900 dark:text-white">Ese producto no está en tu catálogo</p>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Podés crearlo desde Productos para tener precio de venta, costo y proveedores cargados.
-          </p>
-        </div>
-      </div>
-    </BaseCard>
-
-    <EmptyState
-      v-if="!hayBusqueda"
-      icon="fa-globe"
-      title="Buscá precios online"
-      text="Escaneá o ingresá un código de barras para comparar precios en supermercados online"
-    />
+    </div>
 
     <BaseModal
       :model-value="mostrarProductosProveedor"
@@ -897,9 +561,9 @@ const sinProveedores = computed(() => proveedoresOrdenados.value.length === 0)
       size="lg"
       @update:model-value="mostrarProductosProveedor = $event"
     >
-      <div v-if="loadingProductosProveedor" class="py-6 space-y-3">
+      <div v-if="loadingProductosProveedor" class="py-6 space-y-3" aria-hidden="true">
         <div v-for="i in 5" :key="i" class="flex items-center gap-4">
-          <BaseSkeleton width="3rem" height="3rem" rounded="lg" />
+          <BaseSkeleton width="2.5rem" height="2.5rem" rounded="lg" />
           <div class="flex-1 space-y-2">
             <BaseSkeleton height="0.875rem" width="60%" />
             <BaseSkeleton height="0.75rem" width="30%" />
@@ -908,29 +572,43 @@ const sinProveedores = computed(() => proveedoresOrdenados.value.length === 0)
         </div>
       </div>
 
-      <div v-else-if="productosProveedor.length === 0" class="py-8 text-center">
+      <div v-else-if="errorProductosProveedor" class="py-4" role="alert">
+        <div class="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+          <i class="fa-solid fa-circle-exclamation text-red-500"></i>
+          <p class="text-sm text-red-800 dark:text-red-300 flex-1 break-words">{{ errorProductosProveedor }}</p>
+          <BaseButton variant="secondary" size="sm" class="self-start sm:self-auto flex-shrink-0" @click="verProductosProveedor(proveedorSeleccionado)">
+            <i class="fa-solid fa-arrows-rotate"></i>
+            Reintentar
+          </BaseButton>
+        </div>
+      </div>
+
+      <div v-else-if="!productosProveedor.length" class="py-8 text-center">
         <i class="fa-solid fa-box-open text-4xl text-slate-300 dark:text-slate-600"></i>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-2">Este proveedor no tiene productos asociados</p>
       </div>
 
-      <div v-else class="space-y-3">
-        <div
+      <div v-else class="space-y-2">
+        <button
           v-for="producto in productosProveedor"
           :key="producto.id"
-          class="flex items-center gap-4 p-3 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          type="button"
+          class="w-full text-left flex items-center gap-3 p-3 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/50 dark:hover:bg-slate-800 transition-colors"
+          :aria-label="`Buscar precios de ${producto.nombre}`"
           @click="buscarDesdeProveedor(producto)"
         >
-          <div v-if="producto.imagen_url" class="w-12 h-12 rounded-lg overflow-hidden bg-white dark:bg-slate-900 flex-shrink-0">
-            <img :src="producto.imagen_url" :alt="producto.nombre" class="w-full h-full object-cover" />
+          <div v-if="producto.imagen_url" class="w-11 h-11 rounded-lg overflow-hidden bg-white dark:bg-slate-900 flex-shrink-0">
+            <img :src="producto.imagen_url" :alt="producto.nombre" class="w-full h-full object-cover">
           </div>
-          <div v-else class="w-12 h-12 rounded-lg bg-white dark:bg-slate-900 flex items-center justify-center flex-shrink-0">
+          <div v-else class="w-11 h-11 rounded-lg bg-white dark:bg-slate-900 flex items-center justify-center flex-shrink-0">
             <i class="fa-solid fa-box text-slate-400"></i>
           </div>
 
           <div class="flex-1 min-w-0">
-            <h4 class="font-semibold text-slate-900 dark:text-white text-sm truncate">{{ producto.nombre }}</h4>
-            <p v-if="producto.marca" class="text-xs text-slate-500 dark:text-slate-400 truncate">{{ producto.marca }}</p>
-            <p class="text-xs text-slate-400 font-mono mt-1">{{ producto.codigo_barras }}</p>
+            <p class="font-semibold text-slate-900 dark:text-white text-sm truncate">{{ producto.nombre }}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+              <span v-if="producto.marca">{{ producto.marca }} · </span><span class="font-mono-data">{{ producto.codigo_barras }}</span>
+            </p>
           </div>
 
           <div class="text-right flex-shrink-0">
@@ -939,7 +617,7 @@ const sinProveedores = computed(() => proveedoresOrdenados.value.length === 0)
               Stock: {{ producto.stock_actual }}
             </BaseBadge>
           </div>
-        </div>
+        </button>
       </div>
     </BaseModal>
   </div>
