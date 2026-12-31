@@ -1,27 +1,17 @@
 <template>
-  <div class="space-y-6">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <div class="space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Gestión de caja registradora</p>
+        <h1 class="font-display text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Caja y Arqueos</h1>
+        <p class="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-0.5">Todo el turno en una pantalla: plata bajo control, movimientos, cierre e historial</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <BaseButton :loading="syncing" :disabled="syncing" variant="secondary" size="sm" @click="syncData">
-          <i :class="syncing ? 'fa-solid fa-circle-notch animate-spin' : 'fa-solid fa-arrows-rotate'"></i>
+        <BaseButton :loading="syncing" :disabled="syncing" variant="secondary" size="md" @click="syncData">
+          <i v-if="!syncing" class="fa-solid fa-arrows-rotate"></i>
           {{ syncing ? 'Sincronizando...' : 'Sincronizar' }}
         </BaseButton>
-        <BaseButton variant="secondary" size="sm" @click="abrirAjustesCaja" title="Ajustes del tab Caja">
+        <BaseButton variant="secondary" size="md" @click="abrirAjustesCaja" title="Ajustes del tab Caja">
           <i class="fa-solid fa-gear"></i> Ajustes
-        </BaseButton>
-        <BaseBadge :variant="cajaStore.abierta ? 'success' : 'danger'" size="sm" dot>
-          {{ cajaStore.abierta ? 'Caja Abierta' : 'Caja Cerrada' }}
-        </BaseBadge>
-        <BaseButton v-if="cajaStore.abierta" :loading="closing" :disabled="closing" variant="danger" size="sm" @click="initCierreCaja">
-          <i :class="closing ? 'fa-solid fa-circle-notch animate-spin' : 'fa-solid fa-lock'"></i>
-          {{ closing ? 'Cerrando...' : 'Cerrar Caja' }}
-        </BaseButton>
-        <BaseButton v-else :loading="opening" :disabled="opening" variant="primary" size="sm" @click="abrirCaja">
-          <i :class="opening ? 'fa-solid fa-circle-notch animate-spin' : 'fa-solid fa-lock-open'"></i>
-          {{ opening ? 'Abriendo...' : 'Abrir Caja' }}
         </BaseButton>
       </div>
     </div>
@@ -31,448 +21,333 @@
       <BaseButton variant="secondary" size="sm" @click="reintentarCarga">Reintentar</BaseButton>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-      <BaseCard padding="md" class="text-center">
-        <div class="text-[10px] font-bold text-slate-400 uppercase">Cajón (efectivo)</div>
-        <div class="text-xl font-bold font-mono-data text-brand-600 mt-1">{{ loadingResumen ? '…' : fc(cajaStore.saldo_actual) }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">{{ loadingResumen ? 'cargando…' : 'conteo físico' }}</div>
-      </BaseCard>
-      <BaseCard padding="md" class="text-center">
-        <div class="text-[10px] font-bold text-slate-400 uppercase">Cuentas digitales</div>
-        <div class="text-xl font-bold font-mono-data text-indigo-600 mt-1">{{ loadingResumen ? '…' : fc(cajaStore.saldo_cuenta_total) }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">
-          {{ loadingResumen ? 'cargando…' : (cuentasConSaldo.length ? cuentasConSaldo.map(c => `${c.label} ${fc(c.saldo)}`).join(' · ') : 'sin saldos') }}
-        </div>
-      </BaseCard>
-      <BaseCard padding="md" class="text-center">
-        <div class="text-[10px] font-bold text-slate-400 uppercase">Ingresos del Día</div>
-        <div class="text-xl font-bold font-mono-data text-emerald-600 mt-1">{{ loadingMovimientos ? '…' : fc(ingresosHoy) }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">{{ loadingMovimientos ? 'cargando…' : `${movimientosIngresos} movimientos` }}</div>
-      </BaseCard>
-      <BaseCard padding="md" class="text-center">
-        <div class="text-[10px] font-bold text-slate-400 uppercase">Egresos del Día</div>
-        <div class="text-xl font-bold font-mono-data text-rose-600 mt-1">{{ loadingMovimientos ? '…' : fc(egresosHoy) }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">{{ loadingMovimientos ? 'cargando…' : `${movimientosEgresos} movimientos` }}</div>
-      </BaseCard>
-    </div>
+    <EstadoCajaBand
+      :abierta="cajaStore.abierta"
+      :total="cajaStore.saldo_total"
+      :hora-inicio="horaInicioCaja"
+      :usuario="usuarioApertura"
+      :hace="haceInicioCaja"
+      :cargando="loadingResumen"
+      :ocupado="opening || closing"
+      @abrir="abrirCaja"
+      @cerrar="initCierreCaja"
+    />
 
-    <div v-if="!cajaStore.abierta" class="bg-amber-50 border border-amber-200 p-4 rounded-2xl text-sm text-amber-700 font-semibold flex items-center gap-2">
-      <i class="fa-solid fa-triangle-exclamation"></i>
-      La caja está cerrada. Abrila para registrar operaciones.
-    </div>
+    <ResumenCajaKpis
+      :cajon="cajaStore.saldo_actual"
+      :cuentas-total="cajaStore.saldo_cuenta_total"
+      :cuentas-texto="cuentasTexto"
+      :ingresos="ingresosHoy"
+      :egresos="egresosHoy"
+      :n-ingresos="movimientosIngresos"
+      :n-egresos="movimientosEgresos"
+      :loading-resumen="loadingResumen"
+      :loading-movimientos="loadingMovimientos"
+    />
 
-    <!-- Diferencias de arqueo: plata que se cobró y no quedó como venta -->
-    <BaseCard padding="none">
-      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
-        <button type="button" class="flex items-center gap-2 hover:opacity-80 transition" @click="togglePanelDiferencias">
-          <i :class="panelDiferencias ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'" class="text-slate-400 text-xs"></i>
-          <h3 class="font-bold text-slate-900 dark:text-white text-sm">
-            <i class="fa-solid fa-scale-unbalanced text-amber-500 mr-1"></i>Diferencias de arqueo
-          </h3>
-          <BaseBadge v-if="diferenciasTotales?.sobrante > 0" variant="warning" size="xs">
-            {{ fc(diferenciasTotales.sobrante) }} de más
-          </BaseBadge>
-        </button>
-        <div class="flex gap-1 flex-wrap">
-          <button
-            v-for="r in rangosDiferencias"
-            :key="r.valor"
-            class="px-3 py-1 text-xs font-semibold rounded-lg transition"
-            :class="rangoDiferencias === r.valor
-              ? 'bg-brand-500 text-white'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
-            @click="cambiarRangoDiferencias(r.valor)"
-          >
-            {{ r.label }}
-          </button>
-        </div>
-      </div>
-
-      <div v-show="panelDiferencias" class="p-5 space-y-4">
-        <p class="text-[11px] text-slate-500 dark:text-slate-400">
-          Lo que se contó en el arqueo contra lo que el sistema esperaba. Un sobrante es plata que entró al cajón
-          sin venta cargada; una <strong>diferencia repartida</strong> no es plata perdida: la venta existe, pero
-          quedó cargada con otro medio de pago.
-        </p>
-
-        <div v-if="loadingDiferencias" class="py-6 text-center text-slate-400 text-sm">
-          <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Calculando diferencias...
-        </div>
-
-        <template v-else>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div class="bg-emerald-50 dark:bg-emerald-900/20 rounded-xl p-3 text-center">
-              <div class="text-[10px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">Sobrante</div>
-              <div class="font-mono-data font-bold text-lg text-emerald-700 dark:text-emerald-300">{{ fc(diferenciasTotales?.sobrante || 0) }}</div>
-            </div>
-            <div class="bg-rose-50 dark:bg-rose-900/20 rounded-xl p-3 text-center">
-              <div class="text-[10px] uppercase tracking-wider text-rose-600 dark:text-rose-400 font-bold">Faltante</div>
-              <div class="font-mono-data font-bold text-lg text-rose-700 dark:text-rose-300">{{ fc(diferenciasTotales?.faltante || 0) }}</div>
-            </div>
-            <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-center">
-              <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Diferencia neta</div>
-              <div class="font-mono-data font-bold text-lg text-slate-700 dark:text-slate-200">{{ fc(diferenciasTotales?.diferencia || 0) }}</div>
-            </div>
-            <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-center">
-              <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Sesiones con diferencia</div>
-              <div class="font-mono-data font-bold text-lg text-slate-700 dark:text-slate-200">
-                {{ diferenciasTotales?.sesiones_con_diferencia || 0 }}<span class="text-xs text-slate-400"> / {{ diferenciasTotales?.sesiones || 0 }}</span>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="!diferenciasSesiones.length" class="py-6 text-center text-slate-400 text-sm">
-            <i class="fa-solid fa-circle-check text-emerald-500 mr-1"></i>
-            Ningún cierre en este período tiene diferencias.
-          </div>
-
-          <div v-else class="space-y-2">
-            <div
-              v-for="s in diferenciasSesiones"
-              :key="s.cierre_id"
-              class="rounded-xl border p-3"
-              :class="Math.abs(s.diferencia) < 0.01 && !s.repartida
-                ? 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40'
-                : 'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20'"
-            >
-              <div class="flex items-center justify-between flex-wrap gap-2">
-                <div class="flex items-center gap-2 text-xs">
-                  <span class="font-semibold text-slate-700 dark:text-slate-200">{{ s.fecha_local_str || s.fecha_local }}</span>
-                  <BaseBadge v-if="s.fue_automatico" variant="warning" size="xs">Automático</BaseBadge>
-                  <BaseBadge v-if="s.repartida" variant="info" size="xs">Medios cruzados</BaseBadge>
-                  <BaseBadge v-if="s.conciliado" size="xs">Conciliado</BaseBadge>
-                </div>
-                <div class="flex items-center gap-3 text-xs font-mono-data">
-                  <span class="text-slate-500">esperado {{ fc(s.esperado) }}</span>
-                  <span class="text-slate-500">contado {{ fc(s.contado) }}</span>
-                  <span
-                    class="font-bold"
-                    :class="Math.abs(s.diferencia) < 0.01 ? 'text-slate-500' : (s.diferencia > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')"
-                  >
-                    {{ s.diferencia > 0 ? '+' : '' }}{{ fc(s.diferencia) }}
-                  </span>
-                </div>
-              </div>
-              <div class="flex flex-wrap gap-2 mt-2">
-                <span
-                  v-for="m in s.por_medio.filter(f => Math.abs(f.diferencia) > 0.01)"
-                  :key="m.medio_pago"
-                  class="px-2 py-0.5 text-[11px] rounded font-mono-data"
-                  :class="m.diferencia > 0 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'"
-                >
-                  {{ m.nombre }}: {{ m.diferencia > 0 ? '+' : '' }}{{ fc(m.diferencia) }}
-                </span>
-              </div>
-            </div>
-          </div>
-        </template>
-      </div>
-    </BaseCard>
-
-    <!-- Historial de Sesiones de Caja -->
-    <BaseCard padding="none">
-      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
-        <button type="button" class="flex items-center gap-2 hover:opacity-80 transition" @click="panelHistorial = !panelHistorial">
-          <i :class="panelHistorial ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'" class="text-slate-400 text-xs"></i>
-          <h3 class="font-bold text-slate-900 dark:text-white text-sm">Historial de Caja</h3>
-        </button>
-        <div class="flex items-center gap-2 flex-wrap">
-          <div class="flex gap-1">
-            <button
-              v-for="v in vistasHistorial"
-              :key="v.valor"
-              @click="cambiarVistaHistorial(v.valor)"
-              class="px-3 py-1 text-xs font-semibold rounded-lg transition"
-              :class="vistaHistorial === v.valor
-                ? 'bg-brand-500 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
-            >
-              <i :class="v.icone + ' mr-1'"></i>{{ v.label }}
-            </button>
-          </div>
-          <div v-if="vistaHistorial === 'lista'" class="flex gap-1">
-            <button
-              v-for="filtro in filtrosHistorial"
-              :key="filtro.valor"
-              @click="cambiarFiltroHistorial(filtro.valor)"
-              class="px-3 py-1 text-xs font-semibold rounded-lg transition"
-              :class="filtroHistorial === filtro.valor
-                ? 'bg-brand-500 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
-            >
-              {{ filtro.label }}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div v-show="panelHistorial">
-      <!-- Filtro de fechas personalizadas -->
-      <div v-if="filtroHistorial === 'personalizado' && vistaHistorial === 'lista'" class="px-5 py-3 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3">
-        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-          Desde:
-          <input
-            v-model="fechaInicio"
-            type="date"
-            aria-label="Fecha desde"
-            class="px-2 py-1 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-          />
-        </label>
-        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-          Hasta:
-          <input
-            v-model="fechaFin"
-            type="date"
-            aria-label="Fecha hasta"
-            class="px-2 py-1 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-          />
-        </label>
-        <BaseButton variant="primary" size="xs" @click="fetchReportes">
-          <i class="fa-solid fa-search"></i> Buscar
-        </BaseButton>
-      </div>
-
-      <!-- Calendario (vista mes con semáforo) -->
-      <div v-if="vistaHistorial === 'calendario'" class="p-5">
-        <div class="flex items-center justify-between mb-4">
-          <BaseButton variant="ghost" size="sm" @click="cambiarMesCalendario(-1)">
-            <i class="fa-solid fa-chevron-left"></i>
-          </BaseButton>
-          <span class="font-bold text-slate-900 dark:text-white">{{ tituloMesCalendario }}</span>
-          <BaseButton variant="ghost" size="sm" @click="cambiarMesCalendario(1)">
-            <i class="fa-solid fa-chevron-right"></i>
-          </BaseButton>
-        </div>
-
-        <div class="grid grid-cols-7 gap-1.5 text-center mb-1">
-          <div v-for="d in diasSemana" :key="d" class="text-[10px] font-bold uppercase text-slate-400 py-1">{{ d }}</div>
-        </div>
-
-        <div class="grid grid-cols-7 gap-1.5">
-          <div v-for="(celda, idx) in celdasCalendario" :key="idx">
-            <button
-              v-if="celda.dia"
-              :disabled="!celda.tieneOperacion"
-              @click="abrirDiaCalendario(celda.fecha)"
-              class="w-full text-center rounded-xl border-2 p-2 transition"
-              :class="[
-                colorDia(celda),
-                celda.tieneOperacion && !celda.esHoy ? 'hover:opacity-80 cursor-pointer' : '',
-                celda.esHoy ? 'ring-2 ring-brand-500' : ''
-              ]"
-            >
-              <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ celda.dia }}</div>
-              <div v-if="celda.n_ventas" class="text-[9px] text-slate-500 dark:text-slate-400 font-mono-data">
-                {{ celda.n_ventas }} venta(s)
-              </div>
-              <div v-if="celda.ingresos" class="text-[9px] text-slate-700 dark:text-slate-300 font-mono-data">
-                ${{ fc(celda.ingresos) }}
-              </div>
-            </button>
-            <div v-else class="h-full min-h-[52px] rounded-xl border-2 border-dashed border-slate-100 dark:border-slate-800"></div>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-4 mt-4 text-[11px] text-slate-500 dark:text-slate-400">
-          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 bg-emerald-50 border-emerald-500"></span> OK / conciliado</span>
-          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 bg-amber-50 border-amber-500"></span> Con diferencias / corregido</span>
-          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 bg-red-50 border-red-500"></span> Sin conciliar / error</span>
-          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 bg-slate-50 border-slate-300"></span> Sin operaciones</span>
-          <BaseBadge v-if="loadingCalendario" variant="info" size="xs">
-            <i class="fa-solid fa-circle-notch animate-spin mr-1"></i>Cargando...
-          </BaseBadge>
-        </div>
-      </div>
-
-      <!-- Tabla de sesiones (vista lista) -->
-      <div v-if="vistaHistorial === 'lista'">
-      <div v-if="loadingReportes" class="py-12 text-center text-slate-400 text-sm">
-        <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Cargando sesiones...
-      </div>
-      <div v-else-if="errorReportes" role="alert" class="p-6 text-center space-y-3 text-sm text-red-700 dark:text-red-300">
-        <p><i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ errorReportes }}</p>
-        <BaseButton variant="secondary" size="sm" @click="fetchReportes">Reintentar</BaseButton>
-      </div>
-      <template v-else-if="sesionesCaja.length">
-      <div class="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
-        <div v-for="sesion in sesionesCaja" :key="'card-' + sesion.apertura_id" class="p-4 space-y-3">
-          <div class="flex items-start justify-between gap-2">
+    <div class="grid grid-cols-1 min-[1430px]:grid-cols-[minmax(0,1fr)_372px] gap-4 md:gap-5 items-start">
+      <div class="space-y-5 min-w-0">
+        <section class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-1">
             <div class="min-w-0">
-              <div class="text-sm font-semibold text-slate-900 dark:text-white">{{ formatFecha(sesion.apertura_fecha) }} · {{ formatHora(sesion.apertura_fecha) }}</div>
-              <div class="text-xs text-slate-500 dark:text-slate-400">{{ sesion.apertura_usuario }}</div>
+              <h2 class="font-display text-base font-bold text-slate-900 dark:text-white">Movimientos del día</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Lo que entró y salió de la caja en este turno</p>
             </div>
-            <div class="flex flex-wrap justify-end gap-1 shrink-0">
-              <BaseBadge
-                :variant="sesion.estado === 'cerrada' ? 'success' : (sesion.estado === 'sin_cierre' ? 'danger' : 'warning')"
-                size="xs"
-              >
-                {{ sesion.estado === 'cerrada' ? 'Cerrada' : (sesion.estado === 'sin_cierre' ? 'Sin cierre' : 'Abierta') }}
-              </BaseBadge>
-              <BaseBadge v-if="sesion.fue_automatico" variant="info" size="xs">Auto</BaseBadge>
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <div class="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2">
-              <span class="block text-[10px] uppercase text-slate-400">Apertura</span>
-              <span class="font-mono-data font-semibold">{{ fc(sesion.apertura_monto) }}</span>
-            </div>
-            <div class="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2">
-              <span class="block text-[10px] uppercase text-slate-400">Cierre</span>
-              <span class="font-mono-data font-semibold" :class="sesion.cierre_monto ? '' : 'text-slate-400'">{{ sesion.cierre_monto ? fc(sesion.cierre_monto) : '—' }}</span>
-            </div>
-            <div class="rounded-lg bg-emerald-50 dark:bg-emerald-900/20 p-2">
-              <span class="block text-[10px] uppercase text-emerald-600 dark:text-emerald-400">Ingresos</span>
-              <span class="font-mono-data font-semibold text-emerald-700 dark:text-emerald-300">{{ fc(sesion.total_ingresos) }}</span>
-            </div>
-            <div class="rounded-lg bg-rose-50 dark:bg-rose-900/20 p-2">
-              <span class="block text-[10px] uppercase text-rose-600 dark:text-rose-400">Egresos</span>
-              <span class="font-mono-data font-semibold text-rose-700 dark:text-rose-300">{{ fc(sesion.total_egresos) }}</span>
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <BaseBadge v-if="sesion.tiene_discrepancias" variant="danger" size="xs">
-              <i class="fa-solid fa-triangle-exclamation mr-1"></i>Con discrepancias
-            </BaseBadge>
-            <BaseBadge v-else-if="sesion.cierres_metodo && sesion.cierres_metodo.length" variant="success" size="xs">Sin discrepancias</BaseBadge>
-            <BaseBadge v-if="sesion.cierre_monto_confirmado != null" variant="success" size="xs">
-              <i class="fa-solid fa-circle-check mr-1"></i>Conciliado {{ fc(sesion.cierre_monto_confirmado) }}
-            </BaseBadge>
-            <BaseBadge v-else-if="sesion.fue_automatico" variant="warning" size="xs">Sin confirmar</BaseBadge>
-          </div>
-          <div class="flex gap-2">
-            <BaseButton variant="secondary" size="md" class="flex-1" @click="verDetalleSesion(sesion)">
-              <i class="fa-solid fa-eye"></i> Ver detalle
-            </BaseButton>
-            <BaseButton v-if="esCierreConfirmable(sesion)" variant="primary" size="md" class="flex-1" @click="abrirCierreSesion(sesion.cierre_id)">
-              <i class="fa-solid fa-check"></i> Conciliar
+            <BaseButton v-if="cajaStore.abierta" variant="primary" size="md" @click="showNuevoMovimiento = true">
+              <i class="fa-solid fa-plus"></i>
+              Nuevo movimiento
             </BaseButton>
           </div>
-        </div>
-      </div>
-      <div class="hidden sm:block overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
-            <tr>
-              <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Fecha</th>
-              <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Usuario</th>
-              <th class="px-4 py-2 text-right text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Apertura</th>
-              <th class="px-4 py-2 text-right text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Cierre</th>
-              <th class="px-4 py-2 text-right text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Ingresos</th>
-              <th class="px-4 py-2 text-right text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Egresos</th>
-              <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Estado</th>
-              <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Discrepancias</th>
-              <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Conciliación</th>
-              <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="sesion in sesionesCaja" :key="sesion.apertura_id" class="border-b border-slate-50 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50">
-              <td class="px-4 py-3">
-                <div class="text-xs font-medium text-slate-900 dark:text-white">{{ formatFecha(sesion.apertura_fecha) }}</div>
-                <div class="text-[10px] text-slate-400">{{ formatHora(sesion.apertura_fecha) }}</div>
-              </td>
-              <td class="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">{{ sesion.apertura_usuario }}</td>
-              <td class="px-4 py-3 text-right font-mono-data text-xs text-slate-700 dark:text-slate-300">{{ fc(sesion.apertura_monto) }}</td>
-              <td class="px-4 py-3 text-right font-mono-data text-xs" :class="sesion.cierre_monto ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400'">
-                {{ sesion.cierre_monto ? fc(sesion.cierre_monto) : '—' }}
-              </td>
-              <td class="px-4 py-3 text-right font-mono-data text-xs text-emerald-600">{{ fc(sesion.total_ingresos) }}</td>
-              <td class="px-4 py-3 text-right font-mono-data text-xs text-rose-600">{{ fc(sesion.total_egresos) }}</td>
-              <td class="px-4 py-3 text-center">
-                <BaseBadge
-                  :variant="sesion.estado === 'cerrada' ? 'success' : (sesion.estado === 'sin_cierre' ? 'danger' : 'warning')"
-                  size="xs"
+
+          <BaseTable
+            :columns="movementColumns"
+            :rows="movements"
+            :loading="loadingMovimientos"
+            :error="errorMovimientos"
+            compact
+            empty-title="Sin movimientos"
+            empty-text="No hay movimientos registrados en este turno."
+            empty-icon="fa-receipt"
+            @reintentar="fetchMovimientos"
+          >
+            <template #fecha="{ row }">
+              <span class="text-xs font-mono-data text-slate-600 dark:text-slate-300" :title="formatFechaHora(row.fecha)">{{ formatHora(row.fecha) }}</span>
+            </template>
+            <template #tipo="{ row }">
+              <span class="inline-flex items-center gap-1 flex-wrap">
+                <BaseBadge :variant="row.tipo === 'Ingreso' ? 'success' : 'danger'" size="xs">{{ row.tipo }}</BaseBadge>
+                <BaseBadge v-if="row.externo" variant="warning" size="xs" title="No salió de ninguna caja del sistema: no modifica el esperado de ningún medio">externo</BaseBadge>
+              </span>
+            </template>
+            <template #comentario="{ row }">
+              <span class="text-[13px] text-slate-800 dark:text-slate-100 line-clamp-2">{{ row.comentario || '—' }}</span>
+            </template>
+            <template #metodo="{ row }">
+              <span class="text-xs text-slate-600 dark:text-slate-300">{{ row.metodo || '—' }}</span>
+            </template>
+            <template #monto="{ row }">
+              <span class="font-mono-data font-bold whitespace-nowrap" :class="row.tipo === 'Ingreso' ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'">
+                {{ row.tipo === 'Ingreso' ? '+' : '−' }} {{ fc(row.monto) }}
+              </span>
+            </template>
+          </BaseTable>
+        </section>
+
+        <BaseCard padding="none">
+          <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <h2 class="font-display text-base font-bold text-slate-900 dark:text-white">Historial de caja</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Sesiones anteriores en lista o calendario</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex gap-1" role="group" aria-label="Vista del historial">
+                <button
+                  v-for="v in vistasHistorial"
+                  :key="v.valor"
+                  type="button"
+                  :aria-pressed="vistaHistorial === v.valor"
+                  class="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors"
+                  :class="vistaHistorial === v.valor
+                    ? 'bg-brand-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
+                  @click="cambiarVistaHistorial(v.valor)"
                 >
-                  {{ sesion.estado === 'cerrada' ? 'Cerrada' : (sesion.estado === 'sin_cierre' ? 'Sin cierre' : 'Abierta') }}
-                </BaseBadge>
-                <BaseBadge v-if="sesion.fue_automatico" variant="info" size="xs" class="ml-1">Auto</BaseBadge>
-              </td>
-              <td class="px-4 py-3 text-center">
-                <BaseBadge v-if="sesion.tiene_discrepancias" variant="danger" size="xs">
-                  <i class="fa-solid fa-triangle-exclamation mr-1"></i>Sí
-                </BaseBadge>
-                <BaseBadge v-else-if="sesion.cierres_metodo && sesion.cierres_metodo.length" variant="success" size="xs">No</BaseBadge>
-                <span v-else class="text-xs text-slate-400">—</span>
-              </td>
-              <td class="px-4 py-3 text-center">
-                <BaseBadge v-if="sesion.cierre_monto_confirmado != null" variant="success" size="xs">
-                  <i class="fa-solid fa-circle-check mr-1"></i>{{ fc(sesion.cierre_monto_confirmado) }}
-                </BaseBadge>
-                <BaseBadge v-else-if="sesion.fue_automatico" variant="warning" size="xs">Sin confirmar</BaseBadge>
-                <span v-else class="text-xs text-slate-400">—</span>
-              </td>
-              <td class="px-4 py-3 text-center">
-                <div class="flex items-center justify-center gap-1">
-                  <BaseButton
-                    variant="ghost"
+                  <i :class="v.icone"></i>{{ v.label }}
+                </button>
+              </div>
+              <div v-if="vistaHistorial === 'lista'" class="flex gap-1" role="group" aria-label="Período del historial">
+                <button
+                  v-for="filtro in filtrosHistorial"
+                  :key="filtro.valor"
+                  type="button"
+                  :aria-pressed="filtroHistorial === filtro.valor"
+                  class="min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors"
+                  :class="filtroHistorial === filtro.valor
+                    ? 'bg-brand-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
+                  @click="cambiarFiltroHistorial(filtro.valor)"
+                >
+                  {{ filtro.label }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="filtroHistorial === 'personalizado' && vistaHistorial === 'lista'" class="px-5 py-3 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-end gap-3">
+            <div>
+              <label for="caja-hist-desde" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Desde</label>
+              <input id="caja-hist-desde" v-model="fechaInicio" type="date" class="min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white" />
+            </div>
+            <div>
+              <label for="caja-hist-hasta" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Hasta</label>
+              <input id="caja-hist-hasta" v-model="fechaFin" type="date" class="min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white" />
+            </div>
+            <BaseButton variant="primary" size="sm" class="min-h-[38px]" @click="fetchReportes">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              Buscar
+            </BaseButton>
+          </div>
+
+          <div v-if="vistaHistorial === 'calendario'" class="p-5">
+            <div class="flex items-center justify-between mb-4 max-w-2xl">
+              <BaseButton variant="ghost" size="md" aria-label="Mes anterior" @click="cambiarMesCalendario(-1)">
+                <i class="fa-solid fa-chevron-left"></i>
+              </BaseButton>
+              <span class="font-display font-bold text-slate-900 dark:text-white">{{ tituloMesCalendario }}</span>
+              <BaseButton variant="ghost" size="md" aria-label="Mes siguiente" @click="cambiarMesCalendario(1)">
+                <i class="fa-solid fa-chevron-right"></i>
+              </BaseButton>
+            </div>
+
+            <div class="grid grid-cols-7 gap-1 sm:gap-1.5 text-center mb-1 max-w-2xl">
+              <div v-for="d in diasSemana" :key="d" class="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 py-1">{{ d }}</div>
+            </div>
+
+            <div class="grid grid-cols-7 gap-1 sm:gap-1.5 max-w-2xl">
+              <div v-for="(celda, idx) in celdasCalendario" :key="idx">
+                <button
+                  v-if="celda.dia"
+                  type="button"
+                  :aria-label="`Ver día ${celda.dia}: ${labelColorDia(celda.estado)}`"
+                  class="w-full text-center rounded-xl border-2 p-1 sm:p-1.5 transition min-h-[64px] sm:min-h-[72px] hover:opacity-85"
+                  :class="[colorDia(celda), celda.esHoy ? 'ring-2 ring-brand-500' : '']"
+                  @click="abrirDiaCalendario(celda.fecha)"
+                >
+                  <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ celda.dia }}</div>
+                  <div v-if="celda.tieneOperacion && celda.ingresos" class="hidden sm:block text-[11px] text-slate-700 dark:text-slate-200 font-mono-data leading-tight whitespace-nowrap tabular-nums">{{ montoDia(celda.ingresos) }}</div>
+                  <div class="mt-0.5 text-[11px] font-bold leading-tight" :class="estadoTextoClase(celda.estado)">
+                    <span class="hidden sm:inline">{{ labelCortoDia(celda.estado) }}</span>
+                    <i v-if="iconoDia(celda.estado)" class="sm:hidden text-xs" :class="iconoDia(celda.estado)" aria-hidden="true"></i>
+                  </div>
+                </button>
+                <div v-else class="h-full min-h-[64px] sm:min-h-[72px] rounded-xl border-2 border-dashed border-slate-100 dark:border-slate-800"></div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 bg-emerald-50 border-emerald-500"></span> OK / conciliado</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 bg-amber-50 border-amber-500"></span> Con diferencias / corregido</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 bg-red-50 border-red-500"></span> Sin conciliar / error</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 bg-slate-50 border-slate-300"></span> Sin operaciones</span>
+              <BaseBadge v-if="loadingCalendario" variant="info" size="xs">
+                <i class="fa-solid fa-circle-notch animate-spin mr-1"></i>Cargando...
+              </BaseBadge>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2">Tocá cualquier día para ver su detalle.</p>
+          </div>
+
+          <div v-else class="p-4 md:p-5">
+            <BaseTable
+              :columns="historialColumns"
+              :rows="sesionesCaja"
+              row-key="apertura_id"
+              :loading="loadingReportes"
+              :error="errorReportes"
+              compact
+              scrollable
+              empty-title="Sin sesiones"
+              empty-text="No hay sesiones de caja en este período."
+              empty-icon="fa-clock-rotate-left"
+              @reintentar="fetchReportes"
+            >
+              <template #fecha="{ row }">
+                <div class="min-w-0">
+                  <div class="text-[13px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">{{ formatFecha(row.apertura_fecha) }} · {{ formatHora(row.apertura_fecha) }}</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2">
+                    <span class="whitespace-nowrap">{{ row.apertura_usuario }}</span>
+                    <span class="font-mono-data whitespace-nowrap">Apertura {{ fc(row.apertura_monto) }}</span>
+                  </div>
+                </div>
+              </template>
+              <template #cierre="{ row }">
+                <span class="font-mono-data text-xs whitespace-nowrap" :class="row.cierre_monto ? 'text-slate-700 dark:text-slate-300' : 'text-slate-500 dark:text-slate-400'">{{ row.cierre_monto ? fc(row.cierre_monto) : '—' }}</span>
+              </template>
+              <template #movimientos="{ row }">
+                <div class="flex flex-col items-end gap-0.5">
+                  <span class="font-mono-data text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">+ {{ fc(row.total_ingresos) }}</span>
+                  <span class="font-mono-data text-xs font-semibold text-red-700 dark:text-red-400 whitespace-nowrap">− {{ fc(row.total_egresos) }}</span>
+                </div>
+              </template>
+              <template #estado="{ row }">
+                <div class="flex flex-col items-center gap-1">
+                  <BaseBadge :variant="estadoSesionVariante(row)" size="xs" class="whitespace-nowrap">
+                    {{ estadoSesionPrimario(row) }}
+                  </BaseBadge>
+                  <BaseBadge
+                    v-if="estadoSesionSecundario(row)"
+                    :variant="estadoSesionSecundario(row).variant"
                     size="xs"
-                    @click="verDetalleSesion(sesion)"
-                    :title="'Ver detalle completo de la sesión'"
-                    class="relative"
+                    class="whitespace-nowrap"
+                  >
+                    <i v-if="estadoSesionSecundario(row).icon" :class="estadoSesionSecundario(row).icon" class="mr-1"></i>{{ estadoSesionSecundario(row).label }}
+                  </BaseBadge>
+                </div>
+              </template>
+              <template #acciones="{ row }">
+                <div class="flex items-center justify-center gap-1.5 flex-nowrap">
+                  <BaseButton
+                    variant="secondary"
+                    size="sm"
+                    icon-only
+                    :aria-label="`Ver detalle de la sesión del ${formatFecha(row.apertura_fecha)}`"
+                    title="Ver detalle"
+                    @click="verDetalleSesion(row)"
                   >
                     <i class="fa-solid fa-eye"></i>
-                    <span class="sr-only">Ver detalle</span>
                   </BaseButton>
                   <BaseButton
-                    v-if="esCierreConfirmable(sesion)"
+                    v-if="esCierreConfirmable(row)"
                     variant="primary"
-                    size="xs"
-                    :title="'Conciliar sesión'"
-                    @click="abrirCierreSesion(sesion.cierre_id)"
+                    size="sm"
+                    icon-only
+                    :aria-label="`Conciliar sesión del ${formatFecha(row.apertura_fecha)}`"
+                    title="Conciliar sesión"
+                    @click="abrirCierreSesion(row.cierre_id)"
                   >
                     <i class="fa-solid fa-check"></i>
                   </BaseButton>
                 </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </template>
+              <template #mobile="{ row }">
+                <div class="min-w-0">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <div class="text-[13px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">{{ formatFecha(row.apertura_fecha) }} · {{ formatHora(row.apertura_fecha) }}</div>
+                    <span class="font-mono-data text-xs font-semibold whitespace-nowrap" :class="row.cierre_monto ? 'text-slate-800 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'">{{ row.cierre_monto ? fc(row.cierre_monto) : 'Sin cierre' }}</span>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mt-1">
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2">
+                      <span class="whitespace-nowrap">{{ row.apertura_usuario }}</span>
+                      <span class="font-mono-data whitespace-nowrap">Apertura {{ fc(row.apertura_monto) }}</span>
+                    </span>
+                    <span class="flex items-center gap-2 font-mono-data text-[11px] font-semibold whitespace-nowrap">
+                      <span class="text-emerald-700 dark:text-emerald-400">+ {{ fc(row.total_ingresos) }}</span>
+                      <span class="text-red-700 dark:text-red-400">− {{ fc(row.total_egresos) }}</span>
+                    </span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1 mt-2">
+                    <BaseBadge :variant="estadoSesionVariante(row)" size="xs" class="whitespace-nowrap">
+                      {{ estadoSesionPrimario(row) }}
+                    </BaseBadge>
+                    <BaseBadge
+                      v-if="estadoSesionSecundario(row)"
+                      :variant="estadoSesionSecundario(row).variant"
+                      size="xs"
+                      class="whitespace-nowrap"
+                    >
+                      <i v-if="estadoSesionSecundario(row).icon" :class="estadoSesionSecundario(row).icon" class="mr-1"></i>{{ estadoSesionSecundario(row).label }}
+                    </BaseBadge>
+                  </div>
+                  <div class="flex items-center gap-1.5 mt-2.5">
+                    <BaseButton
+                      variant="secondary"
+                      size="sm"
+                      class="min-h-[36px]"
+                      :aria-label="`Ver detalle de la sesión del ${formatFecha(row.apertura_fecha)}`"
+                      @click="verDetalleSesion(row)"
+                    >
+                      <i class="fa-solid fa-eye"></i>
+                      Ver
+                    </BaseButton>
+                    <BaseButton
+                      v-if="esCierreConfirmable(row)"
+                      variant="primary"
+                      size="sm"
+                      @click="abrirCierreSesion(row.cierre_id)"
+                    >
+                      <i class="fa-solid fa-check"></i>
+                      Conciliar
+                    </BaseButton>
+                  </div>
+                </div>
+              </template>
+            </BaseTable>
+          </div>
+        </BaseCard>
       </div>
-      </template>
-      <EmptyState v-else icon="fa-clock-rotate-left" title="Sin sesiones" text="No hay sesiones de caja en este período." />
-      </div>
-      </div>
-    </BaseCard>
 
-    <BaseCard padding="none">
-      <button type="button" class="w-full px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition" @click="panelMovimientos = !panelMovimientos">
-        <h3 class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-          <i :class="panelMovimientos ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'" class="text-slate-400 text-xs"></i>
-          Movimientos del Día
-        </h3>
-        <div class="flex items-center gap-2" @click.stop>
-          <BaseButton v-if="cajaStore.abierta" variant="primary" size="xs" @click="showNuevoMovimiento = true">
-            <i class="fa-solid fa-plus"></i> Nuevo Movimiento
-          </BaseButton>
-        </div>
-      </button>
-      <div v-show="panelMovimientos" class="overflow-x-auto">
-        <div v-if="loadingMovimientos" class="py-10 text-center text-slate-400 text-sm">
-          <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Cargando movimientos...
-        </div>
-        <div v-else-if="errorMovimientos" role="alert" class="p-6 text-center space-y-3 text-sm text-red-700 dark:text-red-300">
-          <p><i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ errorMovimientos }}</p>
-          <BaseButton variant="secondary" size="sm" @click="fetchMovimientos">Reintentar</BaseButton>
-        </div>
-        <BaseTable v-else-if="movements.length" :columns="movementColumns" :rows="movements">
-          <template #fecha="{ row }">
-            <span class="text-xs font-mono-data">{{ formatFechaHora(row.fecha) }}</span>
-          </template>
-          <template #tipo="{ row }">
-            <span class="inline-flex items-center gap-1">
-              <BaseBadge :variant="row.tipo === 'Ingreso' ? 'success' : 'danger'" size="xs">{{ row.tipo }}</BaseBadge>
-              <BaseBadge v-if="row.externo" variant="warning" size="xs" title="No salió de ninguna caja del sistema: no modifica el esperado de ningún medio">externo</BaseBadge>
-            </span>
-          </template>
-          <template #monto="{ row }">
-            <span class="font-mono-data font-bold" :class="row.tipo === 'Ingreso' ? 'text-emerald-600' : 'text-rose-600'">
-              {{ row.tipo === 'Ingreso' ? '+' : '-' }} {{ fc(row.monto) }}
-            </span>
-          </template>
-        </BaseTable>
-        <EmptyState v-else icon="fa-receipt" title="Sin movimientos" text="No hay movimientos registrados." />
+      <div class="grid grid-cols-1 md:grid-cols-2 min-[1430px]:grid-cols-1 gap-4 min-w-0">
+        <RielCierreCaja
+          :abierta="cajaStore.abierta"
+          :filas="filasCierreRail"
+          :cargados="cargadosRail"
+          :diferencia-cargada="diferenciaCargadaRail"
+          :cargando="loadingArqueo"
+          :procesando="closing || opening"
+          @continuar="initCierreCaja"
+          @abrir="abrirCaja"
+        />
+        <DiferenciasArqueo
+          :rango="rangoDiferencias"
+          :rangos="rangosDiferencias"
+          :totales="diferenciasTotales"
+          :sesiones="diferenciasSesiones"
+          :loading="loadingDiferencias"
+          :error="errorDiferencias"
+          @update:rango="cambiarRangoDiferencias"
+          @reintentar="fetchDiferencias"
+        />
       </div>
-    </BaseCard>
+    </div>
 
     <!-- Modal Detalle de Sesión -->
     <BaseModal v-model="showDetalleSesion" title="Detalle de Sesión de Caja" size="xl">
@@ -502,7 +377,7 @@
         <!-- Info Apertura / Cierre -->
         <div class="grid grid-cols-2 gap-4">
           <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-2">Apertura</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-2">Apertura</div>
             <div class="space-y-1">
               <div class="flex justify-between">
                 <span class="text-xs text-slate-500">Fecha</span>
@@ -527,7 +402,7 @@
             </div>
           </div>
           <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-2">Cierre</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-2">Cierre</div>
             <div class="space-y-1">
               <div class="flex justify-between">
                 <span class="text-xs text-slate-500">Fecha</span>
@@ -572,9 +447,9 @@
             <div class="text-[10px] uppercase tracking-wider text-emerald-600 font-semibold">Ingresos</div>
             <div class="font-mono-data font-bold text-lg text-emerald-700">{{ fc(sesionSeleccionada.total_ingresos || sesionSeleccionada.ingresos) }}</div>
           </div>
-          <div class="bg-rose-50 dark:bg-rose-900/20 rounded-xl p-3 text-center">
-            <div class="text-[10px] uppercase tracking-wider text-rose-600 font-semibold">Egresos</div>
-            <div class="font-mono-data font-bold text-lg text-rose-700">{{ fc(sesionSeleccionada.total_egresos || sesionSeleccionada.egresos) }}</div>
+          <div class="bg-red-50 dark:bg-red-900/20 rounded-xl p-3 text-center">
+            <div class="text-[10px] uppercase tracking-wider text-red-600 font-semibold">Egresos</div>
+            <div class="font-mono-data font-bold text-lg text-red-700">{{ fc(sesionSeleccionada.total_egresos || sesionSeleccionada.egresos) }}</div>
           </div>
           <div class="bg-indigo-50 dark:bg-indigo-900/20 rounded-xl p-3 text-center">
             <div class="text-[10px] uppercase tracking-wider text-indigo-600 font-semibold">Cuentas digitales</div>
@@ -609,7 +484,7 @@
                   <td class="px-3 py-2 text-right font-mono-data font-semibold" :class="c.monto_real == null ? 'text-slate-400' : (Math.abs(c.diferencia || 0) < 0.01 ? 'text-emerald-600' : 'text-amber-600')">
                     {{ c.monto_real == null ? '—' : fc(c.monto_real) }}
                   </td>
-                  <td class="px-3 py-2 text-right font-mono-data font-semibold" :class="(c.diferencia || 0) === 0 ? 'text-slate-500' : ((c.diferencia || 0) > 0 ? 'text-emerald-600' : 'text-rose-600')">
+                  <td class="px-3 py-2 text-right font-mono-data font-semibold" :class="(c.diferencia || 0) === 0 ? 'text-slate-500' : ((c.diferencia || 0) > 0 ? 'text-emerald-600' : 'text-red-600')">
                     {{ c.monto_real == null ? '—' : ((c.diferencia > 0 ? '+' : '') + fc(c.diferencia || 0)) }}
                   </td>
                   <td class="px-3 py-2 text-center">
@@ -619,7 +494,7 @@
                   </td>
                 </tr>
                 <tr v-if="!cierresMetodoResumen.length">
-                  <td colspan="5" class="px-3 py-4 text-center text-slate-400">Sin datos de arqueo cargados.</td>
+                  <td colspan="5" class="px-3 py-4 text-center text-slate-500 dark:text-slate-400">Sin datos de arqueo cargados.</td>
                 </tr>
               </tbody>
               <tfoot v-if="cierresMetodoResumen.length">
@@ -627,7 +502,7 @@
                   <td class="px-3 py-2 text-slate-700 dark:text-slate-200">Totales</td>
                   <td class="px-3 py-2 text-right font-mono-data text-slate-900 dark:text-white">{{ fc(totalesResumen.esperado) }}</td>
                   <td class="px-3 py-2 text-right font-mono-data text-slate-900 dark:text-white">{{ fc(totalesResumen.real) }}</td>
-                  <td class="px-3 py-2 text-right font-mono-data" :class="totalesResumen.diferencia === 0 ? 'text-slate-500' : (totalesResumen.diferencia > 0 ? 'text-emerald-600' : 'text-rose-600')">
+                  <td class="px-3 py-2 text-right font-mono-data" :class="totalesResumen.diferencia === 0 ? 'text-slate-500' : (totalesResumen.diferencia > 0 ? 'text-emerald-600' : 'text-red-600')">
                     {{ (totalesResumen.diferencia > 0 ? '+' : '') + fc(totalesResumen.diferencia) }}
                   </td>
                   <td></td>
@@ -661,7 +536,7 @@
                 </div>
                 <div class="bg-white dark:bg-slate-900 p-2 rounded">
                   <span class="text-slate-500">Diferencia:</span>
-                  <span class="font-mono-data font-semibold ml-1" :class="cierre.diferencia >= 0 ? 'text-emerald-600' : 'text-rose-600'">
+                  <span class="font-mono-data font-semibold ml-1" :class="cierre.diferencia >= 0 ? 'text-emerald-600' : 'text-red-600'">
                     {{ cierre.diferencia >= 0 ? '+' : '' }}{{ fc(cierre.diferencia) }}
                   </span>
                 </div>
@@ -678,23 +553,23 @@
         <!-- Retiros / Extracciones de cierre -->
         <div v-if="sesionSeleccionada.retiros && sesionSeleccionada.retiros.length" class="space-y-2">
           <h4 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <i class="fa-solid fa-money-bill-wave text-rose-600"></i>Extracciones de cierre
+            <i class="fa-solid fa-money-bill-wave text-red-600"></i>Extracciones de cierre
           </h4>
           <div class="space-y-1">
-            <div v-for="r in sesionSeleccionada.retiros" :key="r.id" class="bg-rose-50 dark:bg-rose-900/20 rounded-lg p-2">
+            <div v-for="r in sesionSeleccionada.retiros" :key="r.id" class="bg-red-50 dark:bg-red-900/20 rounded-lg p-2">
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <BaseBadge :variant="r.tipo === 'pago_proveedor' ? 'warning' : 'danger'" size="xs">
                     {{ r.tipo === 'pago_proveedor' ? 'Pago proveedor' : 'Extracción' }}
                   </BaseBadge>
                   <span class="text-xs text-slate-600">{{ formatHora(r.fecha) }}</span>
-                  <span class="text-xs text-slate-400">{{ r.proveedor_id ? 'Proveedor #' + r.proveedor_id : r.descripcion }}</span>
+                  <span class="text-xs text-slate-500 dark:text-slate-400">{{ r.proveedor_id ? 'Proveedor #' + r.proveedor_id : r.descripcion }}</span>
                 </div>
-                <span class="font-mono-data font-bold text-rose-600">-{{ fc(r.monto) }}</span>
+                <span class="font-mono-data font-bold text-red-600">-{{ fc(r.monto) }}</span>
               </div>
             </div>
             <div class="flex justify-end text-xs">
-              <span class="text-rose-600">Total: {{ fc(sesionSeleccionada.retiros.reduce((s, r) => s + (r.monto || 0), 0)) }}</span>
+              <span class="text-red-600">Total: {{ fc(sesionSeleccionada.retiros.reduce((s, r) => s + (r.monto || 0), 0)) }}</span>
             </div>
           </div>
         </div>
@@ -712,12 +587,12 @@
               </div>
               <span class="font-mono-data font-bold text-xs text-emerald-600">+{{ fc(ing.monto) }}</span>
             </div>
-            <div v-for="egr in (sesionSeleccionada.egresos || [])" :key="'egr-'+egr.id" class="flex items-center justify-between bg-rose-50 dark:bg-rose-900/20 rounded-lg px-3 py-2">
+            <div v-for="egr in (sesionSeleccionada.egresos || [])" :key="'egr-'+egr.id" class="flex items-center justify-between bg-red-50 dark:bg-red-900/20 rounded-lg px-3 py-2">
               <div class="flex-1 min-w-0">
                 <div class="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">{{ egr.descripcion || 'Egreso' }}</div>
                 <div class="text-[10px] text-slate-500">{{ formatHora(egr.fecha) }}</div>
               </div>
-              <span class="font-mono-data font-bold text-xs text-rose-600">-{{ fc(egr.monto) }}</span>
+              <span class="font-mono-data font-bold text-xs text-red-600">-{{ fc(egr.monto) }}</span>
             </div>
           </div>
         </div>
@@ -735,17 +610,17 @@
               class="w-full flex items-center justify-between bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 hover:border-brand-400 transition text-left"
             >
               <div class="flex-1 min-w-0">
-                <div class="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">{{ t.numero }} <span class="text-slate-400 font-normal">· {{ t.cliente || 'Cliente ocasional' }}</span></div>
+                <div class="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">{{ t.numero }} <span class="text-slate-500 dark:text-slate-400 font-normal">· {{ t.cliente || 'Cliente ocasional' }}</span></div>
                 <div class="text-[10px] text-slate-500">{{ formatFechaHora(t.fecha) }} · {{ t.medio_pago }} · {{ t.vendedor }}</div>
               </div>
-              <span class="font-mono-data font-bold text-xs text-slate-900 dark:text-white ml-2">${{ fc(t.total) }}</span>
-              <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 ml-2"></i>
+              <span class="font-mono-data font-bold text-xs text-slate-900 dark:text-white ml-2">{{ fc(t.total) }}</span>
+              <i class="fa-solid fa-chevron-right text-[11px] text-slate-500 dark:text-slate-400 ml-2"></i>
             </button>
           </div>
         </div>
 
         <!-- Estado vacío si no hay datos extendidos -->
-        <div v-else class="text-center py-8 text-slate-400">
+        <div v-else class="text-center py-8 text-slate-500 dark:text-slate-400">
           <i class="fa-solid fa-info-circle text-xl mb-2"></i>
           <p class="text-sm">No hay datos extendidos para esta sesión.</p>
           <p class="text-[10px] mt-1">Usa el Historial → Calendario → Día para ver el desglose completo.</p>
@@ -774,16 +649,16 @@
         <!-- Mini dashboards por medio de pago -->
         <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
           <div v-for="(monto, metodo) in detalleDia.desglose" :key="metodo" class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">{{ MEDIO_LABELS[metodo] || metodo }}</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">{{ MEDIO_LABELS[metodo] || metodo }}</div>
             <div class="font-mono-data font-bold text-lg text-slate-900 dark:text-white">{{ fc(monto) }}</div>
           </div>
           <div class="bg-brand-50 dark:bg-brand-900/20 rounded-xl p-3">
             <div class="text-[10px] uppercase tracking-wider text-brand-600 font-semibold">Apertura cajón</div>
             <div class="font-mono-data font-bold text-lg text-brand-700">{{ fc(detalleDia.apertura) }}</div>
           </div>
-          <div v-if="detalleDia.total_egresos" class="bg-rose-50 dark:bg-rose-900/20 rounded-xl p-3">
-            <div class="text-[10px] uppercase tracking-wider text-rose-600 font-semibold">Egresos</div>
-            <div class="font-mono-data font-bold text-lg text-rose-700">{{ fc(detalleDia.total_egresos) }}</div>
+          <div v-if="detalleDia.total_egresos" class="bg-red-50 dark:bg-red-900/20 rounded-xl p-3">
+            <div class="text-[10px] uppercase tracking-wider text-red-600 font-semibold">Egresos</div>
+            <div class="font-mono-data font-bold text-lg text-red-700">{{ fc(detalleDia.total_egresos) }}</div>
           </div>
           <div class="bg-emerald-50 dark:bg-emerald-900/20 rounded-xl p-3">
             <div class="text-[10px] uppercase tracking-wider text-emerald-600 font-semibold">Saldo Final</div>
@@ -806,7 +681,7 @@
                   <BaseBadge v-if="cierre.fue_automatico" variant="info" size="xs">Automático</BaseBadge>
                   <BaseBadge v-else variant="default" size="xs">Manual</BaseBadge>
                   <span class="text-xs text-slate-500">{{ formatFechaHora(cierre.created_at) }}</span>
-                  <span class="text-xs text-slate-400">por {{ cierre.usuario_nombre }}</span>
+                  <span class="text-xs text-slate-500 dark:text-slate-400">por {{ cierre.usuario_nombre }}</span>
                 </div>
                 <BaseButton v-if="cierre.monto_confirmado == null && cierre.fue_automatico" :loading="cargandoArqueoSesion" variant="primary" size="xs"
                   @click="abrirCierreSesion(cierre.id)">
@@ -816,20 +691,20 @@
                   <i class="fa-solid fa-circle-check mr-1"></i>Confirmado {{ fc(cierre.monto_confirmado) }}
                   <span v-if="cierre.confirmado_por" class="ml-1">por {{ cierre.confirmado_por }}</span>
                 </BaseBadge>
-                <span v-else class="text-[10px] text-slate-400">cerrada con arqueo</span>
+                <span v-else class="text-[11px] text-slate-500 dark:text-slate-400">cerrada con arqueo</span>
               </div>
               <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs mt-2">
-                <div><span class="text-slate-400">Sistema:</span> <span class="font-mono-data font-semibold">{{ fc(cierre.monto_esperado) }}</span></div>
-                <div><span class="text-slate-400">Confirmado:</span> <span class="font-mono-data font-semibold">{{ cierre.monto_confirmado != null ? fc(cierre.monto_confirmado) : '—' }}</span></div>
-                <div><span class="text-slate-400">Diferencia:</span>
-                  <span v-if="cierre.diferencia != null" class="font-mono-data font-semibold" :class="cierre.diferencia === 0 ? 'text-emerald-600' : cierre.diferencia > 0 ? 'text-amber-600' : 'text-rose-600'">
+                <div><span class="text-slate-500 dark:text-slate-400">Sistema:</span> <span class="font-mono-data font-semibold">{{ fc(cierre.monto_esperado) }}</span></div>
+                <div><span class="text-slate-500 dark:text-slate-400">Confirmado:</span> <span class="font-mono-data font-semibold">{{ cierre.monto_confirmado != null ? fc(cierre.monto_confirmado) : '—' }}</span></div>
+                <div><span class="text-slate-500 dark:text-slate-400">Diferencia:</span>
+                  <span v-if="cierre.diferencia != null" class="font-mono-data font-semibold" :class="cierre.diferencia === 0 ? 'text-emerald-600' : cierre.diferencia > 0 ? 'text-amber-600' : 'text-red-600'">
                     {{ cierre.diferencia > 0 ? '+' : '' }}{{ fc(cierre.diferencia) }}
                   </span>
-                  <span v-else class="text-slate-400">—</span>
+                  <span v-else class="text-slate-500 dark:text-slate-400">—</span>
                 </div>
                 <div v-if="cierre.comentario_concil" class="col-span-2 text-[10px] text-slate-500 italic">{{ cierre.comentario_concil }}</div>
               </div>
-              <div class="text-[10px] text-slate-400 mt-1 italic">{{ cierre.descripcion }}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 italic">{{ cierre.descripcion }}</div>
             </div>
           </div>
         </div>
@@ -845,11 +720,11 @@
               class="w-full flex items-center justify-between bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 hover:border-brand-400 transition text-left"
             >
               <div class="flex-1 min-w-0">
-                <div class="text-xs font-medium text-slate-800 dark:text-slate-200">{{ t.numero }} <span class="text-slate-400 font-normal">· {{ t.cliente || 'Cliente ocasional' }}</span></div>
+                <div class="text-xs font-medium text-slate-800 dark:text-slate-200">{{ t.numero }} <span class="text-slate-500 dark:text-slate-400 font-normal">· {{ t.cliente || 'Cliente ocasional' }}</span></div>
                 <div class="text-[10px] text-slate-500">{{ formatFechaHora(t.fecha) }} · {{ t.medio_pago }} · {{ t.vendedor }}</div>
               </div>
-              <span class="font-mono-data font-bold text-xs text-slate-900 dark:text-white ml-2">${{ fc(t.total) }}</span>
-              <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 ml-2"></i>
+              <span class="font-mono-data font-bold text-xs text-slate-900 dark:text-white ml-2">{{ fc(t.total) }}</span>
+              <i class="fa-solid fa-chevron-right text-[11px] text-slate-500 dark:text-slate-400 ml-2"></i>
             </button>
           </div>
         </div>
@@ -864,10 +739,10 @@
           <div>
             <div class="text-lg font-bold text-slate-900 dark:text-white">{{ ticketSeleccionado.numero }}</div>
             <div class="text-xs text-slate-500">{{ formatFechaHora(ticketSeleccionado.fecha || ticketSeleccionado.created_at) }} · {{ ticketSeleccionado.medio_pago }}</div>
-            <div class="text-xs text-slate-400">Vendedor: {{ ticketSeleccionado.usuario?.nombre || ticketSeleccionado.vendedor || '—' }} · Cliente: {{ ticketSeleccionado.cliente_nombre || ticketSeleccionado.cliente || 'Ocasional' }}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">Vendedor: {{ ticketSeleccionado.usuario?.nombre || ticketSeleccionado.vendedor || '—' }} · Cliente: {{ ticketSeleccionado.cliente_nombre || ticketSeleccionado.cliente || 'Ocasional' }}</div>
           </div>
           <div class="text-right">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Total</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Total</div>
             <div class="font-mono-data font-bold text-2xl text-brand-600">{{ fc(ticketSeleccionado.total) }}</div>
           </div>
         </div>
@@ -895,7 +770,7 @@
     </BaseModal>
 
     <!-- Modal Arqueo de sesión (cierre diferido de una sesión auto-cerrada) -->
-    <BaseModal v-model="showCierreSesion" title="Conciliar sesión de caja" size="lg" :hide-footer="true">
+    <BaseModal v-model="showCierreSesion" title="Conciliar sesión de caja" size="2xl">
       <div v-if="arqueoSesion" class="space-y-5">
         <div v-if="arqueoSesion.fue_automatico" class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-xs text-amber-700 dark:text-amber-300">
           <i class="fa-solid fa-triangle-exclamation text-amber-500 mr-1"></i>
@@ -908,19 +783,19 @@
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Apertura</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Apertura</div>
             <div class="font-mono-data font-bold text-slate-900 dark:text-white">{{ fc(arqueoSesion.apertura_monto) }}</div>
-            <div class="text-[10px] text-slate-400">{{ arqueoSesion.apertura_fecha ? formatFechaHora(arqueoSesion.apertura_fecha) : '—' }}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ arqueoSesion.apertura_fecha ? formatFechaHora(arqueoSesion.apertura_fecha) : '—' }}</div>
           </div>
-          <div class="bg-rose-50 dark:bg-rose-900/20 rounded-xl p-3">
-            <div class="text-[10px] uppercase tracking-wider text-rose-400 font-semibold">Extracciones</div>
-            <div class="font-mono-data font-bold text-rose-600 dark:text-rose-300">{{ fc(arqueoSesion.total_retiros) }}</div>
-            <div class="text-[10px] text-rose-400">ya descontadas del cajón</div>
+          <div class="bg-red-50 dark:bg-red-900/20 rounded-xl p-3">
+            <div class="text-[10px] uppercase tracking-wider text-red-400 font-semibold">Extracciones</div>
+            <div class="font-mono-data font-bold text-red-600 dark:text-red-300">{{ fc(arqueoSesion.total_retiros) }}</div>
+            <div class="text-[10px] text-red-400">ya descontadas del cajón</div>
           </div>
           <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Cierre</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Cierre</div>
             <div class="font-mono-data font-bold text-slate-900 dark:text-white">{{ fc(arqueoSesion.confirmado ? arqueoSesion.monto_confirmado : arqueoSesion.monto_esperado) }}</div>
-            <div class="text-[10px] text-slate-400">{{ arqueoSesion.cierre_fecha ? formatFechaHora(arqueoSesion.cierre_fecha) : '—' }}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ arqueoSesion.cierre_fecha ? formatFechaHora(arqueoSesion.cierre_fecha) : '—' }}</div>
           </div>
           <div class="bg-brand-50 dark:bg-brand-900/20 rounded-xl p-3">
             <div class="text-[10px] uppercase tracking-wider text-brand-400 font-semibold">Saldo esperado</div>
@@ -968,7 +843,7 @@
           </div>
 
           <div>
-            <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">Observaciones de la conciliación</label>
+            <label class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold block mb-1">Observaciones de la conciliación</label>
             <input
               v-model="comentarioCierreSesion"
               type="text"
@@ -979,16 +854,18 @@
           </div>
         </template>
 
-        <div class="flex gap-3 pt-2">
+      </div>
+      <div v-else-if="cargandoArqueoSesion" class="flex items-center justify-center py-12 text-slate-500 dark:text-slate-400">
+        <i class="fa-solid fa-circle-notch animate-spin mr-2"></i> Cargando...
+      </div>
+      <template #footer>
+        <div class="flex gap-3">
           <BaseButton variant="secondary" class="flex-1" :disabled="conciliandoSesion" @click="cerrarModalCierreSesion">Cerrar</BaseButton>
-          <BaseButton v-if="!arqueoSesion.confirmado" variant="primary" class="flex-1" :loading="conciliandoSesion" :disabled="conciliandoSesion || cargandoArqueoSesion" @click="conciliarSesion">
+          <BaseButton v-if="arqueoSesion && !arqueoSesion.confirmado" variant="primary" class="flex-1" :loading="conciliandoSesion" :disabled="conciliandoSesion || cargandoArqueoSesion" @click="conciliarSesion">
             <i class="fa-solid fa-check"></i> {{ conciliandoSesion ? 'Conciliando...' : 'Conciliar sesión' }}
           </BaseButton>
         </div>
-      </div>
-      <div v-else-if="cargandoArqueoSesion" class="flex items-center justify-center py-12 text-slate-400">
-        <i class="fa-solid fa-circle-notch animate-spin mr-2"></i> Cargando...
-      </div>
+      </template>
     </BaseModal>
 
 
@@ -998,7 +875,7 @@
         <BaseSelect v-model="nuevoMovimiento.tipo" label="Tipo" :options="[{ value: 'Ingreso', label: 'Ingreso' }, { value: 'Egreso', label: 'Egreso' }]" />
         <BaseInput v-model.number="nuevoMovimiento.monto" label="Monto" type="number" placeholder="0.00" input-class="font-mono-data" />
         <BaseSelect v-model="nuevoMovimiento.metodo" label="Sale de / entra a" :options="metodosMovimiento" />
-        <p class="text-[10px] text-slate-400 -mt-2">
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 -mt-2">
           Para un egreso indicá de qué cuenta salió el dinero (ej: una transferencia de MercadoPago al banco).
         </p>
         <BaseInput v-model="nuevoMovimiento.comentario" label="Comentario" placeholder="Descripción del movimiento" />
@@ -1029,8 +906,8 @@
     />
 
     <!-- Modal Cierre de Caja -->
-    <BaseModal v-model="showCierreModal" title="Cierre de Caja" size="lg" :hide-footer="true">
-      <div class="space-y-5">
+    <BaseModal v-model="showCierreModal" title="Cierre de Caja" size="2xl">
+      <div class="space-y-4">
         <div v-if="carritoStore.carritosConItems.length" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-3">
           <div class="flex items-center gap-2 mb-1">
             <i class="fa-solid fa-triangle-exclamation text-red-600 dark:text-red-400"></i>
@@ -1039,19 +916,14 @@
           <ul class="text-xs text-red-700 dark:text-red-300 space-y-0.5">
             <li v-for="c in carritoStore.carritosConItems" :key="c.id">— {{ c.nombre }}: {{ c.items.length }} producto(s) por {{ fc(c.total) }}</li>
           </ul>
-          <p class="text-[10px] text-red-600 dark:text-red-400 mt-1.5">
+          <p class="text-[11px] text-red-600 dark:text-red-400 mt-1.5">
             Si cerrás la caja sin cobrarlos quedan como huérfanos en la auditoría.
           </p>
         </div>
 
-        <div class="bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800 rounded-xl p-4">
-          <div class="flex items-center gap-2 mb-2">
-            <i class="fa-solid fa-triangle-exclamation text-brand-500"></i>
-            <span class="font-semibold text-brand-700 dark:text-brand-300 text-sm">Confrontá los montos</span>
-          </div>
-          <p class="text-xs text-brand-600 dark:text-brand-400">
-            Cargá el monto real de cada medio. El efectivo se cuenta en el cajón y las cuentas digitales con el saldo que muestra la app: cada uno se cuadra por separado, sin compensar uno con otro.
-          </p>
+        <div class="bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800 rounded-xl px-3 py-2 text-[11px] text-brand-700 dark:text-brand-300 leading-snug">
+          <i class="fa-solid fa-triangle-exclamation text-brand-500 mr-1.5"></i><span class="font-semibold">Confrontá los montos.</span>
+          Cargá el monto real de cada medio: el efectivo contado en el cajón y las cuentas con el saldo que muestra la app. Cada uno se cuadra por separado. Al confirmar se cierra la sesión y volvés a la pantalla de ingreso.
         </div>
 
         <ArqueoMedios
@@ -1089,50 +961,54 @@
         </div>
 
         <!-- Egresos de la sesión: ya están descontados del esperado de cada medio -->
-        <div v-if="egresosPorMedio.length" class="bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 rounded-xl p-4">
+        <div v-if="egresosPorMedio.length" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4">
           <div class="flex items-center gap-2 mb-2">
-            <i class="fa-solid fa-arrow-up-from-bracket text-rose-500"></i>
-            <span class="font-semibold text-rose-700 dark:text-rose-300 text-sm">Egresos de la sesión</span>
+            <i class="fa-solid fa-arrow-up-from-bracket text-red-500"></i>
+            <span class="font-semibold text-red-700 dark:text-red-300 text-sm">Egresos de la sesión</span>
           </div>
-          <p class="text-[10px] text-rose-600 dark:text-rose-400 mb-2">
+          <p class="text-[11px] text-red-600 dark:text-red-400 mb-2">
             Salidas de dinero. Ya están descontadas del saldo esperado de cada medio (por eso el arqueo de la cuenta digital cuadra igual).
           </p>
           <div class="space-y-1">
             <div v-for="e in egresosPorMedio" :key="e.medio" class="flex items-center justify-between text-sm">
-              <span class="text-rose-700 dark:text-rose-300">{{ e.label }}</span>
-              <span class="font-mono-data font-bold text-rose-600 dark:text-rose-400">-{{ fc(e.monto) }}</span>
+              <span class="text-red-700 dark:text-red-300">{{ e.label }}</span>
+              <span class="font-mono-data font-bold text-red-600 dark:text-red-400">-{{ fc(e.monto) }}</span>
             </div>
-            <div class="flex items-center justify-between text-sm pt-1 border-t border-rose-200 dark:border-rose-800">
-              <span class="font-semibold text-rose-700 dark:text-rose-300">Total egresado</span>
-              <span class="font-mono-data font-bold text-rose-600 dark:text-rose-400">-{{ fc(totalEgresos) }}</span>
+            <div class="flex items-center justify-between text-sm pt-1 border-t border-red-200 dark:border-red-800">
+              <span class="font-semibold text-red-700 dark:text-red-300">Total egresado</span>
+              <span class="font-mono-data font-bold text-red-600 dark:text-red-400">-{{ fc(totalEgresos) }}</span>
             </div>
-            <p v-if="totalRetirosCierreActual > 0" class="text-[10px] text-rose-500 dark:text-rose-400 text-right">
+            <p v-if="totalRetirosCierreActual > 0" class="text-[11px] text-red-600 dark:text-red-400 text-right">
               Incluye {{ fc(totalRetirosCierreActual) }} de extracción.
             </p>
           </div>
         </div>
 
         <!-- Resumen Total -->
-        <div class="bg-slate-100 dark:bg-slate-800 rounded-xl p-4 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold text-slate-700 dark:text-slate-300">Cajón esperado</span>
-            <span class="font-mono-data font-bold text-slate-900 dark:text-white">{{ fc(esperadoEfectivo) }}</span>
+        <div class="bg-slate-100 dark:bg-slate-800 rounded-xl p-3 space-y-1.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Cajón esperado</span>
+              <span class="font-mono-data text-xs font-bold text-slate-900 dark:text-white">{{ fc(esperadoEfectivo) }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Cuentas digitales esperadas</span>
+              <span class="font-mono-data text-xs font-bold text-indigo-700 dark:text-indigo-400">{{ fc(esperadoCuentas) }}</span>
+            </div>
           </div>
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold text-slate-700 dark:text-slate-300">Cuentas digitales esperadas</span>
-            <span class="font-mono-data font-bold text-indigo-600 dark:text-indigo-400">{{ fc(esperadoCuentas) }}</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 pt-1.5 border-t border-slate-200 dark:border-slate-700">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-900 dark:text-white">Total esperado</span>
+              <span class="font-mono-data font-bold text-sm text-slate-900 dark:text-white">{{ fc(totalEsperado) }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Total real cargado</span>
+              <span class="font-mono-data font-bold text-sm" :class="totalReal === totalEsperado ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'">{{ fc(totalReal) }}</span>
+            </div>
           </div>
-          <div class="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700">
-            <span class="text-sm font-bold text-slate-900 dark:text-white">Total esperado</span>
-            <span class="font-mono-data font-bold text-lg text-slate-900 dark:text-white">{{ fc(totalEsperado) }}</span>
-          </div>
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold text-slate-700 dark:text-slate-300">Total real cargado</span>
-            <span class="font-mono-data font-bold text-lg" :class="totalReal === totalEsperado ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'">{{ fc(totalReal) }}</span>
-          </div>
-          <div v-if="totalReal !== totalEsperado" class="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700">
-            <span class="text-sm font-semibold text-slate-700 dark:text-slate-300">Diferencia Total</span>
-            <span class="font-mono-data font-bold text-lg" :class="diferenciaTotal >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">
+          <div v-if="totalReal !== totalEsperado" class="flex items-center justify-between pt-1.5 border-t border-slate-200 dark:border-slate-700">
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Diferencia total</span>
+            <span class="font-mono-data font-bold text-sm" :class="diferenciaTotal >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'">
               {{ diferenciaTotal >= 0 ? '+' : '' }}{{ fc(diferenciaTotal) }}
             </span>
           </div>
@@ -1140,7 +1016,7 @@
 
         <!-- Comentario General -->
         <div>
-          <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">Observaciones del Cierre</label>
+          <label class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold block mb-1">Observaciones del Cierre</label>
           <input
             v-model="cierreComentario"
             type="text"
@@ -1149,13 +1025,9 @@
             :disabled="closing"
           />
         </div>
-
-        <div class="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3 text-xs text-slate-600 dark:text-slate-300">
-          <i class="fa-solid fa-circle-info mt-0.5"></i>
-          <span>Al confirmar el cierre se cierra la sesión y volvés a la pantalla de ingreso.</span>
-        </div>
-
-        <div class="flex gap-3 pt-2">
+      </div>
+      <template #footer>
+        <div class="flex gap-3">
           <BaseButton variant="secondary" class="flex-1" :disabled="closing" @click="cancelarCierreCaja">
             Cancelar
           </BaseButton>
@@ -1164,7 +1036,7 @@
             {{ closing ? 'Cerrando...' : 'Confirmar cierre y salir' }}
           </BaseButton>
         </div>
-      </div>
+      </template>
     </BaseModal>
 
     <ContadorBilletesModal
@@ -1238,7 +1110,7 @@ import { useCajaStore } from '@/stores/caja'
 import { useCarritoStore } from '@/stores/carrito'
 import router from '@/router'
 import api from '@/services/api'
-import { formatCurrency as fc, formatDateShort, formatTimeShort, formatDateTime, esHoy, fechaLocalAR } from '@/composables/useUtils'
+import { formatCurrency as fc, formatCurrencyShort, formatDateShort, formatTimeShort, formatDateTime, esHoy, fechaLocalAR, timeAgo } from '@/composables/useUtils'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -1252,6 +1124,10 @@ import AperturaCajaModal from '@/components/caja/AperturaCajaModal.vue'
 import { MEDIOS_CUENTA } from '@/composables/cajaCuentas'
 import ContadorTransferenciasModal from '@/components/caja/ContadorTransferenciasModal.vue'
 import ArqueoMedios from '@/components/caja/ArqueoMedios.vue'
+import EstadoCajaBand from '@/components/caja/EstadoCajaBand.vue'
+import ResumenCajaKpis from '@/components/caja/ResumenCajaKpis.vue'
+import RielCierreCaja from '@/components/caja/RielCierreCaja.vue'
+import DiferenciasArqueo from '@/components/caja/DiferenciasArqueo.vue'
 import { useSounds } from '@/composables/useSounds'
 import { useOfflineSync } from '@/composables/useOfflineSync'
 import { useOfflineCaja } from '@/composables/useOfflineCaja'
@@ -1277,12 +1153,6 @@ const saving = ref(false)
 const guardandoRetiroActual = ref(false)
 
 const showNuevoMovimiento = ref(false)
-
-// Paneles colapsables (persisten en localStorage)
-const panelHistorial = ref(JSON.parse(localStorage.getItem('apex-caja-panel-historial') ?? 'true'))
-const panelMovimientos = ref(JSON.parse(localStorage.getItem('apex-caja-panel-movimientos') ?? 'true'))
-watch(panelHistorial, v => localStorage.setItem('apex-caja-panel-historial', JSON.stringify(v)))
-watch(panelMovimientos, v => localStorage.setItem('apex-caja-panel-movimientos', JSON.stringify(v)))
 
 // Ajustes del tab Caja (auto-cierre, hora cambio de día)
 const showAjustesCaja = ref(false)
@@ -1333,8 +1203,7 @@ const totalesResumen = computed(() => {
 // --- Diferencias de arqueo ---
 // El dinero que se cobró sin que quedara cargado como venta: se mide contra el
 // arqueo (esperado vs contado), que es el único lugar donde aparece.
-const panelDiferencias = ref(JSON.parse(localStorage.getItem('apex-caja-panel-diferencias') ?? 'false'))
-watch(panelDiferencias, v => localStorage.setItem('apex-caja-panel-diferencias', JSON.stringify(v)))
+const errorDiferencias = ref('')
 
 const rangoDiferencias = ref('mes')
 const rangosDiferencias = [
@@ -1345,11 +1214,6 @@ const rangosDiferencias = [
 const diferenciasSesiones = ref([])
 const diferenciasTotales = ref(null)
 const loadingDiferencias = ref(false)
-
-function togglePanelDiferencias() {
-  panelDiferencias.value = !panelDiferencias.value
-  if (panelDiferencias.value && !diferenciasTotales.value) fetchDiferencias()
-}
 
 function rangoFechasDiferencias(rango) {
   const hoy = new Date()
@@ -1366,6 +1230,7 @@ function rangoFechasDiferencias(rango) {
 
 async function fetchDiferencias() {
   loadingDiferencias.value = true
+  errorDiferencias.value = ''
   try {
     const { inicio, fin } = rangoFechasDiferencias(rangoDiferencias.value)
     const params = new URLSearchParams({ fecha_inicio: inicio, fecha_fin: fin })
@@ -1373,7 +1238,7 @@ async function fetchDiferencias() {
     diferenciasSesiones.value = data?.sesiones || []
     diferenciasTotales.value = data?.totales || null
   } catch (e) {
-    toast.error('Error al calcular las diferencias de arqueo')
+    errorDiferencias.value = e?.data?.detail || e?.message || 'No se pudieron calcular las diferencias de arqueo'
   } finally {
     loadingDiferencias.value = false
   }
@@ -1518,6 +1383,26 @@ const cuentasConSaldo = computed(() =>
     .filter(c => c.saldo)
 )
 
+const cuentasTexto = computed(() => cuentasConSaldo.value.length
+  ? cuentasConSaldo.value.map(c => `${c.label} ${fc(c.saldo)}`).join(' · ')
+  : '')
+
+const sesionAbierta = computed(() => sesionesCaja.value.find(s => s.estado === 'abierta') || null)
+const horaInicioCaja = computed(() => formatTimeShort(cajaStore.sesion_inicio) || '')
+const haceInicioCaja = computed(() => cajaStore.sesion_inicio ? timeAgo(cajaStore.sesion_inicio) : '')
+const usuarioApertura = computed(() => sesionAbierta.value?.apertura_usuario || '')
+
+const loadingArqueo = ref(false)
+const filasCierreRail = computed(() => metodosArqueo.filter(m =>
+  (Number(m.esperado) || 0) > 0 || (Number(m.montoReal) || 0) > 0 || m.cerrado
+))
+const cargadosRail = computed(() => filasCierreRail.value.filter(m =>
+  m.cerrado || (Number(m.montoReal) || 0) > 0
+).length)
+const diferenciaCargadaRail = computed(() => filasCierreRail.value
+  .filter(m => (Number(m.montoReal) || 0) > 0)
+  .reduce((s, m) => s + (Number(m.montoReal) || 0) - (Number(m.esperado) || 0), 0))
+
 const nuevoMovimiento = reactive({ tipo: 'Ingreso', monto: 0, metodo: 'Efectivo', comentario: '', afectaCaja: '1' })
 
 // Un egreso puede no salir de ninguna caja del sistema. El select manda '1'/'0'
@@ -1570,11 +1455,19 @@ const movimientosIngresos = computed(() => movements.value.filter(m => m.tipo ==
 const movimientosEgresos = computed(() => movements.value.filter(m => m.tipo === 'Egreso' && esDeHoy(m)).length)
 
 const movementColumns = [
-  { key: 'fecha', label: 'Fecha' },
-  { key: 'tipo', label: 'Tipo' },
-  { key: 'monto', label: 'Monto' },
-  { key: 'metodo', label: 'Método' },
-  { key: 'comentario', label: 'Comentario' },
+  { key: 'fecha', label: 'Hora', width: 'w-24', mobile: false },
+  { key: 'tipo', label: 'Tipo', width: 'w-24' },
+  { key: 'comentario', label: 'Detalle', primary: true },
+  { key: 'metodo', label: 'Método', width: 'w-36' },
+  { key: 'monto', label: 'Monto', align: 'right', width: 'w-32' },
+]
+
+const historialColumns = [
+  { key: 'fecha', label: 'Fecha', primary: true },
+  { key: 'cierre', label: 'Cierre', align: 'right' },
+  { key: 'movimientos', label: 'Ingresos / Egresos', align: 'right' },
+  { key: 'estado', label: 'Estado', align: 'center' },
+  { key: 'acciones', label: 'Acciones', align: 'center' },
 ]
 
 // Métodos pendientes de montoReal para poder cerrar
@@ -1649,7 +1542,8 @@ function cambiarVistaHistorial(vista) {
 
 const tituloMesCalendario = computed(() => {
   const d = mesCalendario.value
-  return d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
+  const s = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
 })
 
 const celdasCalendario = computed(() => {
@@ -1701,6 +1595,36 @@ function badgeColorDia(estado) {
   return 'secondary'
 }
 
+function labelCortoDia(estado) {
+  if (estado === 'verde') return 'OK'
+  if (estado === 'amarillo') return 'Difer.'
+  if (estado === 'rojo') return 'Sin concil.'
+  if (estado === 'abierta') return 'Abierta'
+  return ''
+}
+
+function montoDia(n) {
+  const v = Number(n) || 0
+  if (Math.abs(v) >= 1000000) return formatCurrencyShort(v)
+  return '$ ' + Math.round(v).toLocaleString('es-AR')
+}
+
+function estadoTextoClase(estado) {
+  if (estado === 'verde') return 'text-emerald-700 dark:text-emerald-400'
+  if (estado === 'amarillo') return 'text-amber-700 dark:text-amber-400'
+  if (estado === 'rojo') return 'text-red-700 dark:text-red-400'
+  if (estado === 'abierta') return 'text-brand-700 dark:text-brand-400'
+  return 'text-slate-500 dark:text-slate-400'
+}
+
+function iconoDia(estado) {
+  if (estado === 'verde') return 'fa-solid fa-circle-check'
+  if (estado === 'amarillo') return 'fa-solid fa-triangle-exclamation'
+  if (estado === 'rojo') return 'fa-solid fa-circle-xmark'
+  if (estado === 'abierta') return 'fa-solid fa-lock-open'
+  return ''
+}
+
 function cambiarMesCalendario(delta) {
   const nuevo = new Date(mesCalendario.value)
   nuevo.setMonth(nuevo.getMonth() + delta)
@@ -1747,6 +1671,25 @@ function formatFechaDia(fechaStr) {
 
 function esCierreConfirmable(sesion) {
   return !!sesion.fue_automatico && sesion.cierre_monto_confirmado == null
+}
+
+function estadoSesionVariante(row) {
+  if (row.estado === 'cerrada') return 'success'
+  if (row.estado === 'sin_cierre') return 'danger'
+  return 'warning'
+}
+
+function estadoSesionPrimario(row) {
+  const base = row.estado === 'cerrada' ? 'Cerrada' : (row.estado === 'sin_cierre' ? 'Sin cierre' : 'Abierta')
+  return row.fue_automatico ? `${base} · Auto` : base
+}
+
+function estadoSesionSecundario(row) {
+  if (row.tiene_discrepancias) return { label: 'Diferencias', variant: 'danger', icon: 'fa-solid fa-triangle-exclamation' }
+  if (row.cierre_monto_confirmado != null) return { label: 'Conciliado', variant: 'success', icon: 'fa-solid fa-circle-check' }
+  if (row.fue_automatico) return { label: 'Sin confirmar', variant: 'warning', icon: '' }
+  if (row.cierres_metodo && row.cierres_metodo.length) return { label: 'Sin diferencias', variant: 'success', icon: '' }
+  return null
 }
 
 // Arqueo de una sesión que el sistema cerró sola. Se puede hacer aunque haya otra
@@ -1866,10 +1809,7 @@ async function verTicketDetalle(ventaId) {
 
 function cambiarFiltroHistorial(filtro) {
   filtroHistorial.value = filtro
-  if (filtro === 'personalizado') {
-    panelHistorial.value = true
-    return
-  }
+  if (filtro === 'personalizado') return
   fetchReportes()
 }
 
@@ -1989,14 +1929,15 @@ function formatFechaHora(fechaStr) {
 }
 
 onMounted(async () => {
-  // Antes de pedir el historial: si quedó una apertura o un cierre sin subir,
-  // recién subido es cuando la lista va a mostrarlos.
   await sincronizarPendientes()
   await fetchMovimientos()
   await fetchResumen()
   await cajaStore.fetchUltimoCierre()
   await fetchReportes()
-  if (panelDiferencias.value) await fetchDiferencias()
+  await fetchDiferencias()
+  if (cajaStore.abierta) {
+    try { await cargarResumenCierreActual() } catch { /* el riel muestra el turno sin arqueo */ }
+  }
 })
 
 async function fetchMovimientos() {
@@ -2038,16 +1979,19 @@ async function fetchResumen() {
       cajaResumen.retiros = data.retiros || []
       cajaResumen.total_retiros = data.total_retiros || 0
     }
-    await cajaStore.fetchEstado()
   } catch (e) {
     errorResumen.value = e?.message || 'No se pudo cargar el resumen de caja'
   } finally {
+    try { await cajaStore.fetchEstado() } catch { /* el estado se reintenta con Sincronizar */ }
     loadingResumen.value = false
   }
 }
 
 async function reintentarCarga() {
-  await Promise.all([fetchResumen(), fetchMovimientos(), fetchReportes()])
+  await Promise.all([fetchResumen(), fetchMovimientos(), fetchReportes(), fetchDiferencias()])
+  if (cajaStore.abierta) {
+    try { await cargarResumenCierreActual() } catch { /* el riel muestra el turno sin arqueo */ }
+  }
 }
 
 async function syncData() {
@@ -2056,7 +2000,10 @@ async function syncData() {
     await fetchMovimientos()
     await fetchResumen()
     await fetchReportes()
-    if (panelDiferencias.value) await fetchDiferencias()
+    await fetchDiferencias()
+    if (cajaStore.abierta) {
+      try { await cargarResumenCierreActual() } catch { /* el riel muestra el turno sin arqueo */ }
+    }
     if (errorResumen.value || errorMovimientos.value || errorReportes.value) {
       toast.warning('No se pudieron actualizar todos los datos')
     } else {
@@ -2102,6 +2049,8 @@ async function confirmarAperturaCaja(payload) {
     }, 'Apertura de caja')
     await cajaStore.fetchEstado()
     await fetchMovimientos()
+    try { await cargarResumenCierreActual() } catch { /* el riel muestra el turno sin arqueo */ }
+    await fetchReportes()
     showAperturaModal.value = false
 
     let msg = encolada
@@ -2154,10 +2103,15 @@ async function initCierreCaja() {
 }
 
 async function cargarResumenCierreActual() {
-  const data = await api.get('/api/caja/resumen')
-  if (!data) return
-  metodosArqueo.splice(0, metodosArqueo.length, ...construirMetodosArqueo(data))
-  retirosCierreActual.value = data.retiros || []
+  loadingArqueo.value = true
+  try {
+    const data = await api.get('/api/caja/resumen')
+    if (!data) return
+    metodosArqueo.splice(0, metodosArqueo.length, ...construirMetodosArqueo(data))
+    retirosCierreActual.value = data.retiros || []
+  } finally {
+    loadingArqueo.value = false
+  }
 }
 
 // Arma las filas del arqueo a partir del resumen del backend: efectivo y medios

@@ -1,128 +1,122 @@
 <template>
   <div class="space-y-3">
-    <div
-      v-for="metodo in filas"
-      :key="metodo.valor"
-      class="rounded-xl p-4 border"
-      :class="metodo.es_cuenta_digital
-        ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-200 dark:border-indigo-800'
-        : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'"
-    >
-      <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full" :class="metodo.colorClass"></span>
-          <span class="font-semibold text-slate-900 dark:text-white text-sm">{{ metodo.label }}</span>
-          <span v-if="metodo.es_cuenta_digital" class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 font-bold">CUENTA DIGITAL</span>
-          <span v-if="metodo.cerrado" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 font-bold">CERRADO</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <div class="text-right">
-            <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Esperado</p>
-            <p class="font-mono-data font-bold text-slate-900 dark:text-white">{{ fc(metodo.esperado) }}</p>
+    <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+      <div
+        v-for="metodo in filas"
+        :key="metodo.valor"
+        class="px-3 py-2 sm:px-4"
+        :class="metodo.es_cuenta_digital ? 'bg-indigo-50/60 dark:bg-indigo-900/10' : ''"
+      >
+        <div class="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1.5">
+          <div class="flex items-center justify-between gap-2 sm:contents">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 sm:order-1">
+              <span class="w-2 h-2 rounded-full shrink-0" :class="metodo.colorClass"></span>
+              <span class="font-semibold text-slate-900 dark:text-white text-sm truncate">{{ metodo.label }}</span>
+              <span v-if="metodo.cerrado" class="text-[11px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 font-bold shrink-0">CERRADO</span>
+            </div>
+
+            <div class="shrink-0 text-right sm:order-4 sm:w-20">
+              <span v-if="!metodo.montoReal" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Sin cargar</span>
+              <span v-else-if="diferencia(metodo) > 0" class="font-mono-data text-xs font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">+{{ fc(diferencia(metodo)) }}</span>
+              <span v-else-if="diferencia(metodo) < 0" class="font-mono-data text-xs font-bold text-red-700 dark:text-red-400 whitespace-nowrap">{{ fc(diferencia(metodo)) }}</span>
+              <span v-else class="font-mono-data text-xs font-bold text-emerald-700 dark:text-emerald-400">OK</span>
+            </div>
           </div>
-          <button
-            v-if="!metodo.cerrado"
-            @click="abrirDetalle(metodo)"
-            class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            :title="'Ver detalle de ' + metodo.label"
-            :disabled="bloqueado(metodo)"
-          >
-            <i class="fa-solid fa-list-ol text-sm"></i>
-          </button>
-        </div>
-      </div>
 
-      <div v-if="metodo.es_cuenta_digital" class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3 text-[10px] font-mono-data text-slate-500 dark:text-slate-400">
-        <span>Saldo inicial {{ fc(metodo.apertura) }}</span>
-        <span class="text-emerald-600 dark:text-emerald-400">+ ingresos {{ fc(metodo.ingresos) }}</span>
-        <span class="text-rose-600 dark:text-rose-400">- egresos {{ fc(metodo.egresos) }}</span>
-      </div>
+          <div class="flex flex-wrap items-center gap-2 sm:contents">
+            <div class="shrink-0 mr-auto flex items-center gap-1 sm:order-2">
+              <button
+                v-if="!metodo.cerrado"
+                type="button"
+                @click="abrirDetalle(metodo)"
+                class="p-1 rounded-md text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+                :title="'Ver detalle de ' + metodo.label"
+                :aria-label="'Ver detalle de ' + metodo.label"
+                :disabled="bloqueado(metodo)"
+              >
+                <i class="fa-solid fa-list-ol text-xs"></i>
+              </button>
+              <span class="font-mono-data text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                Esperado <b class="font-semibold text-slate-800 dark:text-slate-100">{{ fc(metodo.esperado) }}</b>
+              </span>
+            </div>
 
-      <div v-if="metodo.falta_saldo_inicial" class="flex items-start gap-2 mb-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-2">
-        <i class="fa-solid fa-circle-exclamation text-amber-500 mt-0.5"></i>
-        <p class="text-[10px] text-amber-700 dark:text-amber-300">
-          Esta cuenta se movió pero se abrió caja sin su saldo inicial. Cargá el saldo real de la app igual, pero la diferencia no va a cuadrar hasta que registres el saldo inicial al abrir.
-        </p>
-      </div>
-
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">{{ metodo.es_cuenta_digital ? 'Saldo real en la app' : 'Monto Real Contado' }}</label>
-            <BaseButton
-              v-if="metodo.valor === 'efectivo'"
-              variant="ghost"
-              size="xs"
+            <input
+              v-model.number="metodo.montoReal"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="0.00"
+              :aria-label="(metodo.es_cuenta_digital ? 'Saldo real en la app de ' : 'Monto real contado de ') + metodo.label"
+              class="w-24 shrink-0 px-2 py-1.5 text-xs text-right font-mono-data bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition sm:order-3"
               :disabled="bloqueado(metodo)"
-              @click="$emit('contar', metodo)"
-            >
-              <i class="fa-solid fa-money-bill-wave"></i> Contar billetes
-            </BaseButton>
-            <!-- El efectivo se cuenta por denominación; las cuentas, por
-                 transferencia. Un solo botón porque la operación es la misma:
-                 cargar el monto real que dice la app. -->
+            />
+
             <BaseButton
-              v-else
-              variant="ghost"
+              class="shrink-0 sm:order-5"
+              variant="secondary"
               size="xs"
+              icon-only
               :disabled="bloqueado(metodo)"
-              @click="$emit('contar-medio', metodo)"
+              :aria-label="metodo.valor === 'efectivo' ? 'Contar billetes de ' + metodo.label : 'Contar ' + metodo.label"
+              :title="metodo.valor === 'efectivo' ? 'Contar billetes' : 'Contar'"
+              @click="metodo.valor === 'efectivo' ? $emit('contar', metodo) : $emit('contar-medio', metodo)"
             >
-              <i class="fa-solid fa-list-ol"></i> Contar
+              <i :class="metodo.valor === 'efectivo' ? 'fa-solid fa-money-bill-wave' : 'fa-solid fa-list-ol'"></i>
             </BaseButton>
           </div>
+        </div>
+
+        <div v-if="metodo.es_cuenta_digital" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono-data text-slate-500 dark:text-slate-400">
+          <span class="font-sans font-bold text-indigo-700 dark:text-indigo-300">Cuenta digital</span>
+          <span>Saldo inicial {{ fc(metodo.apertura) }}</span>
+          <span class="text-emerald-700 dark:text-emerald-400">+ ingresos {{ fc(metodo.ingresos) }}</span>
+          <span class="text-red-700 dark:text-red-400">− egresos {{ fc(metodo.egresos) }}</span>
+        </div>
+
+        <div v-if="metodo.falta_saldo_inicial" class="mt-1.5 flex items-start gap-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-2">
+          <i class="fa-solid fa-circle-exclamation text-amber-500 mt-0.5"></i>
+          <p class="text-[11px] text-amber-700 dark:text-amber-300">
+            Esta cuenta se movió pero se abrió caja sin su saldo inicial. Cargá el saldo real de la app igual, pero la diferencia no va a cuadrar hasta que registres el saldo inicial al abrir.
+          </p>
+        </div>
+
+        <div v-if="metodo.montoReal && diferencia(metodo) !== 0" class="mt-1.5">
           <input
-            v-model.number="metodo.montoReal"
-            type="number"
-            min="0"
-            step="0.01"
-            placeholder="0.00"
-            class="w-full px-3 py-2 text-sm font-mono-data bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
+            v-model="metodo.comentario"
+            type="text"
+            placeholder="Comentario por diferencia (ej: faltante por robo, sobrante por error de precio)"
+            :aria-label="'Comentario de la diferencia de ' + metodo.label"
+            class="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none transition"
             :disabled="bloqueado(metodo)"
           />
         </div>
-        <div>
-          <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">Diferencia</label>
-          <div
-            class="h-[38px] px-3 py-2 flex items-center rounded-lg border border-slate-200 dark:border-slate-700"
-            :class="{
-              'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800': diferencia(metodo) > 0,
-              'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800': diferencia(metodo) < 0,
-              'bg-slate-50 dark:bg-slate-800': diferencia(metodo) === 0 || !metodo.montoReal
-            }"
-          >
-            <span v-if="!metodo.montoReal" class="text-xs text-slate-400">—</span>
-            <span v-else-if="diferencia(metodo) > 0" class="font-mono-data font-bold text-emerald-600 dark:text-emerald-400">+{{ fc(diferencia(metodo)) }}</span>
-            <span v-else-if="diferencia(metodo) < 0" class="font-mono-data font-bold text-red-600 dark:text-red-400">{{ fc(diferencia(metodo)) }}</span>
-            <span v-else class="font-mono-data font-bold text-slate-500">OK</span>
-          </div>
-        </div>
-      </div>
-
-      <div v-if="metodo.montoReal && diferencia(metodo) !== 0" class="mt-2">
-        <input
-          v-model="metodo.comentario"
-          type="text"
-          placeholder="Comentario por diferencia (ej: faltante por robo, sobrante por error de precio)"
-          class="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none transition"
-          :disabled="bloqueado(metodo)"
-        />
       </div>
     </div>
 
     <!-- Extracción: en vez de decir cuánto saco, se puede decir cuánto dejo y
          el sistema calcula cuánto sale. Al cerrar caja la pregunta real es "cuánta
          plata dejo en el cajón para mañana", no "cuánto me llevo". -->
-    <div class="rounded-xl p-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-2">
-          <i class="fa-solid fa-money-bill-transfer text-slate-400"></i>
+    <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden">
+      <button
+        type="button"
+        class="w-full flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 text-left"
+        :aria-expanded="mostrarExtraccion"
+        @click="mostrarExtraccion = !mostrarExtraccion"
+      >
+        <span class="flex items-center gap-2 min-w-0">
+          <i class="fa-solid fa-money-bill-transfer text-slate-500 dark:text-slate-400"></i>
           <span class="font-semibold text-slate-900 dark:text-white text-sm">Extracción de efectivo</span>
-        </div>
-        <span v-if="totalRetiros > 0" class="font-mono-data font-bold text-rose-600 dark:text-rose-400">-{{ fc(totalRetiros) }}</span>
-      </div>
+        </span>
+        <span class="flex items-center gap-2 shrink-0">
+          <span v-if="totalRetiros > 0" class="font-mono-data font-bold text-red-700 dark:text-red-400 text-xs whitespace-nowrap">{{ retirosEfectivo.length }} · −{{ fc(totalRetiros) }}</span>
+          <span v-else class="text-[11px] text-slate-500 dark:text-slate-400">Opcional</span>
+          <i class="fa-solid fa-chevron-down text-xs text-slate-500 transition-transform" :class="{ 'rotate-180': mostrarExtraccion }"></i>
+        </span>
+      </button>
 
-      <p class="text-[10px] text-slate-500 dark:text-slate-400">
+      <div v-if="mostrarExtraccion" class="px-3 sm:px-4 pb-3 sm:pb-4 space-y-3 border-t border-slate-100 dark:border-slate-800 pt-3">
+      <p class="text-[11px] text-slate-500 dark:text-slate-400">
         Si dejás plata en el cajón para el día siguiente o la llevás a la caja fuerte, registrala acá. Queda como egreso de la sesión y se descuenta del efectivo esperado, así la cuenta digital sigue cuadrando con lo que ves en la app.
       </p>
 
@@ -135,22 +129,22 @@
           class="flex items-center justify-between gap-2 rounded-lg px-3 py-2"
           :class="r.tipo === 'pago_proveedor'
             ? 'bg-violet-50 dark:bg-violet-900/20'
-            : 'bg-rose-50 dark:bg-rose-900/20'"
+            : 'bg-red-50 dark:bg-red-900/20'"
         >
           <div class="min-w-0">
             <span
               class="font-mono-data font-bold"
               :class="r.tipo === 'pago_proveedor'
                 ? 'text-violet-700 dark:text-violet-300'
-                : 'text-rose-700 dark:text-rose-300'"
+                : 'text-red-700 dark:text-red-300'"
             >{{ fc(r.monto) }}</span>
-            <span class="text-[10px] ml-2" :class="r.tipo === 'pago_proveedor' ? 'text-violet-500 dark:text-violet-400' : 'text-rose-500 dark:text-rose-400'">
+            <span class="text-[11px] ml-2" :class="r.tipo === 'pago_proveedor' ? 'text-violet-600 dark:text-violet-400' : 'text-red-600 dark:text-red-400'">
               {{ r.descripcion || (r.tipo === 'pago_proveedor' ? 'Pago a proveedor' : 'Extracción') }}
             </span>
           </div>
           <button
             type="button"
-            class="text-slate-400 hover:text-rose-500 transition shrink-0"
+            class="text-slate-500 hover:text-red-600 transition shrink-0"
             :disabled="disabled"
             :title="r.tipo === 'pago_proveedor' ? 'Anular el pago' : 'Deshacer la extracción'"
             @click="$emit('borrar-retiro', r)"
@@ -167,12 +161,12 @@
       <!-- El resumen que pedía: cuánto se lleva y cuánto queda. Es la foto de lo
            que pasa si se aprieta el botón, antes de apretarlo. -->
       <div class="grid grid-cols-2 gap-2">
-        <div class="rounded-lg bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 px-3 py-2">
-          <p class="text-[9px] uppercase tracking-wider text-rose-500 dark:text-rose-400 font-bold">Me llevo</p>
-          <p class="font-mono-data font-bold text-lg text-rose-700 dark:text-rose-300">{{ fc(porExtraer) }}</p>
+        <div class="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-3 py-2">
+          <p class="text-[11px] uppercase tracking-wider text-red-600 dark:text-red-400 font-bold">Me llevo</p>
+          <p class="font-mono-data font-bold text-lg text-red-700 dark:text-red-300">{{ fc(porExtraer) }}</p>
         </div>
         <div class="rounded-lg bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 px-3 py-2">
-          <p class="text-[9px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">Queda en cajón</p>
+          <p class="text-[11px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-bold">Queda en cajón</p>
           <p class="font-mono-data font-bold text-lg text-emerald-700 dark:text-emerald-300">{{ fc(esperadoEfectivo - porExtraer) }}</p>
         </div>
       </div>
@@ -201,7 +195,7 @@
 
       <div class="grid grid-cols-2 gap-2">
         <div>
-          <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">
+          <label class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold block mb-1">
             {{ porDejo ? 'Dejo en el cajón' : 'Monto a extraer' }}
           </label>
           <input
@@ -217,7 +211,7 @@
           />
         </div>
         <div>
-          <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">Motivo (opcional)</label>
+          <label class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold block mb-1">Motivo (opcional)</label>
           <input
             v-model="motivoRetiro"
             type="text"
@@ -229,7 +223,7 @@
         </div>
       </div>
 
-      <p v-if="porDejo" class="text-[10px] text-slate-500 dark:text-slate-400">
+      <p v-if="porDejo" class="text-[11px] text-slate-500 dark:text-slate-400">
         Con {{ fc(montoDejoIngresado) }} en el cajón quedan {{ fc(esperadoEfectivo - montoDejoIngresado) }} para llevarte.
       </p>
 
@@ -238,27 +232,38 @@
           <i class="fa-solid fa-arrow-up-from-bracket"></i> Registrar extracción
         </BaseButton>
       </div>
+      </div>
     </div>
 
     <!-- Pago a proveedor: es un egreso más, pero lo que se necesita para pagarlo
          no aparece en la app de caja sino en la lista de proveedores. -->
-    <div class="rounded-xl p-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-2">
-          <i class="fa-solid fa-truck-field text-slate-400"></i>
+    <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden">
+      <button
+        type="button"
+        class="w-full flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 text-left"
+        :aria-expanded="mostrarPagoProveedor"
+        @click="mostrarPagoProveedor = !mostrarPagoProveedor"
+      >
+        <span class="flex items-center gap-2 min-w-0">
+          <i class="fa-solid fa-truck-field text-slate-500 dark:text-slate-400"></i>
           <span class="font-semibold text-slate-900 dark:text-white text-sm">Pago a proveedor</span>
-        </div>
-        <span v-if="totalPagosProveedor > 0" class="font-mono-data font-bold text-violet-600 dark:text-violet-400">-{{ fc(totalPagosProveedor) }}</span>
-      </div>
+        </span>
+        <span class="flex items-center gap-2 shrink-0">
+          <span v-if="totalPagosProveedor > 0" class="font-mono-data font-bold text-violet-700 dark:text-violet-300 text-xs whitespace-nowrap">{{ pagosProveedor.length }} · −{{ fc(totalPagosProveedor) }}</span>
+          <span v-else class="text-[11px] text-slate-500 dark:text-slate-400">Opcional</span>
+          <i class="fa-solid fa-chevron-down text-xs text-slate-500 transition-transform" :class="{ 'rotate-180': mostrarPagoProveedor }"></i>
+        </span>
+      </button>
 
-      <p class="text-[10px] text-slate-500 dark:text-slate-400">
+      <div v-if="mostrarPagoProveedor" class="px-3 sm:px-4 pb-3 sm:pb-4 space-y-3 border-t border-slate-100 dark:border-slate-800 pt-3">
+      <p class="text-[11px] text-slate-500 dark:text-slate-400">
         Registrá lo que pagaste a un proveedor con plata de la caja. Queda como egreso
         de la sesión, así el arqueo descuenta de la cuenta de la que salió el dinero.
       </p>
 
       <div class="grid grid-cols-2 gap-2">
         <div>
-          <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">Monto a pagar</label>
+          <label class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold block mb-1">Monto a pagar</label>
           <input
             v-model.number="pagoMonto"
             type="number"
@@ -272,7 +277,7 @@
           />
         </div>
         <div>
-          <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">Sale de</label>
+          <label class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold block mb-1">Sale de</label>
           <select
             v-model="pagoMedio"
             class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"
@@ -287,7 +292,7 @@
            siempre están cargados, y obligar a dar de alta uno para pagar un
            flete es una barrera innecesaria. -->
       <div>
-        <label class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block mb-1">Proveedor</label>
+        <label class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold block mb-1">Proveedor</label>
         <input
           v-if="!pagoUsaLista"
           v-model="pagoNombre"
@@ -310,13 +315,13 @@
         <button
           v-if="proveedores.length"
           type="button"
-          class="text-[10px] font-semibold text-brand-600 dark:text-brand-400 hover:underline mt-1"
+          class="text-[11px] font-semibold text-brand-600 dark:text-brand-400 hover:underline mt-1"
           :disabled="disabled"
           @click="pagoUsaLista = !pagoUsaLista"
         >
           {{ pagoUsaLista ? 'Escribir el nombre a mano' : 'Elegir de la lista de proveedores' }}
         </button>
-        <p v-else class="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+        <p v-else class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
           No hay proveedores cargados: escribí el nombre a mano.
         </p>
       </div>
@@ -341,6 +346,7 @@
           <i class="fa-solid fa-file-invoice-dollar"></i> Registrar pago
         </BaseButton>
       </div>
+      </div>
     </div>
 
     <!-- Detalle del medio: de qué movimientos de la sesión se compone el esperado -->
@@ -350,7 +356,7 @@
       :title="'Detalle de ' + (detalleMedio ? detalleMedio.label : 'medio')"
       size="lg"
     >
-      <div v-if="detalleCargando" class="flex items-center justify-center py-10 text-slate-400 text-sm">
+      <div v-if="detalleCargando" class="flex items-center justify-center py-10 text-slate-500 dark:text-slate-400 text-sm">
         <i class="fa-solid fa-circle-notch animate-spin mr-2"></i> Cargando detalle...
       </div>
       <div v-else-if="detalleError" class="text-center py-8">
@@ -360,19 +366,19 @@
       <div v-else class="space-y-4">
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div class="rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 px-3 py-2">
-            <p class="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Apertura</p>
+            <p class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">Apertura</p>
             <p class="font-mono-data font-bold text-sm text-slate-900 dark:text-white">{{ fc(detalleResumen?.apertura) }}</p>
           </div>
           <div class="rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 px-3 py-2">
-            <p class="text-[9px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">Ingresos</p>
+            <p class="text-[11px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-bold">Ingresos</p>
             <p class="font-mono-data font-bold text-sm text-emerald-700 dark:text-emerald-300">{{ fc(detalleResumen?.ingresos) }}</p>
           </div>
           <div class="rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 px-3 py-2">
-            <p class="text-[9px] uppercase tracking-wider text-rose-500 dark:text-rose-400 font-bold">Egresos</p>
-            <p class="font-mono-data font-bold text-sm text-rose-700 dark:text-rose-300">{{ fc(detalleResumen?.egresos) }}</p>
+            <p class="text-[11px] uppercase tracking-wider text-red-600 dark:text-red-400 font-bold">Egresos</p>
+            <p class="font-mono-data font-bold text-sm text-red-700 dark:text-red-300">{{ fc(detalleResumen?.egresos) }}</p>
           </div>
           <div class="rounded-lg bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800 px-3 py-2">
-            <p class="text-[9px] uppercase tracking-wider text-brand-600 dark:text-brand-400 font-bold">Esperado</p>
+            <p class="text-[11px] uppercase tracking-wider text-brand-600 dark:text-brand-400 font-bold">Esperado</p>
             <p class="font-mono-data font-bold text-sm text-brand-700 dark:text-brand-300">{{ fc(detalleResumen?.esperado) }}</p>
           </div>
         </div>
@@ -386,16 +392,16 @@
             <div class="min-w-0">
               <div class="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">
                 <template v-if="m.numero">
-                  {{ m.numero }}<span v-if="m.cliente" class="font-normal text-slate-400 dark:text-slate-500"> · {{ m.cliente }}</span>
+                  {{ m.numero }}<span v-if="m.cliente" class="font-normal text-slate-500 dark:text-slate-400"> · {{ m.cliente }}</span>
                 </template>
                 <template v-else>{{ m.descripcion || etiquetaTipo(m.tipo) }}</template>
               </div>
-              <div class="text-[11px] text-slate-400 dark:text-slate-500">{{ formatDateTime(m.fecha) }}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ formatDateTime(m.fecha) }}</div>
             </div>
             <span
               class="font-mono-data font-bold text-sm shrink-0"
               :class="m.tipo === 'egreso'
-                ? 'text-rose-600 dark:text-rose-400'
+                ? 'text-red-600 dark:text-red-400'
                 : m.tipo === 'ingreso'
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-slate-600 dark:text-slate-300'"
@@ -404,7 +410,7 @@
             </span>
           </div>
         </div>
-        <div v-else class="text-center py-6 text-slate-400 text-sm">
+        <div v-else class="text-center py-6 text-slate-500 dark:text-slate-400 text-sm">
           <i class="fa-solid fa-receipt text-2xl mb-2 opacity-50"></i>
           <p>Sin movimientos de este medio en la sesión</p>
         </div>
@@ -437,6 +443,8 @@ const props = defineProps({
 
 const emit = defineEmits(['contar', 'contar-medio', 'agregar-retiro', 'borrar-retiro', 'pago-proveedor'])
 
+const mostrarExtraccion = ref(false)
+const mostrarPagoProveedor = ref(false)
 const montoRetiro = ref(0)
 const motivoRetiro = ref('')
 
@@ -471,11 +479,13 @@ const montoDejoIngresado = computed(() => {
 // La lista de egresos mezcla extracción y pago a proveedor, así que los totales
 // se separan por tipo para que cada encabezado muestre lo suyo.
 const esPagoProveedor = (r) => r.tipo === 'pago_proveedor'
+const retirosEfectivo = computed(() => props.retiros.filter(r => !esPagoProveedor(r)))
+const pagosProveedor = computed(() => props.retiros.filter(esPagoProveedor))
 const totalRetiros = computed(() =>
-  props.retiros.filter(r => !esPagoProveedor(r)).reduce((sum, r) => sum + (Number(r.monto) || 0), 0)
+  retirosEfectivo.value.reduce((sum, r) => sum + (Number(r.monto) || 0), 0)
 )
 const totalPagosProveedor = computed(() =>
-  props.retiros.filter(esPagoProveedor).reduce((sum, r) => sum + (Number(r.monto) || 0), 0)
+  pagosProveedor.value.reduce((sum, r) => sum + (Number(r.monto) || 0), 0)
 )
 
 // true = no se puede extraer todavía (falta monto o la caja está bloqueada).

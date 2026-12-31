@@ -106,23 +106,26 @@ const mobileCols = computed(() =>
           :class="rowClass ? rowClass(row) : ''"
           @click="emit('row-click', row)"
         >
-          <div class="flex items-baseline justify-between gap-3">
-            <div class="min-w-0 font-medium text-sm text-slate-900 dark:text-white">
-              <slot :name="primaryCol.key" :row="row" :value="row[primaryCol.key]">
-                {{ row[primaryCol.key] }}
-              </slot>
-            </div>
-          </div>
-          <dl v-if="mobileCols.length" class="mt-2 space-y-1">
-            <div v-for="col in mobileCols" :key="col.key" class="flex items-baseline justify-between gap-3 text-xs">
-              <dt class="text-slate-500 dark:text-slate-400 shrink-0">{{ col.label }}</dt>
-              <dd class="text-slate-700 dark:text-slate-300 text-right min-w-0">
-                <slot :name="col.key" :row="row" :value="row[col.key]">
-                  {{ row[col.key] }}
+          <slot v-if="$slots.mobile" name="mobile" :row="row" />
+          <template v-else>
+            <div class="flex items-baseline justify-between gap-3">
+              <div class="min-w-0 font-medium text-sm text-slate-900 dark:text-white">
+                <slot :name="primaryCol.key" :row="row" :value="row[primaryCol.key]">
+                  {{ row[primaryCol.key] }}
                 </slot>
-              </dd>
+              </div>
             </div>
-          </dl>
+            <dl v-if="mobileCols.length" class="mt-2 space-y-1">
+              <div v-for="col in mobileCols" :key="col.key" class="flex items-baseline justify-between gap-3 text-xs">
+                <dt class="text-slate-500 dark:text-slate-400 shrink-0">{{ col.label }}</dt>
+                <dd class="text-slate-700 dark:text-slate-300 text-right min-w-0">
+                  <slot :name="col.key" :row="row" :value="row[col.key]">
+                    {{ row[col.key] }}
+                  </slot>
+                </dd>
+              </div>
+            </dl>
+          </template>
           <div
             v-if="$slots.detail && isExpanded(row)"
             class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800"

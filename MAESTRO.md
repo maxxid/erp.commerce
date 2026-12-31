@@ -634,17 +634,24 @@ Convive con el POS original (`/pos`), que no cambió. Los dos usan `stores/carri
 
 ## 6. Caja
 
-**Ruta:** `/caja` — **Componente:** `CajaView.vue` — **Roles:** admin, cajero
+**Ruta:** `/caja` — **Componente:** `CajaView.vue` (+ `components/caja/{EstadoCajaBand,ResumenCajaKpis,RielCierreCaja,DiferenciasArqueo,ArqueoMedios,AperturaCajaModal,ContadorBilletesModal,ContadorTransferenciasModal}.vue`) — **Roles:** admin, cajero
 
-### Encabezado
+### Rediseño (31/12/2026): consola de caja
 
-| Elemento | Acción |
-|----------|--------|
-| **Título "Caja / Arqueo"** | — |
-| **Botón "Sincronizar"** | `syncData()` — recarga movimientos y resumen |
-| **Badge estado caja** | Verde "Abierta" / Rojo "Cerrada" |
-| **Botón "Abrir Caja"** | `abrirCaja()` — precarga el último cierre y abre el modal de apertura, POST `/api/caja/apertura` |
-| **Botón "Cerrar Caja"** | `initCierreCaja()` — verifica los carritos con productos sin cobrar, luego abre modal de arqueo |
+Una sola pantalla, sin tarjetas colapsables ni filtros sueltos: grilla `minmax(0,1fr) 372px` desde `1430px` (viewport; con la sidebar de 256px equivale a ~1174px de contenido), apilada por debajo (a partir de `md` el riel se muestra en 2 columnas debajo del contenido).
+
+| Bloque | Comportamiento |
+|--------|----------------|
+| **Encabezado** | `h1` "Caja y Arqueos" + subtítulo; derecha: "Sincronizar" (`syncData`) y "Ajustes" (`abrirAjustesCaja`) |
+| **Banda de estado (`EstadoCajaBand`)** | Abierta: punto esmeralda, "Caja abierta", "Desde las HH:MM · {usuario} · hace X" (`cajaStore.sesion_inicio`, `timeAgo`; el usuario sale de la sesión abierta de `reportes`), "Total bajo control" (`cajaStore.saldo_total`) y botón danger "Cerrar caja" (`initCierreCaja`). Cerrada: ámbar, "Caja cerrada" y botón primary "Abrir caja" (`abrirCaja`) |
+| **KPIs (`ResumenCajaKpis`)** | 4 tarjetas compactas: Cajón (efectivo) = `saldo_actual`, sub "esperado del turno"; Cuentas digitales = `saldo_cuenta_total` con detalle por cuenta; Ingresos del día y Egresos del día (suma de `movements` de hoy y cantidad). Skeletons mientras carga |
+| **Movimientos del día** | Título + botón "+ Nuevo movimiento" (solo caja abierta) sobre `BaseTable` (`compact`): Hora, Tipo (badge Ingreso/Egreso + badge `externo` si `afecta_caja = false`), Detalle, Método, Monto (+/− coloreado). En `<sm` tarjetas: Detalle arriba + Tipo, Método, Monto. Error con "Reintentar"; vacío "Sin movimientos" |
+| **Historial de caja** | Tarjeta con segmento Lista/Calendario y período (Hoy / Semana / Mes / Personalizado con Desde/Hasta + Buscar). Lista sobre `BaseTable` (`compact`, `scrollable`, `row-key="apertura_id"`): Fecha (fecha · hora, usuario · "Apertura $"), Cierre, Ingresos / Egresos (dos líneas +/−), Estado (chip primario "Cerrada · Auto" / "Cerrada" / "Abierta" / "Sin cierre" + un chip de resultado: "Diferencias", "Conciliado", "Sin confirmar" o "Sin diferencias") y Acciones (botones icon-only "Ver" / "Conciliar" con `aria-label` y `title`, en fila sin salto; "Conciliar" primary si `esCierreConfirmable`). La celda Fecha muestra debajo usuario y "Apertura $" como unidades `whitespace-nowrap` sin separador huérfano. En `<sm` la tabla usa el slot `mobile` de `BaseTable`: tarjeta compacta con fecha + cierre, usuario + apertura + montos, chips y acciones con texto. Calendario: celdas `min-h-[64px]` con día, monto del día en una línea desde `sm` (`montoDia`: `$ 313.200`, sin centavos; `formatCurrencyShort` desde $1M) y estado (`OK`, `Difer.`, `Sin concil.`, `Abierta` desde `sm`; en `<sm` ícono semántico `iconoDia`), además del color, hoy con ring y cualquier día clickeable (también sin operaciones) → modal Detalle del Día. Leyenda + "Tocá cualquier día para ver su detalle" |
+| **Riel derecho: Cierre de caja (`RielCierreCaja`)** | Con caja abierta: badge "N de M medios" + barra de progreso; filas de `metodosArqueo` relevantes (`esperado > 0` o `montoReal > 0` o `cerrado`): nombre, diferencia, "Esperado $", "Real $" o "Sin cargar"; "Diferencia cargada" (solo medios con real > 0); botón primary "Continuar cierre" (o "Ir al arqueo y cierre" si no hay ninguno cargado) → `initCierreCaja()`. Sin medios: "Cerrar caja igual". Caja cerrada: texto informativo + "Abrir caja" |
+| **Riel derecho: Diferencias de arqueo (`DiferenciasArqueo`)** | Rango Hoy/Semana/Mes (`rangoDiferencias`, default `mes`; se carga al montar y con Sincronizar), tiles Sobrante / Faltante / Diferencia neta / Sesiones con diferencia, explicación de sobrante vs medios cruzados y lista de sesiones con diferencia (fecha, Automático/Medios cruzados/Conciliado, diferencia, esperado/contado, chips por medio). Error en línea con "Reintentar" (`errorDiferencias`) |
+| **Carga** | `onMounted`: `sincronizarPendientes` → `fetchMovimientos` → `fetchResumen` → `fetchUltimoCierre` → `fetchReportes` → `fetchDiferencias` → si la caja está abierta `cargarResumenCierreActual()` (riel). `fetchResumen` llama `cajaStore.fetchEstado()` en `finally` para que la banda muestre el estado aunque falle el resumen. `syncData` y `reintentarCarga` refrescan también diferencias y el arqueo del riel |
+
+Los modales (Apertura, Cierre, Conciliar sesión, Nuevo movimiento, Detalle de sesión/día/venta, contadores, Ajustes) se mantienen; el cierre reutiliza los valores ya cargados en el riel (`construirMetodosArqueo` conserva `montoReal` y `comentario` por medio). **Cierre / Conciliar sesión** usan `BaseModal size="2xl"` con las acciones en `#footer` (siempre visibles). `ArqueoMedios` muestra un medio por fila compacta (nombre · Esperado · input real · diferencia inline · botón contador como acción final; en cuentas digitales el desglose inicial + ingresos − egresos va debajo) y las secciones "Extracción de efectivo" y "Pago a proveedor" son plegables (cabecera con total o "Opcional"; se abren al tocar). El formulario de extracción conserva "Indico cuánto saco / cuánto dejo" y el pago a proveedor la lista/escritura manual. El resumen final es una grilla compacta de 2 columnas (Cajón / Cuentas, Total esperado / Real, Diferencia total).
 
 ### Modal: Apertura de Caja
 *(visible al hacer "Abrir Caja")*
